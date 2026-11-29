@@ -176,7 +176,6 @@ export default function GarudaGoldScreen() {
   const windowGlow = useRef(new Animated.Value(0)).current;
   const badgeAnim = useRef(new Animated.Value(0)).current;
   const shower = useRef(new Animated.Value(0)).current;
-  const breathe = useRef(new Animated.Value(0)).current;
 
   const minStake = config?.minStake ?? 1;
   const maxStake = config?.maxStake ?? 100000;
@@ -207,21 +206,12 @@ export default function GarudaGoldScreen() {
     fetchGarudaGoldConfig()
       .then((c) => mountedRef.current && setConfig(c))
       .catch(() => {});
-    // the Garuda breathes: a slow rise and fall of its glow
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(breathe, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(breathe, { toValue: 0, duration: 2200, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
     return () => {
       mountedRef.current = false;
-      loop.stop();
       if (toastTimer.current) clearTimeout(toastTimer.current);
       if (autoTimer.current) clearTimeout(autoTimer.current);
     };
-  }, [breathe]);
+  }, []);
 
   // the reels show a real stop of the real strips from the start
   const placed = useRef(false);
@@ -498,12 +488,10 @@ export default function GarudaGoldScreen() {
 
       <View style={{ position: 'absolute', top: headerH, left: 0, right: 0, alignItems: 'center' }}>
         <View style={{ width: gameW, height: gameH }}>
-          {/* the temple and the Garuda */}
+          {/* the temple and the Garuda (the owner's own; it stands still) */}
           <View style={[box(0, 0, U_W, SCENE_H), { overflow: 'hidden' }]} pointerEvents="none">
             <Image source={A.scene} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
-            <Animated.View style={[styles.fill, { transform: [{ scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.012] }) }, { translateY: breathe.interpolate({ inputRange: [0, 1], outputRange: [0, -u(1.5)] }) }] }]}>
-              <Image source={A.hero} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
-            </Animated.View>
+            <Image source={A.hero} style={styles.fill} resizeMode="stretch" fadeDuration={0} testID="gg-garuda" />
           </View>
 
           {/* EX */}

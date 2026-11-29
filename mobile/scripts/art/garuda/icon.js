@@ -1,10 +1,14 @@
-// The Home-screen tile of Garuda Gold (the size of the other game icons): the golden Garuda in front of the temple at
-// sunset, a ruby and a multiplier coin, the name in gold and a NEW badge. Build scene, hero, symbols and coins first.
+// The Home-screen tile of Garuda Gold (the size of the other game icons): the owner's golden Garuda (the game's hero.webp) in
+// front of the temple at sunset, a ruby and a multiplier coin, the name in gold and a NEW badge. Build scene, symbols and coins
+// first (and owner_hero.py for the Garuda).
 const fs = require('fs');
 const path = require('path');
 const L = require('./_lib');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
+// the owner's Garuda (assets/garuda/hero.webp, 1030 x 750): big, its crown near the top and its face in the upper half of the tile
+const HERO_K = 0.36;
+const HERO = { x: +(85.5 - 515 * HERO_K).toFixed(1), y: +(6 - 128 * HERO_K).toFixed(1), w: +(1030 * HERO_K).toFixed(1), h: +(750 * HERO_K).toFixed(1) };
 const img = (file) => 'data:image/webp;base64,' + fs.readFileSync(path.join(ROOT, 'assets', 'garuda', file + '.webp')).toString('base64');
 
 module.exports = {
@@ -20,7 +24,7 @@ module.exports = {
       `
   <g clip-path="url(#clip)">
     <image href="${img('scene')}" x="-84" y="-14" width="340" height="248" preserveAspectRatio="none"/>
-    <image href="${img('hero')}" x="-62" y="-2" width="296" height="215" preserveAspectRatio="none"/>
+    <image href="${img('hero')}" x="${HERO.x}" y="${HERO.y}" width="${HERO.w}" height="${HERO.h}" preserveAspectRatio="none"/>
     <rect y="112" width="171" height="63" fill="url(#low)"/>
     <image href="${img('coin-x500')}" x="122" y="78" width="44" height="44"/>
     <image href="${img('sym-ruby')}" x="2" y="84" width="46" height="38"/>
