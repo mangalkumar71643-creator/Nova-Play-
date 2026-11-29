@@ -1121,8 +1121,15 @@
           if (!t) return;
           var d = t[2]();
           var keys = {};
-          d.els.forEach(function (e) { if (e.kind === 'image') keys[picKey(e)] = 1; });
-          Promise.all(Object.keys(keys).map(function (k) { return pics[k] ? null : loadImage(srcOfKey(k)).then(function (img) { if (img) pics[k] = img; }); })).then(function () {
+          var fonts = { '900 40px Montserrat': 1 };
+          d.els.forEach(function (e) {
+            if (e.kind === 'image') keys[picKey(e)] = 1;
+            if (e.kind === 'text') fonts[fontCss(e, 1).replace(/[\d.]+px/, '40px')] = 1;
+          });
+          // its fonts and stickers first, so the small picture shows the design as it is
+          var loads = Object.keys(keys).map(function (k) { return pics[k] ? null : loadImage(srcOfKey(k)).then(function (img) { if (img) pics[k] = img; }); });
+          if (document.fonts && document.fonts.load) Object.keys(fonts).forEach(function (f) { loads.push(document.fonts.load(f).catch(function () {})); });
+          Promise.all(loads).then(function () {
             var s = c.width / W;
             c.height = Math.round(d.h * s);
             var g = c.getContext('2d');
