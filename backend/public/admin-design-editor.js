@@ -59,7 +59,33 @@
     green: ['#6EE7A8', '#1DB36B', '#0B7A45', '#15924F'],
     blue: ['#7DB8FF', '#2F7BFF', '#1446B8', '#2160D8'],
     purple: ['#C99BFF', '#8B3DFF', '#5A16B0', '#7428D8'],
+    orange: ['#FFC27A', '#FF8A00', '#C45A00', '#E07000'],
+    pink: ['#FFB3DA', '#FF4FA3', '#C21D74', '#E0378C'],
+    cyan: ['#A8F4FF', '#00C2D1', '#00808C', '#00A3B0'],
+    black: ['#5A5A5A', '#2A2A2A', '#0A0A0A', '#1A1A1A'],
   };
+  var TONE_CHOICES = [['red', 'Red'], ['gold', 'Gold'], ['green', 'Green'], ['blue', 'Blue'], ['purple', 'Purple'], ['orange', 'Orange'], ['pink', 'Pink'], ['cyan', 'Cyan'], ['black', 'Black']];
+  var ICON_CHOICES = [['', 'None'], ['play', 'Play'], ['rupee', 'Rupee'], ['gift', 'Gift'], ['telegram', 'Telegram'], ['whatsapp', 'WhatsApp'], ['phone', 'Call'], ['globe', 'Website'],
+    ['download', 'Download'], ['arrow', 'Arrow'], ['fire', 'Fire'], ['star', 'Star'], ['crown', 'Crown'], ['users', 'Friends']];
+  // ready buttons (the Button tool): a look, an icon, words and what it opens; the link ones ask for the link
+  var BUTTONS = [
+    ['deposit', 'Deposit', { label: 'DEPOSIT NOW', style: 'glossy', tone: 'red', icon: 'rupee', target: 'Deposit' }],
+    ['play', 'Play a game', { label: 'PLAY NOW', style: 'glossy', tone: 'gold', icon: 'play', target: '' }],
+    ['telegram', 'Telegram', { label: 'JOIN TELEGRAM', style: 'flat', fill: '#229ED9', icon: 'telegram', target: 'url:' }],
+    ['whatsapp', 'WhatsApp', { label: 'WHATSAPP US', style: 'flat', fill: '#25D366', icon: 'whatsapp', target: 'url:' }],
+    ['website', 'Website link', { label: 'VISIT WEBSITE', style: 'outline', fill: '#F0B93D', icon: 'globe', target: 'url:' }],
+    ['support', 'Customer service', { label: 'CUSTOMER SERVICE', style: 'outline', fill: '#FFFFFF', icon: 'phone', target: 'Help' }],
+    ['bonus', 'Gift code', { label: 'CLAIM BONUS', style: 'glossy', tone: 'green', icon: 'gift', target: 'GiftCode' }],
+    ['vip', 'VIP', { label: 'VIP REWARDS', style: 'metal', grad: 'gold', icon: 'crown', target: 'Vip' }],
+    ['invite', 'Invite & earn', { label: 'INVITE & EARN', style: 'glossy', tone: 'blue', icon: 'users', target: 'Earn' }],
+    ['tasks', 'Betting tasks', { label: 'BETTING TASKS', style: 'glossy', tone: 'purple', icon: 'star', target: 'BettingTasks' }],
+    ['neon', 'Neon', { label: 'LIMITED OFFER', style: 'neon', fill: '#FF3DBB', icon: 'fire', target: '' }],
+    ['black', 'Black & gold', { label: 'JOIN NOW', style: 'flat', fill: '#111111', border: '#F0B93D', borderWidth: 2, textColor: '#FFD45E', icon: 'arrow', target: '' }],
+    ['update', 'Update the app', { label: 'UPDATE APP', style: 'glossy', tone: 'orange', icon: 'download', target: 'url:https://novaplay-games.vercel.app/download/NovaPlay.apk' }],
+    ['silver', 'Silver', { label: 'SEE DETAILS', style: 'metal', grad: 'silver', icon: 'arrow', target: '' }],
+    ['tg-round', 'Telegram (round)', { label: '', style: 'flat', fill: '#229ED9', icon: 'telegram', w: 64, h: 64, radius: 999, target: 'url:' }],
+    ['wa-round', 'WhatsApp (round)', { label: '', style: 'flat', fill: '#25D366', icon: 'whatsapp', w: 64, h: 64, radius: 999, target: 'url:' }],
+  ];
   // metal / neon fills for text and shapes (top to bottom, with a bright band in the middle like polished metal)
   var GRADS = {
     gold: ['#FFF7D1', '#FFE07A', '#F2B530', '#C8800C'],
@@ -155,13 +181,71 @@
     var lh = el.size * num(el.lineHeight, 1.2);
     return { lines: lines, lineHeight: lh, height: Math.max(1, lines.length) * lh };
   }
-  // A button's words: as big as fits (no more than 40 % of its height, 80 % of its width).
+  function buttonFontCss(el, px) {
+    var f = fontInfo(el.font || 'Montserrat');
+    return f[1][f[1].length - 1] + ' ' + px + "px '" + f[0] + "', Montserrat, sans-serif";
+  }
+  // A button's words: as big as fits (no more than 40 % of its height; with its icon, 80 % of its width).
   function buttonFontSize(el) {
     var label = String(el.label || '');
     if (!label) return 0;
-    measureCtx.font = "900 100px Montserrat, sans-serif";
+    measureCtx.font = buttonFontCss(el, 100);
     var at100 = Math.max(1, measureCtx.measureText(label).width);
-    return Math.max(4, Math.min(el.h * 0.4, (el.w * 0.8 * 100) / at100));
+    var iconPart = el.icon ? 155 : 0; // the icon (1.1 x the letters' size) and the gap after it, per 100 px of letters
+    return Math.max(4, Math.min(el.h * 0.4, (el.w * 0.8 * 100) / (at100 + iconPart)));
+  }
+  function isLight(hex) {
+    var m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) return false;
+    var n = parseInt(m[1], 16);
+    return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.62;
+  }
+  // The buttons' icons, drawn on a 24 x 24 grid around (cx, cy), `size` pixels across.
+  function drawIcon(ctx, name, cx, cy, size, color) {
+    var u = size / 24;
+    var P = function (d) { return new Path2D(d); };
+    ctx.save();
+    ctx.translate(cx - 12 * u, cy - 12 * u);
+    ctx.scale(u, u);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (name === 'play') ctx.fill(P('M7 4.5 L20 12 L7 19.5 Z'));
+    else if (name === 'rupee') ctx.stroke(P('M6 4 H18 M6 8.5 H18 M8.5 4 C15 4 15 13 8.5 13 H6 L15 21'));
+    else if (name === 'gift') ctx.stroke(P('M4 9.5 H20 V13 H4 Z M5.5 13 V20.5 H18.5 V13 M12 9.5 V20.5 M12 9.5 C9 9.5 6.5 8 7.5 6 C8.5 4 11 6 12 9.5 C13 6 15.5 4 16.5 6 C17.5 8 15 9.5 12 9.5'));
+    else if (name === 'telegram') ctx.fill(P('M2.5 11.2 L20.6 4.2 C21.5 3.9 22.2 4.5 21.9 5.6 L18.8 19.9 C18.6 20.9 17.9 21.1 17.1 20.6 L12.5 17.2 L10.3 19.3 C10 19.6 9.8 19.8 9.3 19.8 L9.6 15 L18.2 7.2 C18.6 6.9 18.1 6.7 17.6 7 L7 13.7 L2.4 12.3 C1.4 12 1.4 11.6 2.5 11.2 Z'));
+    else if (name === 'whatsapp') {
+      ctx.lineWidth = 2;
+      ctx.stroke(P('M4.2 19.8 L5.4 15.5 A8.3 8.3 0 1 1 8.6 18.6 Z'));
+      ctx.fill(P('M9 7.6 C9.3 7.3 9.9 7.3 10.1 7.8 L10.9 9.6 C11 9.9 10.9 10.2 10.7 10.4 L10.1 11 C10.7 12.3 11.7 13.3 13 13.9 L13.6 13.3 C13.8 13.1 14.1 13 14.4 13.1 L16.2 13.9 C16.7 14.1 16.7 14.7 16.4 15 L15.7 15.8 C15.2 16.3 14.4 16.5 13.7 16.2 C11 15.2 8.8 13 7.8 10.3 C7.5 9.6 7.7 8.8 8.2 8.3 Z'));
+    } else if (name === 'phone') ctx.fill(P('M6.6 3.5 C7.1 3 7.9 3 8.3 3.6 L10.4 6.6 C10.7 7.1 10.6 7.7 10.2 8.1 L8.9 9.4 C9.9 11.6 11.7 13.6 14.1 14.9 L15.4 13.6 C15.8 13.2 16.4 13.1 16.9 13.4 L19.9 15.5 C20.5 15.9 20.5 16.7 20 17.2 L18.6 18.6 C17.6 19.6 16 19.9 14.7 19.3 C9.8 17.2 6.3 13.6 4.3 8.8 C3.8 7.5 4.1 5.9 5.1 4.9 Z'));
+    else if (name === 'globe') { ctx.lineWidth = 2; ctx.stroke(P('M21 12 A9 9 0 1 1 3 12 A9 9 0 1 1 21 12 Z M3 12 H21 M12 3 C8.5 6.5 8.5 17.5 12 21 M12 3 C15.5 6.5 15.5 17.5 12 21')); }
+    else if (name === 'download') ctx.stroke(P('M12 3.5 V15 M7 10.5 L12 15.5 L17 10.5 M4.5 19.5 H19.5'));
+    else if (name === 'arrow') ctx.stroke(P('M4 12 H19 M13.5 6 L19.5 12 L13.5 18'));
+    else if (name === 'fire') ctx.fill(P('M12 2.5 C13 6.5 18.5 8.5 18.5 14 C18.5 18 15.5 21.5 12 21.5 C8.5 21.5 5.5 18.5 5.5 14.5 C5.5 11.5 7.5 9.5 8.5 8 C8.8 10 9.6 11.2 10.8 11.8 C10.3 8.5 11 5 12 2.5 Z'));
+    else if (name === 'star') ctx.fill(P('M12 2.5 L14.9 8.6 L21.5 9.4 L16.6 13.9 L17.9 20.5 L12 17.2 L6.1 20.5 L7.4 13.9 L2.5 9.4 L9.1 8.6 Z'));
+    else if (name === 'crown') { ctx.fill(P('M3 7.5 L7.5 11.5 L12 4 L16.5 11.5 L21 7.5 L19 17.5 H5 Z')); ctx.fillRect(5, 18.8, 14, 2.4); }
+    else if (name === 'users') {
+      ctx.beginPath(); ctx.arc(9, 8, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(16.6, 9, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fill(P('M2.5 20.5 C2.5 15.8 5.5 13.6 9 13.6 C12.5 13.6 15.5 15.8 15.5 20.5 Z'));
+      ctx.fill(P('M14.8 14.1 C17.8 13.6 21.5 15.2 21.5 20.5 H17 C17 17.8 16.3 15.6 14.8 14.1 Z'));
+    }
+    ctx.restore();
+  }
+
+  // A pasted link as the app opens it: "t.me/abc" becomes "https://t.me/abc".
+  function normUrl(v) {
+    v = String(v || '').trim();
+    if (!v) return '';
+    if (!/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v.replace(/^\/+/, '');
+    return v;
+  }
+  function validUrl(v) {
+    if (!/^https?:\/\/[^\s"'<>]+$/i.test(v)) return false;
+    try { var u = new URL(v); return !!u.hostname && u.hostname.indexOf('.') > 0; } catch (e) { return false; }
   }
 
   // ---------- drawing (the same on the screen and in the saved picture) ----------
@@ -511,40 +595,108 @@
       ctx.restore();
     }
   }
+  // A button: glossy (a gold rim and a shiny face in one of the colours), metal (gold, silver… face), flat (one colour, maybe a border),
+  // outline (a line round see-through) or neon (a glowing line); its words and icon centred together.
   function drawButton(ctx, el, s) {
     var w = el.w * s, h = el.h * s;
-    var tone = TONES[el.tone] || TONES.red;
     var rad = (el.radius == null ? 999 : el.radius) * s;
+    var style = el.style || 'glossy';
+    var col = el.fill && el.fill !== 'transparent' ? el.fill : (TONES[el.tone] || TONES.red)[1];
+    var txt;
     ctx.save();
-    if (el.shadow) dropShadow(ctx, s);
-    roundRect(ctx, 0, 0, w, h, rad);
-    var rim = ctx.createLinearGradient(0, 0, 0, h);
-    rim.addColorStop(0, '#FFE9A8'); rim.addColorStop(0.5, '#E3A92E'); rim.addColorStop(1, '#8F5A0C');
-    ctx.fillStyle = rim;
-    ctx.fill();
-    ctx.restore();
-    var inset = 2.2 * s;
-    roundRect(ctx, inset, inset, w - inset * 2, h - inset * 2, Math.max(0, rad - inset));
-    var face = ctx.createLinearGradient(0, 0, 0, h);
-    face.addColorStop(0, tone[0]); face.addColorStop(0.45, tone[1]); face.addColorStop(0.55, tone[2]); face.addColorStop(1, tone[3]);
-    ctx.fillStyle = face;
-    ctx.fill();
-    ctx.save();
-    roundRect(ctx, h * 0.3, inset + 1, w - h * 0.6, (h - inset * 2) * 0.42, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fill();
-    ctx.restore();
-    var fs = buttonFontSize(el) * s;
-    if (fs > 0) {
-      ctx.font = '900 ' + fs + 'px Montserrat, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.shadowColor = el.tone === 'gold' ? 'rgba(255,246,210,0.7)' : 'rgba(60,0,0,0.75)';
+    if (style === 'flat') {
+      ctx.save();
+      if (el.shadow) dropShadow(ctx, s);
+      roundRect(ctx, 0, 0, w, h, rad);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      roundRect(ctx, 0, 0, w, h, rad);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fillRect(0, 0, w, h * 0.5);
+      ctx.restore();
+      if (el.border && el.borderWidth) {
+        var bw = el.borderWidth * s;
+        roundRect(ctx, bw / 2, bw / 2, w - bw, h - bw, Math.max(0, rad - bw / 2));
+        ctx.lineWidth = bw;
+        ctx.strokeStyle = el.border;
+        ctx.stroke();
+      }
+      txt = el.textColor || (isLight(col) ? '#1A1000' : '#FFFFFF');
+    } else if (style === 'outline' || style === 'neon') {
+      var lw = num(el.borderWidth, 0) > 0 ? el.borderWidth * s : 2.5 * s;
+      roundRect(ctx, lw / 2, lw / 2, w - lw, h - lw, Math.max(0, rad - lw / 2));
+      ctx.save();
+      if (el.shadow) dropShadow(ctx, s);
+      ctx.fillStyle = style === 'neon' ? 'rgba(12,4,24,0.6)' : 'rgba(0,0,0,0.2)';
+      ctx.fill();
+      ctx.restore();
+      ctx.save();
+      if (style === 'neon') { ctx.shadowColor = col; ctx.shadowBlur = 12 * s; }
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = col;
+      ctx.stroke();
+      if (style === 'neon') ctx.stroke();
+      ctx.restore();
+      txt = el.textColor || (style === 'neon' ? '#FFFFFF' : col);
+    } else {
+      ctx.save();
+      if (el.shadow) dropShadow(ctx, s);
+      roundRect(ctx, 0, 0, w, h, rad);
+      var rim = ctx.createLinearGradient(0, 0, 0, h);
+      rim.addColorStop(0, '#FFE9A8'); rim.addColorStop(0.5, '#E3A92E'); rim.addColorStop(1, '#8F5A0C');
+      ctx.fillStyle = rim;
+      ctx.fill();
+      ctx.restore();
+      var inset = 2.2 * s;
+      roundRect(ctx, inset, inset, w - inset * 2, h - inset * 2, Math.max(0, rad - inset));
+      if (style === 'metal') ctx.fillStyle = gradStyle(ctx, GRADS[el.grad] ? el.grad : 'gold', 0, h);
+      else {
+        var tone = TONES[el.tone] || TONES.red;
+        var face = ctx.createLinearGradient(0, 0, 0, h);
+        face.addColorStop(0, tone[0]); face.addColorStop(0.45, tone[1]); face.addColorStop(0.55, tone[2]); face.addColorStop(1, tone[3]);
+        ctx.fillStyle = face;
+      }
+      ctx.fill();
+      ctx.save();
+      roundRect(ctx, h * 0.3, inset + 1, w - h * 0.6, (h - inset * 2) * 0.42, h);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fill();
+      ctx.restore();
+      txt = el.textColor || (style === 'metal' ? (el.grad === 'silver' || el.grad === 'ice' ? '#1E2A36' : '#3A2200') : el.tone === 'gold' ? '#4A2A00' : '#FFFFFF');
+    }
+    var label = String(el.label || '');
+    var shade = function () {
+      if (style === 'neon') { ctx.shadowColor = col; ctx.shadowBlur = 8 * s; return; }
+      if (style === 'outline') return;
+      var light = style === 'metal' || (style === 'glossy' && el.tone === 'gold') || isLight(txt) === false && isLight(col);
+      ctx.shadowColor = light ? 'rgba(255,246,210,0.6)' : 'rgba(40,0,0,0.6)';
       ctx.shadowBlur = 3 * s;
       ctx.shadowOffsetY = 1.5 * s;
-      ctx.fillStyle = el.textColor || (el.tone === 'gold' ? '#4A2A00' : '#FFFFFF');
-      ctx.fillText(el.label || '', w / 2, h / 2, w * 0.9);
+    };
+    if (el.icon && !label) {
+      ctx.save();
+      shade();
+      drawIcon(ctx, el.icon, w / 2, h / 2, Math.min(w, h) * 0.56, txt);
+      ctx.restore();
+    } else if (label) {
+      var fs = buttonFontSize(el) * s;
+      ctx.font = buttonFontCss(el, fs);
+      var tw = ctx.measureText(label).width;
+      var isz = el.icon ? fs * 1.1 : 0, gap = el.icon ? fs * 0.45 : 0;
+      var x0 = w / 2 - (tw + isz + gap) / 2;
+      ctx.save();
+      shade();
+      if (el.icon) drawIcon(ctx, el.icon, x0 + isz / 2, h / 2, isz, txt);
+      ctx.fillStyle = txt;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x0 + isz + gap, h / 2, w * 0.92);
+      ctx.restore();
     }
+    ctx.restore();
   }
   /** One part of the design, its top left corner at (0, 0), `s` pixels per design unit. */
   function drawElement(ctx, el, s, pics) {
@@ -589,7 +741,7 @@
       var cx = el.x + el.w / 2, cy = el.y + el.h / 2;
       var x0 = clamp(cx - cw2, 0, W), y0 = clamp(cy - ch2, 0, design.h), x1 = clamp(cx + cw2, 0, W), y1 = clamp(cy + ch2, 0, design.h);
       return { x: r1(x0), y: r1(y0), w: r1(Math.max(4, x1 - x0)), h: r1(Math.max(4, y1 - y0)), target: el.target, label: el.kind === 'button' ? el.label || '' : el.kind === 'text' ? String(el.text || '').slice(0, 40) : '' };
-    }).reverse(); // the topmost first (a tap goes to the part in front)
+    }); // back to front, like the parts: the app lays each tap area over the ones before it, so a tap goes to the part in front
   }
 
   // ---------- removing a plain background from a picture (black, white or one colour) ----------
@@ -756,7 +908,7 @@
         T('Write how it works: what your friend does, what you get.', 'Poppins', 16, { x: 30, y: 300, w: 300, weight: '600', lineHeight: 1.4 }),
         Sh('rect', 40, 386, 280, 86, { fill: '#170709', radius: 16, border: '#F0B93D', borderWidth: 2, opacity: 0.85 }),
         T('Your text here', 'Righteous', 26, { x: 40, y: 410, w: 280, weight: '400', grad: 'gold' }),
-        B('INVITE NOW', 55, 510, 250, 58, { tone: 'purple', shadow: true }),
+        B('INVITE NOW', 55, 510, 250, 58, { tone: 'purple', icon: 'users', target: 'Earn', shadow: true }),
       ] };
     }],
   ];
@@ -819,7 +971,11 @@
     '.de-thumb canvas,.de-thumb img{display:block;border-radius:8px;max-width:100%;}' +
     '.de-thumb img{width:56px;height:56px;object-fit:contain;}' +
     '.de-busy{position:absolute;inset:0;background:rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;z-index:5;text-align:center;padding:20px;}' +
-    '.de-hint{font-size:12px;color:#a6b0ae;text-align:center;margin:6px 0 0;}';
+    '.de-hint{font-size:12px;color:#a6b0ae;text-align:center;margin:6px 0 0;}' +
+    '.de-link{border:1px solid rgba(240,185,61,0.55);background:rgba(240,185,61,0.07);border-radius:12px;padding:10px;margin:4px 0 10px;}' +
+    '.de-linkst{font-size:12px;margin-top:6px;font-weight:700;word-break:break-all;}' +
+    '.de-linkst.ok{color:#4be39a;}' +
+    '.de-linkst.bad{color:#ff9b9b;}';
 
   var styleOn = false;
   function addStyle() {
@@ -1041,7 +1197,15 @@
         busy('Adding the sticker…');
         loadImage(srcOfKey(key)).then(function (img) { busy(null); if (img) pics[key] = img; place(img); });
       }
-      function addButton() { add({ kind: 'button', label: 'DEPOSIT NOW', tone: 'red', textColor: '', radius: 999, x: 55, y: visibleY(54), w: 250, h: 54, target: 'Deposit', shadow: true }); }
+      function addButton(id) {
+        var preset = (BUTTONS.find(function (b) { return b[0] === id; }) || BUTTONS[0])[2];
+        var el = Object.assign({ kind: 'button', label: 'DEPOSIT NOW', tone: 'red', style: 'glossy', textColor: '', radius: 999, w: 250, h: 56, target: '', shadow: true }, JSON.parse(JSON.stringify(preset)));
+        el.x = (W - el.w) / 2;
+        el.y = visibleY(el.h);
+        add(el);
+        // a link button: straight to where the link goes
+        if (el.target === 'url:') setTimeout(function () { var u = sheetEl.querySelector('[data-url]'); if (u) u.focus(); }, 80);
+      }
       var SHAPES = {
         rect: { shape: 'rect', fill: '#4A0812', radius: 0, border: '#F0B93D', borderWidth: 2, w: 320, h: 160 },
         round: { shape: 'rect', fill: '#2C0F55', radius: 24, border: '#F0B93D', borderWidth: 2, w: 320, h: 160 },
@@ -1080,11 +1244,31 @@
         return '<div class="de-row"><label>' + esc(label) + '</label><input type="range" data-range="' + prop + '" min="' + min + '" max="' + max + '" step="' + (step || 1) + '" value="' + value + '" /><span data-show="' + prop + '" style="min-width:34px;text-align:right;font-size:12px;">' + value + '</span></div>';
       }
       function onOff(prop, value, onLabel, offLabel) { return chips(prop, [['true', onLabel], ['false', offLabel]], String(!!value)); }
-      function targetHtml(value) {
-        var isUrl = value && value.indexOf('url:') === 0;
-        var o = opts.targetOptionsHtml(isUrl ? '' : value || '');
-        o = o.replace('<option value="">Opens: nothing</option>', '<option value="">Opens: nothing</option><option value="' + PW_URL + '"' + (isUrl ? ' selected' : '') + '>Opens a website link (Telegram, WhatsApp…)</option>');
-        return '<select data-target>' + o + '</select>' + (isUrl ? '<input type="text" data-url placeholder="https://t.me/your_channel" value="' + esc(value.slice(4)) + '" style="margin-top:6px;" />' : '');
+      var URL_HINTS = { telegram: 'https://t.me/your_channel', whatsapp: 'https://wa.me/91XXXXXXXXXX', globe: 'https://your-website.com' };
+      function linkHint(el) { return URL_HINTS[el.icon] || 'https://t.me/your_channel'; }
+      function linkStatus(el) {
+        var raw = (el.target || '').slice(4);
+        if (!raw.trim()) return ['bad', 'Paste the link above, for example ' + linkHint(el)];
+        var n = normUrl(raw);
+        return validUrl(n) ? ['ok', '\u2713 Opens ' + n] : ['bad', '\u2717 Not a full link yet. It should look like ' + linkHint(el)];
+      }
+      // what a tap opens: nothing, a link (Telegram, WhatsApp, a website: pasted), or a page of the app, a game, one of the admin's pages
+      function linkHtml(el) {
+        var value = el.target || '';
+        var isUrl = value.indexOf('url:') === 0;
+        var o = opts.targetOptionsHtml(isUrl ? '' : value);
+        o = o.replace('<option value="">Opens: nothing</option>', '<option value="">Opens nothing</option><option value="' + PW_URL + '"' + (isUrl ? ' selected' : '') + '>\ud83c\udf10 A link: Telegram, WhatsApp, a website\u2026</option>');
+        var st = isUrl ? linkStatus(el) : null;
+        return '<div class="de-link"><div class="de-lbl" style="margin-top:0;">\ud83d\udd17 When tapped, open</div><select data-target>' + o + '</select>' +
+          (isUrl ? '<input type="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" data-url placeholder="' + esc(linkHint(el)) + '" value="' + esc(value.slice(4)) + '" style="margin-top:6px;" />' +
+            '<div class="de-linkst ' + st[0] + '">' + esc(st[1]) + '</div>' : '') + '</div>';
+      }
+      function showLinkStatus(el) {
+        var d = sheetEl.querySelector('.de-linkst');
+        if (!d) return;
+        var st = linkStatus(el);
+        d.className = 'de-linkst ' + st[0];
+        d.textContent = st[1];
       }
       function nameOf(el) {
         if (el.kind === 'text') return 'Text: ' + String(el.text || '').split('\n')[0].slice(0, 24);
@@ -1149,7 +1333,7 @@
             '<button class="de-tool" data-a="addText"><b>T</b>Text</button>' +
             '<button class="de-tool" data-a="addPicture"><b>&#128444;</b>Picture</button>' +
             '<button class="de-tool" data-a="sheet:stickers"><b>&#127873;</b>Stickers</button>' +
-            '<button class="de-tool" data-a="addButton"><b>&#9654;</b>Button</button>' +
+            '<button class="de-tool" data-a="sheet:buttons"><b>&#9654;</b>Buttons</button>' +
             '<button class="de-tool" data-a="sheet:shapes"><b>&#9733;</b>Shapes</button>' +
             (opts.bannerPicture ? '<button class="de-tool" data-a="addBanner"><b>&#127915;</b>Banner picture</button>' : '') +
             '<button class="de-tool" data-a="sheet:background"><b>&#127912;</b>Background</button>' +
@@ -1161,6 +1345,10 @@
           h = '<div class="de-head"><span class="n">STICKERS</span>' + doneBtn + '</div><div class="de-grid">' +
             STICKERS.map(function (s) { return '<button type="button" class="de-thumb" data-a="sticker:' + s[0] + '"><img src="' + STICKER_URL + s[0] + '.webp" alt="" loading="lazy" />' + esc(s[1]) + '</button>'; }).join('') +
             '</div><div class="de-hint">Tap one to put it on the page. Your own pictures: the Picture tool.</div>';
+        } else if (sheet === 'buttons') {
+          h = '<div class="de-head"><span class="n">BUTTONS</span>' + doneBtn + '</div><div class="de-grid" style="grid-template-columns:repeat(auto-fill,minmax(104px,1fr));">' +
+            BUTTONS.map(function (b) { return '<button type="button" class="de-thumb" data-a="button:' + b[0] + '"><canvas data-btnthumb="' + b[0] + '" width="200" height="74" style="width:100px;height:37px;border-radius:0;"></canvas>' + esc(b[1]) + '</button>'; }).join('') +
+            '</div><div class="de-hint">Tap one to put it on the page, then choose what it opens: paste a link (Telegram, WhatsApp, a website) or pick a page of the app. Its words, look, colour and icon can all be changed.</div>';
         } else if (sheet === 'shapes') {
           h = '<div class="de-head"><span class="n">SHAPES</span>' + doneBtn + '</div><div class="de-grid">' +
             [['rect', 'Box'], ['round', 'Round box'], ['circle', 'Circle'], ['star', 'Star'], ['burst', 'Burst'], ['triangle', 'Triangle'], ['heart', 'Heart'], ['ribbon', 'Ribbon'], ['line', 'Line']]
@@ -1236,9 +1424,18 @@
               slider('contrast', 'Contrast', num(el.contrast, 1), 0.3, 2, 0.05) +
               slider('sat', 'Colour', num(el.sat, 1), 0, 2.5, 0.05);
           } else if (el.kind === 'button') {
-            h += '<input type="text" data-p="label" maxlength="30" value="' + esc(el.label) + '" placeholder="Button text" />' +
-              '<div class="de-lbl">Colour</div>' + chips('tone', [['red', 'Red'], ['gold', 'Gold'], ['green', 'Green'], ['blue', 'Blue'], ['purple', 'Purple']], el.tone) +
-              '<div class="de-lbl">Text colour</div>' + swatches('textColor', el.textColor, true) +
+            var bstyle = el.style || 'glossy';
+            h += linkHtml(el) +
+              '<div class="de-lbl">Button words</div><input type="text" data-p="label" maxlength="30" value="' + esc(el.label) + '" placeholder="Button words (empty: only the icon)" />' +
+              '<div class="de-lbl">Look</div>' + chips('style', [['glossy', 'Glossy'], ['flat', 'Flat'], ['outline', 'Outline'], ['neon', 'Neon'], ['metal', 'Metal']], bstyle) +
+              (bstyle === 'glossy' ? '<div class="de-lbl">Colour</div>' + chips('tone', TONE_CHOICES, el.tone || 'red') :
+                bstyle === 'metal' ? '<div class="de-lbl">Metal</div>' + gradChips('grad', el.grad || 'gold').replace(/<button[^>]*data-v=""[^>]*>[\s\S]*?<\/button>/, '') :
+                  '<div class="de-lbl">Colour</div>' + swatches('fill', el.fill)) +
+              (bstyle === 'flat' ? '<div class="de-lbl">Border</div>' + swatches('border', el.border, true) + (el.border ? slider('borderWidth', 'Border', num(el.borderWidth, 2), 0.5, 8, 0.5) : '') : '') +
+              (bstyle === 'outline' || bstyle === 'neon' ? slider('borderWidth', 'Line', num(el.borderWidth, 0) || 2.5, 1, 8, 0.5) : '') +
+              '<div class="de-lbl">Icon</div>' + chips('icon', ICON_CHOICES.map(function (ic) { return [ic[0], ic[1], ic[0] ? '<canvas data-iconthumb="' + ic[0] + '" width="32" height="32" style="width:16px;height:16px;vertical-align:-3px;margin-right:4px;"></canvas>' : '']; }), el.icon || '') +
+              '<div class="de-lbl">Words\u2019 colour (none: automatic)</div>' + swatches('textColor', el.textColor, true) +
+              '<div class="de-lbl">Font</div><div class="de-row"><select data-sel="font">' + FONTS.map(function (f) { return '<option value="' + esc(f[0]) + '"' + (f[0] === (el.font || 'Montserrat') ? ' selected' : '') + ' style="font-family:\'' + f[0] + '\'">' + esc(f[0]) + (f[2] ? ' (' + f[2] + ')' : '') + '</option>'; }).join('') + '</select></div>' +
               slider('radius', 'Corners', el.radius == null ? 999 : Math.min(el.radius, 60), 0, 60, 1);
           } else if (el.kind === 'shape') {
             h += '<div class="de-lbl">Shape</div>' + chips('shape', [['rect', 'Box'], ['circle', 'Circle'], ['star', 'Star'], ['burst', 'Burst'], ['triangle', 'Triangle'], ['heart', 'Heart'], ['ribbon', 'Ribbon']], el.shape || 'rect') +
@@ -1253,7 +1450,7 @@
             '<div class="de-lbl">Shadow</div>' + onOff('shadow', el.shadow, 'Shadow on', 'No shadow') +
             '<div class="de-lbl">Glow</div>' + swatches('glow', el.glow, true) + (el.glow ? slider('glowSize', 'Glow', num(el.glowSize, 14), 2, 60, 1) : '') +
             slider('opacity', 'See-through', Math.round((el.opacity == null ? 1 : el.opacity) * 100) / 100, 0.1, 1, 0.05) +
-            '<div class="de-lbl">' + (el.kind === 'button' ? 'Tapping the button opens' : 'Tapping it opens (optional)') + '</div>' + targetHtml(el.target) +
+            (el.kind === 'button' ? '' : linkHtml(el)) +
             '<div class="de-lbl">Exact place and size</div><div class="de-num">' +
             [['x', 'Left'], ['y', 'Top'], ['w', 'Width'], ['h', 'Height'], ['rot', 'Turn°']].map(function (k) {
               return '<div>' + k[1] + '<input type="number" data-num="' + k[0] + '" value="' + Math.round(el[k[0]] || 0) + '"' + (el.kind === 'text' && k[0] === 'h' ? ' disabled' : '') + ' /></div>';
@@ -1261,11 +1458,23 @@
         }
         sheetEl.innerHTML = h;
         if (sheet === 'background') paintBgThumbs();
+        if (sheet === 'buttons') {
+          sheetEl.querySelectorAll('[data-btnthumb]').forEach(function (c) {
+            var b = BUTTONS.find(function (x) { return x[0] === c.getAttribute('data-btnthumb'); });
+            var el = Object.assign({ kind: 'button', label: 'DEPOSIT NOW', tone: 'red', style: 'glossy', radius: 999, w: 250, h: 56 }, b[2]);
+            var k = Math.min((c.width - 8) / el.w, (c.height - 8) / el.h);
+            var g = c.getContext('2d');
+            g.translate((c.width - el.w * k) / 2, (c.height - el.h * k) / 2);
+            drawButton(g, el, k);
+          });
+        }
+        sheetEl.querySelectorAll('[data-iconthumb]').forEach(function (c) { drawIcon(c.getContext('2d'), c.getAttribute('data-iconthumb'), c.width / 2, c.height / 2, c.width * 0.9, '#F4F6F5'); });
         if (sheet === 'templates') paintTemplateThumbs();
       }
 
       // ----- the sheet's controls
       var NUM_PROPS = ['size', 'radius', 'strokeWidth', 'lineHeight', 'opacity', 'borderWidth', 'spacing', 'glowSize', 'labelRadius', 'labelPad', 'bright', 'contrast', 'sat', 'points'];
+      var NULL_STRINGS = ['icon'];
       var BOOL_PROPS = ['shadow', 'italic', 'upper', 'flipX', 'flipY'];
       var NULL_COLORS = ['stroke', 'textColor', 'border', 'glow', 'label'];
       function setProp(el, prop, v) {
@@ -1289,12 +1498,16 @@
         else if (NULL_COLORS.indexOf(prop) >= 0) el[prop] = v || null;
         else if (prop === 'fill') el.fill = v || 'transparent';
         else if (prop === 'grad') el.grad = v || null;
+        else if (NULL_STRINGS.indexOf(prop) >= 0) el[prop] = v || null;
         else el[prop] = v;
+        // a button's new look starts from its colour
+        if (prop === 'style' && (v === 'flat' || v === 'outline' || v === 'neon') && (!el.fill || el.fill === 'transparent')) el.fill = (TONES[el.tone] || TONES.red)[1];
+        if (prop === 'style' && v === 'metal' && !GRADS[el.grad]) el.grad = 'gold';
         if (prop === 'stroke' && v && !el.strokeWidth) el.strokeWidth = 1.5;
         if (prop === 'glow' && v && !el.glowSize) el.glowSize = 14;
         if (prop === 'border' && v && !el.borderWidth) el.borderWidth = el.kind === 'image' ? 3 : 2;
         if (prop === 'shape' && (v === 'star' || v === 'burst')) el.points = v === 'star' ? 5 : 16;
-        if (prop === 'font' && document.fonts && document.fonts.load) document.fonts.load(fontCss(el, 1).replace(/[\d.]+px/, '40px')).then(function () { if (root.isConnected) redrawEl(el); }).catch(function () {});
+        if (prop === 'font' && document.fonts && document.fonts.load) document.fonts.load(el.kind === 'button' ? buttonFontCss(el, 40) : fontCss(el, 1).replace(/[\d.]+px/, '40px')).then(function () { if (root.isConnected) redrawEl(el); }).catch(function () {});
         redrawEl(el);
       }
       sheetEl.addEventListener('click', function (ev) {
@@ -1327,7 +1540,7 @@
           return;
         }
         if (t.hasAttribute('data-color')) { setProp(el, t.getAttribute('data-color'), t.value); commitSoon(); return; }
-        if (t.hasAttribute('data-url') && el) { el.target = 'url:' + t.value.trim(); commitSoon(); return; }
+        if (t.hasAttribute('data-url') && el) { el.target = 'url:' + t.value.trim(); showLinkStatus(el); commitSoon(); return; }
         if (t.hasAttribute('data-num') && el) {
           var k = t.getAttribute('data-num');
           var n = Number(t.value);
@@ -1341,7 +1554,19 @@
         var t = ev.target;
         var el = sel && find(sel);
         if (t.hasAttribute('data-sel') && el) { setProp(el, t.getAttribute('data-sel'), t.value); commit(); return; }
-        if (t.hasAttribute('data-target') && el) { el.target = t.value === PW_URL ? 'url:' : t.value; commit(); drawSheet(); }
+        if (t.hasAttribute('data-target') && el) {
+          el.target = t.value === PW_URL ? 'url:' : t.value;
+          commit();
+          drawSheet();
+          if (t.value === PW_URL) { var u = sheetEl.querySelector('[data-url]'); if (u) u.focus(); }
+        }
+        if (t.hasAttribute('data-url') && el) {
+          var n = normUrl(t.value);
+          el.target = 'url:' + n;
+          t.value = n;
+          showLinkStatus(el);
+          commit();
+        }
         if (t.hasAttribute('data-range') || t.hasAttribute('data-color')) { commit(); drawSheet(); }
       });
 
@@ -1360,7 +1585,7 @@
         if (a === 'redo' && fut.length) { var s = fut.pop(); hist.push(s); return restore(s); }
         if (a.indexOf('sheet:') === 0) { sheet = a.slice(6); if (sheet !== 'element') { sel = null; drawSel(); } sheetEl.scrollTop = 0; return drawSheet(); }
         if (a === 'addText') return addText();
-        if (a === 'addButton') return addButton();
+        if (a.indexOf('button:') === 0) return addButton(a.slice(7));
         if (a.indexOf('shape:') === 0) return addShape(a.slice(6));
         if (a.indexOf('sticker:') === 0) return addSticker(a.slice(8));
         if (a.indexOf('template:') === 0) {
@@ -1636,7 +1861,7 @@
       // when a font arrives, the texts are laid out and drawn again with it
       function onFonts() {
         if (!root.isConnected) return;
-        design.els.forEach(function (e) { if (e.kind === 'text') paintEl(e); });
+        design.els.forEach(function (e) { if (e.kind === 'text' || e.kind === 'button') paintEl(e); });
         drawSel();
       }
       if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', onFonts);
@@ -1677,10 +1902,30 @@
         if (force || !dirty) return finish(null);
         dialog('Close without saving your design?', true).then(function (ok) { if (ok) finish(null); });
       }
-      // Saving: the fonts and pictures first, then the picture of the design (1080 px wide, in parts) and its tap areas.
+      function selectPart(el) { sel = el.id; sheet = 'element'; drawSel(); drawSheet(); sheetEl.scrollTop = 0; }
+      // Saving: every link a full address first (a button that opens nothing is asked about), then the picture.
       function save() {
+        var badLink = null;
+        design.els.forEach(function (e) {
+          if (!e.target || e.target.indexOf('url:') !== 0) return;
+          var n = normUrl(e.target.slice(4));
+          if (validUrl(n)) e.target = 'url:' + n;
+          else if (!badLink) badLink = e;
+        });
+        if (badLink) {
+          selectPart(badLink);
+          return dialog('"' + nameOf(badLink) + '" has no proper link yet. Paste the full link (like ' + linkHint(badLink) + ') or pick what it opens.', false);
+        }
+        var silent = design.els.filter(function (e) { return e.kind === 'button' && !e.target; });
+        if (!silent.length) return saveNow();
+        dialog((silent.length === 1 ? 'The button "' + (silent[0].label || silent[0].icon || '') + '" opens nothing when tapped.' : silent.length + ' buttons open nothing when tapped.') + ' Save anyway?', true).then(function (ok) {
+          if (ok) saveNow(); else selectPart(silent[0]);
+        });
+      }
+      // the fonts and pictures first, then the picture of the design (1080 px wide, in parts) and its tap areas
+      function saveNow() {
         busy('Saving your design…');
-        var fontsUsed = design.els.filter(function (e) { return e.kind === 'text'; }).map(function (e) { return fontCss(e, 1).replace(/[\d.]+px/, '40px'); });
+        var fontsUsed = design.els.filter(function (e) { return e.kind === 'text' || e.kind === 'button'; }).map(function (e) { return e.kind === 'button' ? buttonFontCss(e, 40) : fontCss(e, 1).replace(/[\d.]+px/, '40px'); });
         fontsUsed.push('900 40px Montserrat');
         var fontsReady = document.fonts && document.fonts.load ? Promise.all(fontsUsed.map(function (f) { return document.fonts.load(f).catch(function () {}); })) : Promise.resolve();
         var keys = {};
@@ -1727,7 +1972,10 @@
       // the fonts in use, so the texts are drawn with them as soon as they arrive
       if (document.fonts && document.fonts.load) {
         var wanted = {};
-        design.els.forEach(function (e) { if (e.kind === 'text') wanted[fontCss(e, 1).replace(/[\d.]+px/, '40px')] = 1; });
+        design.els.forEach(function (e) {
+          if (e.kind === 'text') wanted[fontCss(e, 1).replace(/[\d.]+px/, '40px')] = 1;
+          if (e.kind === 'button' && e.font) wanted[buttonFontCss(e, 40)] = 1;
+        });
         wanted['900 40px Montserrat'] = 1;
         Object.keys(wanted).forEach(function (f) { document.fonts.load(f).then(onFonts).catch(function () {}); });
       }

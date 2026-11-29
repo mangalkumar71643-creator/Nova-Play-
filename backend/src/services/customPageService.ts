@@ -85,6 +85,9 @@ export const DESIGN_FONTS = [
   "Lobster",
   "Pacifico",
 ] as const;
+/** The design editor's button colours (the page buttons' five and four more), looks and icons. */
+export const DESIGN_TONES = ["gold", "red", "green", "blue", "purple", "orange", "pink", "cyan", "black"] as const;
+export const BUTTON_ICONS = ["play", "rupee", "gift", "telegram", "whatsapp", "phone", "globe", "download", "arrow", "fire", "star", "crown", "users"] as const;
 /** The design editor's metal / neon fills for text and shapes. */
 export const DESIGN_GRADS = ["gold", "silver", "fire", "neon", "ice", "ruby", "emerald", "royal"] as const;
 
@@ -148,7 +151,21 @@ const designElement = z.discriminatedUnion("kind", [
     contrast: num(0.1, 4).default(1),
     sat: num(0, 4).default(1),
   }),
-  z.object({ ...designBase, kind: z.literal("button"), label: z.string().max(40), tone: z.enum(PAGE_COLORS).default("red"), textColor: optColor, radius: num(0, 4000).default(999) }),
+  z.object({
+    ...designBase,
+    kind: z.literal("button"),
+    label: z.string().max(40),
+    style: z.enum(["glossy", "flat", "outline", "neon", "metal"]).default("glossy"),
+    tone: z.enum(DESIGN_TONES).default("red"),
+    fill: optColor,
+    grad: optGrad,
+    icon: z.union([z.literal(""), z.enum(BUTTON_ICONS)]).nullish().transform((v) => v || null),
+    font: z.enum(DESIGN_FONTS).nullish(),
+    textColor: optColor,
+    border: optColor,
+    borderWidth: num(0, 40).default(0),
+    radius: num(0, 4000).default(999),
+  }),
   z.object({
     ...designBase,
     kind: z.literal("shape"),
