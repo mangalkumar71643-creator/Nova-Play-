@@ -282,7 +282,12 @@ export default function RootNavigator() {
   const { loading, isAuthenticated } = useAuth();
 
   return (
-    <NavigationContainer theme={navigationTheme} onStateChange={(state) => setActiveRoute(focusedRouteName(state))}>
+    // the website's tab title is the app's name on every screen (not a screen's inner name such as "CustomPage")
+    <NavigationContainer
+      theme={navigationTheme}
+      documentTitle={{ formatter: () => 'NovaPlay' }}
+      onStateChange={(state) => setActiveRoute(focusedRouteName(state))}
+    >
       {loading ? (
         <ScreenContainer scroll={false}>
           <LoadingState />

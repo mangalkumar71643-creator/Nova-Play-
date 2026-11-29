@@ -1730,6 +1730,8 @@ model CustomPage {
   bgImageId  String?
   /// "none" | "light" | "medium" | "strong"
   bgShade    String    @default("medium")
+  /// Whether the app shows the page's name in the bar at its top (owner, 2026-11-29: off; the name is the admin's own label)
+  showTitle  Boolean   @default(false)
   active    Boolean   @default(true)
   deletedAt DateTime?
   createdAt DateTime  @default(now())

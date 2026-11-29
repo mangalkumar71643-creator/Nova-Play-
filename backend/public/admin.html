@@ -415,8 +415,8 @@
 <!-- the design editor (Promotion Pages): its fonts and its code -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Montserrat:wght@400;600;700;800;900&family=Pacifico&family=Playfair+Display:wght@700;900&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet" />
-<script src="/admin-design-editor.js?v=1"></script>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Baloo+2:wght@400;600;700;800&family=Bangers&family=Bebas+Neue&family=Cinzel:wght@700;900&family=Kalam:wght@400;700&family=Lobster&family=Montserrat:wght@400;600;700;800;900&family=Pacifico&family=Playfair+Display:wght@700;900&family=Poppins:wght@400;600;700;800&family=Righteous&family=Rozha+One&family=Russo+One&display=swap" rel="stylesheet" />
+<script src="/admin-design-editor.js?v=2"></script>
 </head>
 <body>
 
@@ -936,8 +936,11 @@
               <div class="card-head"><h2 id="pwStep2Title">Step 2 · Its page</h2></div>
               <div class="item-meta" id="pwStep2Note" style="margin:-6px 0 10px;"></div>
               <div id="pwDesignCta"></div>
-              <label for="pwPageTitle">Page title (shown at the top of the page)</label>
+              <label for="pwPageTitle">Page name (for you; the app shows it only if you tick the box below)</label>
               <input id="pwPageTitle" maxlength="80" placeholder="e.g. Weekly Deposit Bonus" />
+              <label style="display:flex;align-items:center;gap:8px;margin:8px 0 0;color:var(--text-secondary);font-size:13px;cursor:pointer;">
+                <input type="checkbox" id="pwShowTitle" style="width:auto;margin:0;" /> Show this name at the top of the page in the app
+              </label>
               <label>Page background colour</label>
               <div class="pw-chips" id="pwBackground"></div>
               <label>Background picture (behind the whole page)</label>
@@ -4701,7 +4704,7 @@
   }
   // A copy of a saved page for the builder (what the server left out gets its default).
   function pwEditable(page) {
-    var copy = JSON.parse(JSON.stringify({ id: page.id, title: page.title, background: page.background || 'dark', active: page.active, blocks: page.blocks, bgImageId: page.bgImageId || null, bgShade: page.backgroundShade || 'medium', bgPic: page.backgroundImage || null }));
+    var copy = JSON.parse(JSON.stringify({ id: page.id, title: page.title, showTitle: !!page.showTitle, background: page.background || 'dark', active: page.active, blocks: page.blocks, bgImageId: page.bgImageId || null, bgShade: page.backgroundShade || 'medium', bgPic: page.backgroundImage || null }));
     copy.blocks.forEach(function (b) {
       if (b.type === 'text') { b.color = b.color || 'default'; b.style = b.style || 'body'; }
       if (b.type === 'image' || b.type === 'button') b.target = b.target || '';
@@ -5175,7 +5178,7 @@
         '<button type="button" class="cv-add" data-pw-addend>' + (pw.adding === page.blocks.length && pw.sel < 0 ? '&times; Close the tools' : '+ Add to the page') + '</button>' +
         (pw.adding === page.blocks.length && pw.sel < 0 ? '<div class="cv-tools">' + pwToolsHtml(page.blocks.length) + '</div>' : '');
     }
-    return '<div class="pp-phone" style="' + grad + '"><div class="pp-head"><span class="pp-back">&lsaquo;</span><span data-pw-headtitle>' + escapeHtml(page.title || 'Page title') + '</span></div>' +
+    return '<div class="pp-phone" style="' + grad + '"><div class="pp-head"><span class="pp-back">&lsaquo;</span><span data-pw-headtitle>' + escapeHtml(page.showTitle ? page.title || 'Page title' : '') + '</span></div>' +
       '<div class="pp-body">' + layer + '<div class="pp-layer">' + body + '</div></div></div>';
   }
 
@@ -5203,6 +5206,7 @@
       ? '<button type="button" class="cv-add cv-design" data-pw-design-new style="width:100%;margin:0 0 14px;">&#128396; Design this page freely, like an editor app<span>Set the page\'s height; put text, pictures, buttons and shapes anywhere. Or build it from ready blocks below.</span></button>'
       : '<button type="button" class="cv-add cv-design" data-pw-design="' + di + '" style="width:100%;margin:0 0 14px;">&#128396; Open the design editor<span>Change your free design: everything on it, and the page\'s height.</span></button>';
     document.getElementById('pwToBanner').style.display = pw.mode === 'banner' ? 'inline-block' : 'none';
+    document.getElementById('pwShowTitle').checked = !!page.showTitle;
     var titleEl = document.getElementById('pwPageTitle');
     if (titleEl.value !== page.title) titleEl.value = page.title;
     document.getElementById('pwBackground').innerHTML = pwChips('background', PW_BACKGROUNDS, page.background || 'dark').replace(/^<div class="pw-chips">|<\/div>$/g, '');
@@ -5253,7 +5257,7 @@
         if (v && pw.page.blocks[pw.sel]) v.innerHTML = pwBlockView(pw.page.blocks[pw.sel]);
       }
       var head = document.querySelector('#pwCanvas [data-pw-headtitle]');
-      if (head) head.textContent = pw.page.title || 'Page title';
+      if (head) head.textContent = pw.page.showTitle ? pw.page.title || 'Page title' : '';
     } else {
       var open = [];
       document.querySelectorAll('#pwPreview details').forEach(function (d, k) { if (d.open) open.push(k); });
@@ -5589,7 +5593,7 @@
   // ----- saving the page
   function pwCheck() {
     var page = pw.page;
-    if (!page.title.trim()) return [-1, 'Write the page title (the first box): it shows at the top of the page.'];
+    if (!page.title.trim()) return [-1, 'Give the page a name (the first box).'];
     if (!page.blocks.length) return [-1, 'Add something to the page: a picture, text, a button…'];
     var badUrl = function (t) { return t && t.indexOf('url:') === 0 && !/^url:https?:\/\/[^\s"'<>]+\.[^\s"'<>]+$/i.test(t); };
     for (var i = 0; i < page.blocks.length; i++) {
@@ -5645,7 +5649,7 @@
     }
     pw.bad = -1;
     var page = pw.page;
-    var body = { title: page.title.trim(), blocks: page.blocks.map(pwPayload), background: page.background || 'dark', bgImageId: page.bgImageId || null, bgShade: page.bgShade || 'medium' };
+    var body = { title: page.title.trim(), showTitle: !!page.showTitle, blocks: page.blocks.map(pwPayload), background: page.background || 'dark', bgImageId: page.bgImageId || null, bgShade: page.bgShade || 'medium' };
     var isNew = !page.id;
     btn.disabled = true;
     status.textContent = 'Saving…';
@@ -5689,6 +5693,7 @@
       .finally(function () { btn.disabled = false; });
   }
   document.getElementById('pwSave').addEventListener('click', function () { pwSave(); });
+  document.getElementById('pwShowTitle').addEventListener('change', function () { if (!pw) return; pw.page.showTitle = this.checked; pwChanged(false); });
   document.getElementById('pwDone').addEventListener('click', function () { pwClose(); });
   document.getElementById('pwToBanner').addEventListener('click', function () {
     var go = function () { pw.step = 1; pwRender(); scrollPageTop(); };

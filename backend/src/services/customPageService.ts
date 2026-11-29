@@ -69,7 +69,24 @@ export const PICTURE_SIZES = ["full", "large", "medium", "small"] as const;
 export const SHADES = ["none", "light", "medium", "strong"] as const;
 /** The design editor's canvas width (a phone's width, in the editor's units) and the fonts it offers. */
 export const DESIGN_WIDTH = 360;
-export const DESIGN_FONTS = ["Montserrat", "Poppins", "Bebas Neue", "Anton", "Playfair Display", "Pacifico"] as const;
+export const DESIGN_FONTS = [
+  "Montserrat",
+  "Poppins",
+  "Baloo 2",
+  "Rozha One",
+  "Kalam",
+  "Bebas Neue",
+  "Anton",
+  "Russo One",
+  "Bangers",
+  "Righteous",
+  "Cinzel",
+  "Playfair Display",
+  "Lobster",
+  "Pacifico",
+] as const;
+/** The design editor's metal / neon fills for text and shapes. */
+export const DESIGN_GRADS = ["gold", "silver", "fire", "neon", "ice", "ruby", "emerald", "royal"] as const;
 
 const target = targetSchema;
 const line = (max: number, what: string) => z.string().trim().min(1, what).max(max);
@@ -79,6 +96,7 @@ const num = (min: number, max: number) => z.number().finite().min(min).max(max);
 const COLOR = z.string().regex(/^(#[0-9a-fA-F]{6}|transparent)$/, "A colour is not valid.");
 const optColor = z.union([z.literal(""), COLOR]).nullish().transform((v) => v || null);
 const optTarget = z.union([z.literal(""), target]).nullish().transform((v) => v || null);
+const optGrad = z.union([z.literal(""), z.enum(DESIGN_GRADS)]).nullish().transform((v) => v || null);
 const designBase = {
   id: z.string().max(40),
   x: num(-4000, 4000),
@@ -88,6 +106,10 @@ const designBase = {
   rot: num(-360, 360).default(0),
   opacity: num(0, 1).default(1),
   target: optTarget,
+  shadow: z.boolean().default(false),
+  glow: optColor,
+  glowSize: num(0, 120).default(14),
+  locked: z.boolean().default(false),
 };
 const designElement = z.discriminatedUnion("kind", [
   z.object({
@@ -100,34 +122,72 @@ const designElement = z.discriminatedUnion("kind", [
     color: COLOR.default("#FFFFFF"),
     align: z.enum(["left", "center", "right"]).default("center"),
     lineHeight: num(0.5, 4).default(1.2),
-    shadow: z.boolean().default(false),
     stroke: optColor,
     strokeWidth: num(0, 40).default(0),
+    grad: optGrad,
+    spacing: num(-20, 100).default(0),
+    italic: z.boolean().default(false),
+    upper: z.boolean().default(false),
+    label: optColor,
+    labelRadius: num(0, 400).default(8),
+    labelPad: num(0, 200).default(6),
   }),
-  z.object({ ...designBase, kind: z.literal("image"), imageId: z.string().uuid(), fit: z.enum(["cover", "contain"]).default("cover"), radius: num(0, 4000).default(0) }),
+  z.object({
+    ...designBase,
+    kind: z.literal("image"),
+    // an uploaded picture, or one of the editor's stickers (the app's own art, backend/public/editor/stickers)
+    imageId: z.string().uuid().nullish(),
+    sticker: z.string().regex(/^[a-z0-9-]{1,40}$/).nullish(),
+    fit: z.enum(["cover", "contain"]).default("cover"),
+    radius: num(0, 4000).default(0),
+    flipX: z.boolean().default(false),
+    flipY: z.boolean().default(false),
+    border: optColor,
+    borderWidth: num(0, 80).default(0),
+    bright: num(0.1, 4).default(1),
+    contrast: num(0.1, 4).default(1),
+    sat: num(0, 4).default(1),
+  }),
   z.object({ ...designBase, kind: z.literal("button"), label: z.string().max(40), tone: z.enum(PAGE_COLORS).default("red"), textColor: optColor, radius: num(0, 4000).default(999) }),
   z.object({
     ...designBase,
     kind: z.literal("shape"),
-    shape: z.enum(["rect", "circle"]).default("rect"),
+    shape: z.enum(["rect", "circle", "star", "burst", "triangle", "heart", "ribbon"]).default("rect"),
+    grad: optGrad,
+    points: num(3, 64).default(5),
     fill: optColor,
     radius: num(0, 4000).default(0),
     border: optColor,
     borderWidth: num(0, 80).default(0),
   }),
 ]);
-export const designSchema = z.object({
-  w: z.literal(DESIGN_WIDTH),
-  h: num(100, 4000),
-  bg: z.object({
-    color: COLOR.default("#170709"),
-    color2: optColor,
-    imageId: z.string().uuid().nullish().transform((v) => v || null),
-    fit: z.enum(["cover", "width"]).default("cover"),
-    shade: num(0, 0.95).default(0),
-  }),
-  els: z.array(designElement).max(150, "A design can have at most 150 parts."),
-});
+export const designSchema = z
+  .object({
+    w: z.literal(DESIGN_WIDTH),
+    h: num(100, 4000),
+    bg: z.object({
+      color: COLOR.default("#170709"),
+      color2: optColor,
+      color3: optColor,
+      dir: z.enum(["down", "diag", "glow", "flat"]).default("down"),
+      glowY: num(0, 1).default(0.3),
+      imageId: z.string().uuid().nullish().transform((v) => v || null),
+      fit: z.enum(["cover", "width"]).default("cover"),
+      shade: num(0, 0.95).default(0),
+      blur: num(0, 40).default(0),
+      rays: num(0, 1).default(0),
+      sparkles: num(0, 1).default(0),
+      bokeh: num(0, 1).default(0),
+      vignette: num(0, 1).default(0),
+      pattern: z.enum(["none", "diamonds", "stripes", "dots", "grid"]).default("none"),
+      patternAlpha: num(0, 1).default(0.15),
+      fxColor: COLOR.default("#FFD45E"),
+      seed: num(0, 1e7).default(7),
+      preset: z.string().max(40).nullish(),
+    }),
+    els: z.array(designElement).max(150, "A design can have at most 150 parts."),
+  })
+  .refine((d) => d.els.every((e) => e.kind !== "image" || !!e.imageId || !!e.sticker), "A picture on the design is missing.");
 const designLink = z.object({ x: num(-10, 400), y: num(-10, 4100), w: num(1, 400), h: num(1, 4100), target, label: z.string().max(60).default("") });
 export const blockSchema = z.discriminatedUnion("type", [
   z.object({
@@ -227,7 +287,7 @@ const blockImageIds = (blocks: PageBlock[]) =>
 const allImageIds = (blocks: PageBlock[]) =>
   blocks.flatMap((b) =>
     b.type === "canvas"
-      ? [...b.imageIds, ...b.design.els.flatMap((e) => (e.kind === "image" ? [e.imageId] : [])), ...(b.design.bg.imageId ? [b.design.bg.imageId] : [])]
+      ? [...b.imageIds, ...b.design.els.flatMap((e) => (e.kind === "image" && e.imageId ? [e.imageId] : [])), ...(b.design.bg.imageId ? [b.design.bg.imageId] : [])]
       : blockImageIds([b])
   );
 /** A block as the apps get it: a picture also carries its URL and size; the newer blocks carry a plain `text` too, which an app older
@@ -385,7 +445,10 @@ export async function getLivePage(id: string, opts: { v?: number } = {}) {
   });
   return {
     id: row.id,
-    title: row.title,
+    // the page's name is the admin's own label: the app shows it at the top only when asked to (an empty title shows nothing, in
+    // every app version)
+    title: row.showTitle ? row.title : "",
+    showTitle: row.showTitle,
     background: backgroundOf(row.background),
     backgroundImage: await backgroundPicture(row.bgImageId),
     backgroundShade: shadeOf(row.bgShade),
@@ -408,6 +471,7 @@ export async function listPages() {
     rows.map(async (r) => ({
       id: r.id,
       title: r.title,
+      showTitle: r.showTitle,
       active: r.active,
       background: backgroundOf(r.background),
       bgImageId: r.bgImageId,
@@ -442,12 +506,19 @@ export async function checkTarget(t: string | null | undefined) {
   if (!found) throw new ApiError(400, "That page was deleted. Pick another one.");
 }
 
-type PageLook = { background?: PageBackground; bgImageId?: string | null; bgShade?: (typeof SHADES)[number] };
+type PageLook = { background?: PageBackground; bgImageId?: string | null; bgShade?: (typeof SHADES)[number]; showTitle?: boolean };
 
 export async function createPage(input: { title: string; blocks: PageBlock[] } & PageLook) {
   await checkBlocks(input.blocks, input.bgImageId);
   const row = await prisma.customPage.create({
-    data: { title: input.title, blocks: input.blocks, background: input.background ?? "dark", bgImageId: input.bgImageId ?? null, bgShade: input.bgShade ?? "medium" },
+    data: {
+      title: input.title,
+      blocks: input.blocks,
+      background: input.background ?? "dark",
+      bgImageId: input.bgImageId ?? null,
+      bgShade: input.bgShade ?? "medium",
+      showTitle: input.showTitle ?? false,
+    },
   });
   return { id: row.id };
 }
@@ -465,6 +536,7 @@ export async function updatePage(id: string, input: { title?: string; blocks?: P
       ...(input.background !== undefined ? { background: input.background } : {}),
       ...(input.bgImageId !== undefined ? { bgImageId: input.bgImageId } : {}),
       ...(input.bgShade !== undefined ? { bgShade: input.bgShade } : {}),
+      ...(input.showTitle !== undefined ? { showTitle: input.showTitle } : {}),
     },
   });
   return { id };

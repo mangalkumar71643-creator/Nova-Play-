@@ -1664,11 +1664,12 @@ router.get(
 );
 
 const pageSchema = z.object({
-  title: z.string().trim().min(1, "Give the page a title.").max(80),
+  title: z.string().trim().min(1, "Give the page a name.").max(80),
   blocks: customPageService.blocksSchema,
   background: z.enum(customPageService.PAGE_BACKGROUNDS).optional(),
   bgImageId: z.string().uuid().nullable().optional(),
   bgShade: z.enum(customPageService.SHADES).optional(),
+  showTitle: z.boolean().optional(),
 });
 router.post(
   "/pages",
