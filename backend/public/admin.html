@@ -26,7 +26,13 @@
     --text-muted: #667370;
   }
   * { box-sizing: border-box; }
+  /* No pull-to-refresh (owner: "dragging down mustn't refresh the panel"): the admin app is a WebView inside a pull-to-refresh,
+     which reloaded the page whenever a finger dragged down while the page was at its very top (a design in the editor, a form: all
+     lost). The page itself never scrolls now: everything scrolls inside <body>, and the page is held 1 px down (keepPageDown in
+     the script), so the app never sees "the top" and never pulls. The refresh button in the top bar reloads instead. */
+  html { height: calc(100% + 2px); overflow: hidden; overscroll-behavior: none; }
   body {
+    height: 100%; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch;
     margin: 0;
     background: var(--bg);
     color: var(--text);
@@ -116,6 +122,10 @@
   .topbar-right { display: flex; align-items: center; gap: 16px; margin-left: auto; }
   .bell-wrap { position: relative; width: 36px; height: 36px; border-radius: 10px; background: var(--surface);
     border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; color: var(--text-secondary); flex: none; }
+  .icon-btn { padding: 0; font: inherit; cursor: pointer; }
+  .icon-btn:active { background: var(--surface-alt); color: var(--text); }
+  .icon-btn.spin svg { animation: iconSpin 0.8s linear infinite; }
+  @keyframes iconSpin { to { transform: rotate(360deg); } }
   .bell-badge {
     position: absolute; top: -4px; right: -4px; background: var(--green); color: #06210f; font-size: 10px;
     font-weight: 800; min-width: 16px; height: 16px; border-radius: 999px; display: flex; align-items: center; justify-content: center;
@@ -468,6 +478,7 @@
         <span class="search-kbd">⌘K</span>
       </div>
       <div class="topbar-right">
+        <button type="button" class="bell-wrap icon-btn" id="refreshBtn" title="Refresh" aria-label="Refresh"><span id="refreshIcon"></span></button>
         <div class="bell-wrap" id="bellWrap" style="cursor:pointer;" title="Open Support">
           <span id="bellIcon"></span>
           <span class="bell-badge" id="bellBadge" style="display:none;">0</span>
@@ -1308,6 +1319,7 @@
   // ---------- Icons ----------
   var ICON_PATHS = {
     logo: '<path d="M12 2 3 6v6c0 5 4 8.5 9 10 5-1.5 9-5 9-10V6l-9-4z"/><path d="m9 12 2 2 4-4"/>',
+    refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
     dashboard: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     transactions: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
@@ -1335,6 +1347,21 @@
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICON_PATHS[name] + '</svg>';
   }
+
+  // ---------- No pull-to-refresh ----------
+  // The page is held 1 px down (its content scrolls inside <body>, see the CSS at the top): the admin app's pull-to-refresh only
+  // starts when the page is at its very top, so a finger dragging down never reloads it.
+  (function keepPageDown() {
+    var root = document.documentElement;
+    function keep() { if (root.scrollTop !== 1) root.scrollTop = 1; }
+    keep();
+    window.addEventListener('scroll', keep, { passive: true });
+    window.addEventListener('resize', keep);
+    window.addEventListener('load', keep);
+    document.addEventListener('visibilitychange', keep);
+    setInterval(keep, 2000);
+  })();
+  function scrollPageTop() { document.body.scrollTop = 0; }
 
   // ---------- In-page dialogs ----------
   // The admin app is a bare Android WebView with no native dialog support:
@@ -1436,6 +1463,7 @@
   document.getElementById('sidebarLogoIcon').innerHTML = icon('logo', 20);
   document.getElementById('searchIcon').innerHTML = icon('search', 17);
   document.getElementById('bellIcon').innerHTML = icon('bell', 18);
+  document.getElementById('refreshIcon').innerHTML = icon('refresh', 18);
   document.getElementById('menuToggle').innerHTML = icon('menu', 18);
 
   var loginView = document.getElementById('loginView');
@@ -1653,7 +1681,7 @@
         if (pendingGameKey) {
           document.getElementById('allGamesPick').value = pendingGameKey;
           pendingGameKey = null;
-          window.scrollTo(0, 0);
+          scrollPageTop();
         }
         loadAllGamesBets();
       });
@@ -2847,6 +2875,19 @@
   }
   // The bell opens Support; Support and the bell then keep themselves fresh (a new player message appears without a reload).
   document.getElementById('bellWrap').addEventListener('click', function () { switchTab('support'); });
+  // Refresh (instead of pulling the page down): reloads the panel and comes back to the page that is open.
+  document.getElementById('refreshBtn').addEventListener('click', function () {
+    var btn = this;
+    var go = function () {
+      var here = document.querySelector('.panel.active');
+      var tab = here ? here.id.replace('panel-', '') : '';
+      if (tab) history.replaceState(null, '', location.pathname + '#' + tab);
+      btn.classList.add('spin');
+      location.reload();
+    };
+    if (typeof pw !== 'undefined' && pw && pw.dirty) askConfirm('Your page changes are not saved. Refresh anyway (they will be lost)?').then(function (ok) { if (ok) go(); });
+    else go();
+  });
   setInterval(function () {
     if (document.hidden || !token || !shell || shell.style.display === 'none') return;
     if (document.getElementById('panel-support').classList.contains('active') && !openTicketId) loadTickets();
@@ -4776,7 +4817,7 @@
       switchTab('promo-pages');
       pwShow(true);
       pwRender();
-      window.scrollTo(0, 0);
+      scrollPageTop();
     };
     if (id && !pagesCache.some(function (p) { return p.id === id; })) loadPagesCache().then(go).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
     else go();
@@ -4888,7 +4929,7 @@
         if (!pw.page) pw.page = existing ? pwEditable(existing) : { id: null, title: name, background: 'dark', active: true, blocks: [] };
         pw.step = 2;
         pwRender();
-        window.scrollTo(0, 0);
+        scrollPageTop();
         // a new page starts with the banner's own picture on top (the owner expects it there)
         if (!pw.page.id && !pw.page.blocks.length) pwBannerPicture(0);
       });
@@ -5650,7 +5691,7 @@
   document.getElementById('pwSave').addEventListener('click', function () { pwSave(); });
   document.getElementById('pwDone').addEventListener('click', function () { pwClose(); });
   document.getElementById('pwToBanner').addEventListener('click', function () {
-    var go = function () { pw.step = 1; pwRender(); window.scrollTo(0, 0); };
+    var go = function () { pw.step = 1; pwRender(); scrollPageTop(); };
     if (pw.dirty) askConfirm('Your page changes are not saved. Go to the banner without saving them?').then(function (ok) { if (ok) { pw.dirty = false; pw.page = pwBannerPage(pw.banner) ? pwEditable(pwBannerPage(pw.banner)) : { id: null, title: pw.banner.title, background: 'dark', active: true, blocks: [] }; go(); } });
     else go();
   });
