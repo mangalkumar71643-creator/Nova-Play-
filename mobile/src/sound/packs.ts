@@ -230,6 +230,18 @@ export const PACKS: Record<string, Partial<Record<SoundEvent, number>>> = {
     bigwin: require('../../assets/sounds/games/gatesofzeus/bigwin.mp3'),
     lose: require('../../assets/sounds/games/gatesofzeus/lose.mp3'),
   },
+  gemwheel: {
+    start: require('../../assets/sounds/games/gemwheel/start.mp3'),
+    step: require('../../assets/sounds/games/gemwheel/step.mp3'),
+    tick: require('../../assets/sounds/games/gemwheel/tick.mp3'),
+    land: require('../../assets/sounds/games/gemwheel/land.mp3'),
+    reveal: require('../../assets/sounds/games/gemwheel/reveal.mp3'),
+    cashout: require('../../assets/sounds/games/gemwheel/cashout.mp3'),
+    special: require('../../assets/sounds/games/gemwheel/special.mp3'),
+    win: require('../../assets/sounds/games/gemwheel/win.mp3'),
+    bigwin: require('../../assets/sounds/games/gemwheel/bigwin.mp3'),
+    lose: require('../../assets/sounds/games/gemwheel/lose.mp3'),
+  },
   goalrush: {
     start: require('../../assets/sounds/games/goalrush/start.mp3'),
     launch: require('../../assets/sounds/games/goalrush/launch.mp3'),

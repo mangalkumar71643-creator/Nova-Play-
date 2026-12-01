@@ -90,6 +90,7 @@ export type RootStackParamList = {
   RingGauntlet: undefined;
   TurboSevens: undefined;
   GarudaGold: undefined;
+  GemWheel: undefined;
   Blackjack: undefined;
   Keno: undefined;
   Hilo: undefined;

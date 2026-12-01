@@ -663,6 +663,29 @@ def garudagold(r):
     return d
 
 
+
+def gemwheel(r):
+    """The gem-wheel slot (working name Ratna Chakra), a royal palace at night: a harp's quick run and the reels' whir, a crystal
+    clink as each reel stops, a sparkle of glass bells for a multiplier, a fanfare of bells when the WHEEL coin lands, the Lucky
+    Wheel's whoosh and its pointer's clicks, coins and a royal chime for its prize."""
+    harp = lambda root, n, step=0.045, g=1.0: C.jingle(r, root, L.MAJOR_PENT, C.voice("pluck", d=0.5, tau=0.3), n, step, "up", tail=0.35, rev=(0.45, 0.2))
+    glass = lambda root, n, step=0.07: C.jingle(r, root, L.MAJOR_PENT, C.voice("glass", d=0.55, tau=0.34), n, step, "up", tail=0.55, rev=(0.6, 0.25))
+    d = {
+        "start": L.mix([(harp(67, 5), 0, 0.7), (reel_spin(r, 0.95, 2700, 50), 0.05, 0.8)]),
+        "land": L.mix([(L.bell(float(hz(98)), 0.16, 0.06) * 0.45, 0, 0.8), (L.thud(140, 0.12, r, 0.05, 0.6) * 1.1, 0, 1.0), (L.click(r, 0.02, 2000, 5.0, 0.004) * 1.1, 0, 0.6)]),
+        "tick": L.mix([(L.coin(r, 3400, 0.1, 0.05), 0, 0.8)]),
+        "step": L.mix([(L.click(r, 0.018, 3200, 7.0, 0.003) * 1.6, 0, 1.0), (L.bell(float(hz(100)), 0.08, 0.03) * 0.25, 0, 0.6)]),
+        "reveal": L.mix([(L.whoosh(0.9, 220, 3200, r) * 0.45, 0, 1.0), (glass(79, 3, 0.05), 0.0, 0.5)]),
+        "special": L.mix([(glass(76, 7, 0.06), 0, 1.0), (L.bell(float(hz(88)), 0.9, 0.32), 0.02, 0.75), (L.whoosh(0.5, 400, 3600, r) * 0.22, 0.0, 1.0)]),
+        "cashout": L.mix([(L.coin_shower(r, 14, 1.0), 0, 1.0), (glass(84, 5, 0.06), 0.0, 0.8)]),
+    }
+    d.update({
+        "win": L.mix([(glass(74, 6), 0, 1.0), (L.coin_shower(r, 9, 0.7), 0.06, 0.55)]),
+        "bigwin": L.mix([(L.gong(104, 2.0) * 0.7, 0.0, 0.7), (glass(62, 9), 0.05, 1.0), (harp(74, 10, 0.05), 0.55, 0.8), (L.coin_shower(r, 30, 1.9), 0.12, 0.9)]),
+        "lose": L.mix([(C.lose_sound(r, "pluck", 300, 0.4), 0, 0.55)]),
+    })
+    return d
+
 GAMES_B = {
     "sevenupdown": sevenupdown, "dragontiger": dragontiger, "andarbahar": andarbahar, "teenpatti": teenpatti,
     "jhandimunda": jhandimunda, "roulette": roulette, "baccarat": baccarat,
@@ -673,5 +696,5 @@ GAMES_B = {
     "plinko": plinko, "dice": dice, "limbo": limbo, "keno": keno, "diamonds": diamonds, "blackjack": blackjack,
     "casinoholdem": casinoholdem, "threecardpoker": threecardpoker, "videopoker": videopoker, "slot": slot,
     "teenpatticlub": teenpatticlub, "aces": aces, "candyblast": candyblast, "gatesofzeus": gatesofzeus, "moneycoming": moneycoming, "neon777": neon777, "redbutton": redbutton, "jaguartemple": jaguartemple,
-    "ringgauntlet": ringgauntlet, "turbosevens": turbosevens, "garudagold": garudagold,
+    "ringgauntlet": ringgauntlet, "turbosevens": turbosevens, "garudagold": garudagold, "gemwheel": gemwheel,
 }

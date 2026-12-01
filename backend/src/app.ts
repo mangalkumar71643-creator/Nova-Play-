@@ -80,6 +80,7 @@ import jaguarTempleRoutes from "./routes/jaguarTemple.routes";
 import ringGauntletRoutes from "./routes/ringGauntlet.routes";
 import turboSevensRoutes from "./routes/turboSevens.routes";
 import garudaGoldRoutes from "./routes/garudaGold.routes";
+import gemWheelRoutes from "./routes/gemWheel.routes";
 import { closeOutRetiredGames } from "./services/retiredGamesCloseout";
 import { refreshSettingsIfStale } from "./services/settingsService";
 import { sweepRupayex } from "./services/rupayexService";
@@ -217,6 +218,7 @@ app.use("/jaguar-temple", jaguarTempleRoutes);
 app.use("/ring-gauntlet", ringGauntletRoutes);
 app.use("/turbo-sevens", turboSevensRoutes);
 app.use("/garuda-gold", garudaGoldRoutes);
+app.use("/gem-wheel", gemWheelRoutes);
 
 app.use(errorHandler);
 

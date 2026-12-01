@@ -4589,3 +4589,85 @@ export function spinGarudaGold(stake: number, ex: boolean) {
 export function fetchGarudaGoldHistory(limit = 30) {
   return apiFetch<GarudaSpinRow[]>(`/garuda-gold/my-history?limit=${limit}`);
 }
+
+// ---- The gem-wheel slot (working name Ratna Chakra: 3 reels, five lines, a multiplier reel with WHEEL coins that spin the
+// two-ring Lucky Wheel, and an EX bet) ----
+export type GemSymbol = 'WILD' | 'DIAMOND' | 'AMETHYST' | 'TOPAZ' | 'A' | 'K' | 'Q' | 'J';
+export type GemCoin = 'X1' | 'X2' | 'X3' | 'X5' | 'X10' | 'X15' | 'WHEEL';
+export interface GemLineWin {
+  /** 0 top row, 1 middle, 2 bottom, 3 the diagonal from the top left, 4 the one from the bottom left. */
+  line: number;
+  symbol: GemSymbol;
+  pay: number;
+}
+export interface GemWheelSpinResult {
+  /** The outer segment the wheel stopped on, and the inner (royal) one when the outer one is ROYAL. */
+  outer: number;
+  inner: number | null;
+  /** The prize in bets. */
+  prize: number;
+}
+export interface GemWheelOutcome {
+  ex: boolean;
+  stops: number[];
+  /** window[reel] = [top, middle, bottom] of reels 1 to 3. */
+  window: GemSymbol[][];
+  coinStop: number;
+  /** The three coins in sight on the multiplier reel, top to bottom; the middle one counts. */
+  coinWindow: GemCoin[];
+  coin: GemCoin;
+  /** The Lucky Wheel's spin (a WHEEL coin in the middle). */
+  wheel: GemWheelSpinResult | null;
+  lines: GemLineWin[];
+  linePay: number;
+  multiplier: number;
+  lineWin: number;
+  wheelWin: number;
+  totalWin: number;
+}
+export interface GemWheelSpinRow {
+  id: string;
+  stake: number;
+  cost: number;
+  extraBet: boolean;
+  totalWin: number;
+  multiplier: number;
+  wheelPrize: number;
+  payout: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  nonce: number;
+  createdAt: string;
+}
+export type GemWheelSegment = number | 'ROYAL';
+export interface GemWheelConfig {
+  name: string;
+  minStake: number;
+  maxStake: number;
+  maxPayout: number;
+  symbols: GemSymbol[];
+  strips: GemSymbol[][];
+  lines: number[][];
+  pays: Record<GemSymbol, number>;
+  coinStrips: { normal: GemCoin[]; ex: GemCoin[] };
+  coinValues: Record<string, number>;
+  coinCounts: { normal: Partial<Record<GemCoin, number>>; ex: Partial<Record<GemCoin, number>> };
+  wheel: { outer: GemWheelSegment[]; inner: number[] };
+  exCost: number;
+  hitRatePercent: number;
+  wheelChanceOneIn: { normal: number; ex: number };
+  royalChanceOneIn: { normal: number; ex: number };
+  wheelMeanStakes: number;
+  maxWinStakes: number;
+  rtpPercent: number;
+  exRtpPercent: number;
+}
+export function fetchGemWheelConfig() {
+  return apiFetch<GemWheelConfig>('/gem-wheel/config');
+}
+export function spinGemWheel(stake: number, ex: boolean) {
+  return apiFetch<{ spin: GemWheelSpinRow; outcome: GemWheelOutcome }>('/gem-wheel/spin', { method: 'POST', body: JSON.stringify({ stake, ex }) });
+}
+export function fetchGemWheelHistory(limit = 30) {
+  return apiFetch<GemWheelSpinRow[]>(`/gem-wheel/my-history?limit=${limit}`);
+}

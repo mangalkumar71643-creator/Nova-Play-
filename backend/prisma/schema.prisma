@@ -298,6 +298,7 @@ model User {
   RingGauntletRound  RingGauntletRound[]
   TurboSevensSpin    TurboSevensSpin[]
   GarudaGoldSpin     GarudaGoldSpin[]
+  GemWheelSpin       GemWheelSpin[]
   teenPattiClubSeat  TeenPattiClubSeat?
   teenPattiClubHands TeenPattiClubResult[]
   GiftCodeRedemption GiftCodeRedemption[]
@@ -2678,6 +2679,36 @@ model GarudaGoldSpin {
   multiplier     Int
   payout         Decimal  @db.Decimal(12, 2)
   /// What the spin showed: reels, multiplier reel, nudge and line wins (the app replays it).
+  detail         Json
+  serverSeed     String
+  serverSeedHash String
+  clientSeed     String
+  nonce          Int
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// The gem-wheel slot (working name "Ratna Chakra"): a 3-reel, five-line slot with a fourth multiplier reel (1x-15x, and WHEEL
+/// coins that spin the two-ring Lucky Wheel for 3x-1000x the bet) and an EX bet (gemWheelService.ts; the reels, the paytable,
+/// the wheel and the exact return are in gemWheelEngine.ts).
+model GemWheelSpin {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  /// The bet the win is counted in.
+  stake          Decimal  @db.Decimal(12, 2)
+  /// What the spin took from the wallet: the stake, or 1.5 stakes with EX.
+  cost           Decimal  @db.Decimal(14, 2)
+  extraBet       Boolean
+  /// The spin's win in stakes (line wins x multiplier, plus the Lucky Wheel's prize), before the payout cap.
+  totalWin       Decimal  @db.Decimal(12, 4)
+  /// What multiplied the line wins (1 when nothing won, and with a WHEEL coin).
+  multiplier     Int
+  /// The Lucky Wheel's prize in stakes (0 when the wheel did not spin).
+  wheelPrize     Int
+  payout         Decimal  @db.Decimal(12, 2)
+  /// What the spin showed: reels, multiplier reel, wheel and line wins (the app replays it).
   detail         Json
   serverSeed     String
   serverSeedHash String

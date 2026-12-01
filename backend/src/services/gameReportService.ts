@@ -2,6 +2,7 @@ import { prisma } from "../db/prismaClient";
 import { LOTTERY_RTP } from "./lotteryHouse";
 import { env } from "../config/env";
 import { fortuneSixRtp } from "./fortuneSixService";
+import { GEM_WHEEL_NAME } from "./gemWheelEngine";
 
 /**
  * Per-game house result, from each game's own bet table (so it covers every
@@ -62,6 +63,7 @@ export const SOURCES: Source[] = [
   { key: "JaguarTemple", name: "Jaguar Temple", category: "Slots", table: "JaguarTempleSpin", stake: "cost", paid: "payout" },
   { key: "TurboSevens", name: "Turbo Sevens", category: "Slots", table: "TurboSevensSpin", stake: "stake", paid: "payout" },
   { key: "GarudaGold", name: "Garuda Gold", category: "Slots", table: "GarudaGoldSpin", stake: "cost", paid: "payout" },
+  { key: "GemWheel", name: GEM_WHEEL_NAME, category: "Slots", table: "GemWheelSpin", stake: "cost", paid: "payout" },
   { key: "GatesOfZeus", name: "Gates of Zeus", category: "Slots", table: "ZeusSpin", stake: "stake", paid: "payout" },
   { key: "WolfMoon", name: "Wolf Moon", category: "Slots", table: "WolfMoonSpin", stake: "stake", paid: "payout" },
   // Card & Table

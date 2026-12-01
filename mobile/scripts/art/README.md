@@ -45,6 +45,14 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   panel the slide's button text must be short (**PLAY**; "PLAY NOW" is cut off) and the game **Chicken Road**. The panel's "Remove background" box
   (on by default) clears white / light-grey and near-black pixels that touch the outside of a slide, so every white part of the slide sits inside a
   maroon or gold outline and there are no black shadows; checked through the real panel: nothing is lost.
+* `gemwheel/` draws the gem-wheel slot (working name Ratna Chakra): the palace at night with the golden peacock (`scene.js`), the
+  symbols (`symbols.js`: a diamond, a heart amethyst and a pear topaz in gold bezels, cut by `facetGem` in `_lib.js`; the royal letters in
+  jewel colours; the peacock WILD), the multiplier coins and the WHEEL coin (`coins.js`), the two-ring Lucky Wheel in layers the screen
+  turns (`wheel.js`; it reads the rings from `backend/src/services/gemWheelEngine.ts` and writes them to `assets/gemwheel/wheel.json`, so
+  the app can tell if the pictures still match the server's wheel), the frame, name plate and WHEEL lamp, deck, buttons and the Home tile
+  (`icon.js`). The name on the plate and the tile comes from `src/screens/gemwheel/name.ts`; the letters are Cinzel / Cinzel Decorative
+  (SIL OFL, in `gemwheel/fonts/` with their licence; drawn into the pictures only). Build: `node scripts/art/build.js gemwheel`
+  (scene, symbols and coins before the icon).
 * `garuda-popup/` draws the **Admin -> Popups** picture of Garuda Gold: `assets/promo/garuda-gold-popup.webp` (840 x 1260, 2:3;
   `.png` for uploading). Our own art only: the game's golden Garuda (`../garuda/hero.js`, drawn again at poster size), GARUDA GOLD in the
   game's gold serif letters, the game's real top win ("WIN UP TO ₹5,00,000": one spin pays at most ₹5,00,000) and features (NUDGE up to
