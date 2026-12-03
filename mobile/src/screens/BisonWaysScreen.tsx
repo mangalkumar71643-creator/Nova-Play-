@@ -381,6 +381,9 @@ export default function BisonWaysScreen() {
         await pause(380);
         return;
       }
+      // the number makes way for the pictures (a multiplied WILD under it must show); the strip on the name plate tells each win
+      await wait(450);
+      setCounting(false);
       for (const w of wins) {
         if (!mountedRef.current || quickRef.current) break;
         lightCells(waysCells([w], window));
@@ -717,9 +720,9 @@ export default function BisonWaysScreen() {
             </View>
           ) : null}
           {caption ? (
-            <View style={[box(REELS.x + 8, REELS.y + REELS.h - 36, REELS.w - 16, 30), styles.caption, { borderRadius: u(15), gap: u(6) }]} pointerEvents="none">
+            <View style={[box(REELS.x + 6, TITLE_Y + 6, REELS.w - 12, 32), styles.caption, { borderRadius: u(16), gap: u(6) }]} pointerEvents="none">
               {caption.symbol && IMAGES[caption.symbol] ? <Image source={IMAGES[caption.symbol]!} style={{ width: u(26), height: u(25) }} resizeMode="contain" fadeDuration={0} /> : null}
-              <Text style={[styles.captionText, { fontSize: u(11.5) }]} numberOfLines={1} testID="bt-caption">
+              <Text style={[styles.captionText, { fontSize: u(12) }]} numberOfLines={1} testID="bt-caption">
                 {caption.text}
               </Text>
             </View>
@@ -928,7 +931,7 @@ const styles = StyleSheet.create({
   hit: { position: 'absolute', borderColor: '#FFD86A', backgroundColor: 'rgba(255,196,64,0.14)' },
   tease: { borderColor: '#FFD23A', backgroundColor: 'rgba(255,170,40,0.16)' },
   reelWin: { color: '#FFE27A', fontWeight: '900', textShadowColor: '#000', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } },
-  caption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, backgroundColor: 'rgba(24,6,2,0.86)', borderWidth: 1, borderColor: 'rgba(255,200,58,0.8)' },
+  caption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, backgroundColor: 'rgba(24,6,2,0.97)', borderWidth: 1, borderColor: 'rgba(255,200,58,0.8)' },
   captionText: { color: '#FFF3DC', fontWeight: '800', flexShrink: 1 },
   bannerBig: { color: '#FFE27A', fontWeight: '900', textShadowColor: '#000', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } },
   bannerSmall: { color: '#FFF3DC', fontWeight: '800', letterSpacing: 1, textAlign: 'center', textShadowColor: '#000', textShadowRadius: 4 },

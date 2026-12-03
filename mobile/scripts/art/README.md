@@ -53,6 +53,13 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   (`icon.js`). The name on the plate and the tile comes from `src/screens/gemwheel/name.ts`; the letters are Cinzel / Cinzel Decorative
   (SIL OFL, in `gemwheel/fonts/` with their licence; drawn into the pictures only). Build: `node scripts/art/build.js gemwheel`
   (scene, symbols and coins before the icon).
+* `bisonways/` draws the wildlife ways slot (working name Bison Thunder): the prairie at sunset under a thunderstorm with a stampeding
+  bison herd (`scene.js`), the symbols (`symbols.js`: the bison, bear, wolf, eagle and moose portraits from `_animals.js`, drawn with
+  fur filters and strands; the royal letters and 10 / 9; the WILD medallion with its x2 / x3 / x5 badges; the storm SCATTER), the name
+  plate (`title.js`), the wooden frame, reels backing, deck, spin and small buttons, the BUY BONUS board, the free games' counter
+  plaque and banner (`ui.js`) and the Home tile (`icon.js`). The name on the plate and the tile comes from `src/screens/bisonways/name.ts`;
+  the letters are Rye / Alfa Slab One (SIL OFL, in `bisonways/fonts/` with their licence; drawn into the pictures only). Build:
+  `node scripts/art/build.js bisonways` (scene and symbols before the icon). Our own drawings: no other game's art or look.
 * `garuda-popup/` draws the **Admin -> Popups** picture of Garuda Gold: `assets/promo/garuda-gold-popup.webp` (840 x 1260, 2:3;
   `.png` for uploading). Our own art only: the game's golden Garuda (`../garuda/hero.js`, drawn again at poster size), GARUDA GOLD in the
   game's gold serif letters, the game's real top win ("WIN UP TO ₹5,00,000": one spin pays at most ₹5,00,000) and features (NUDGE up to
