@@ -4671,3 +4671,88 @@ export function spinGemWheel(stake: number, ex: boolean) {
 export function fetchGemWheelHistory(limit = 30) {
   return apiFetch<GemWheelSpinRow[]>(`/gem-wheel/my-history?limit=${limit}`);
 }
+
+// ---- The wildlife ways slot (working name Bison Thunder: 6 reels x 4 rows, 4096 ways, free games with x2/x3/x5 WILDs, buy bonus) ----
+export type BisonSymbol = 'WILD' | 'SCATTER' | 'BISON' | 'BEAR' | 'WOLF' | 'EAGLE' | 'MOOSE' | 'A' | 'K' | 'Q' | 'J' | 'TEN' | 'NINE';
+export type BisonPaying = Exclude<BisonSymbol, 'WILD' | 'SCATTER'>;
+export interface BisonWayWin {
+  symbol: BisonPaying;
+  /** How many reels in a row from the first (3 to 6). */
+  reels: number;
+  ways: number;
+  /** The ways counted with their WILDs' multipliers. */
+  weightedWays: number;
+  /** What one way pays, in bets. */
+  pay: number;
+  win: number;
+}
+export interface BisonFreeGame {
+  stops: number[];
+  /** window[reel] = the four symbols, top to bottom. */
+  window: BisonSymbol[][];
+  /** Each WILD cell's multiplier (null elsewhere). */
+  mults: (number | null)[][];
+  wins: BisonWayWin[];
+  waysWin: number;
+  scatters: number;
+  scatterWin: number;
+  added: number;
+  win: number;
+}
+export interface BisonOutcome {
+  bought: boolean;
+  stops: number[];
+  window: BisonSymbol[][];
+  wins: BisonWayWin[];
+  waysWin: number;
+  scatters: number;
+  scatterWin: number;
+  freeGamesAwarded: number;
+  freeGames: BisonFreeGame[];
+  freeWin: number;
+  totalWin: number;
+}
+export interface BisonSpinRow {
+  id: string;
+  stake: number;
+  cost: number;
+  bought: boolean;
+  totalWin: number;
+  freeGames: number;
+  payout: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  nonce: number;
+  createdAt: string;
+}
+export interface BisonWaysConfig {
+  name: string;
+  minStake: number;
+  maxStake: number;
+  maxPayout: number;
+  reels: number;
+  rows: number;
+  symbols: BisonSymbol[];
+  strips: BisonSymbol[][];
+  freeStrips: BisonSymbol[][];
+  pays: Record<BisonPaying, [number, number, number, number]>;
+  scatterPays: Record<string, number>;
+  freeGamesAward: Record<string, number>;
+  wildMultipliers: { value: number; weight: number }[];
+  buyPrice: number;
+  buyFreeGames: number;
+  hitRatePercent: number;
+  featureChanceOneIn: number;
+  featureMeanStakes: number;
+  rtpPercent: number;
+  buyRtpPercent: number;
+}
+export function fetchBisonWaysConfig() {
+  return apiFetch<BisonWaysConfig>('/bison-ways/config');
+}
+export function spinBisonWays(stake: number, buy: boolean) {
+  return apiFetch<{ spin: BisonSpinRow; outcome: BisonOutcome }>('/bison-ways/spin', { method: 'POST', body: JSON.stringify({ stake, buy }) });
+}
+export function fetchBisonWaysHistory(limit = 30) {
+  return apiFetch<BisonSpinRow[]>(`/bison-ways/my-history?limit=${limit}`);
+}

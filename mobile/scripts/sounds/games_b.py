@@ -686,6 +686,47 @@ def gemwheel(r):
     })
     return d
 
+
+def bisonways(r):
+    """The wildlife ways slot (working name Bison Thunder), a prairie at sunset under a storm: a war drum and the reels' whir, a
+    hoof stomp as each reel stops, a crack of thunder when a SCATTER or a multiplier WILD lands, galloping hooves and a rising
+    rumble while the last reels keep the player waiting, a thunderclap and a stampede for the free games, a western twang and
+    coins for a win."""
+    twang = lambda root, n, step=0.06: C.jingle(r, root, L.MAJOR_PENT, C.voice("pluck", d=0.55, damp=0.995), n, step, "up", tail=0.4, rev=(0.5, 0.22))
+    horns = lambda root, n, step=0.09: C.jingle(r, root, L.MAJOR_PENT, C.voice("brass", d=0.5, tau=0.3), n, step, "up", tail=0.5, rev=(0.6, 0.25))
+
+    def hooves(d=1.0, beat=0.36, g=1.0, rise=False):
+        """A gallop: three hoof falls a stride; `rise` makes it louder and quicker as it goes."""
+        parts = []
+        t = 0.0
+        i = 0
+        while t < d - 0.12:
+            k = min(1.0, t / d)
+            gain = g * ((0.5 + 0.6 * k) if rise else 1.0)
+            for j, off in enumerate((0.0, 0.07, 0.15)):
+                parts.append((L.thud(95 + 15 * j + float(r.uniform(-6, 6)), 0.1, r, 0.03, 0.8), t + off, gain * (0.65 + 0.2 * j)))
+            t += beat * ((1.0 - 0.35 * k) if rise else 1.0)
+            i += 1
+        return L.mix(parts)
+
+    d = {
+        "start": L.mix([(L.thud(62, 0.4, r, 0.14, 0.9) * 1.1, 0, 1.0), (reel_spin(r, 0.9, 2100, 46), 0.05, 0.8)]),
+        "land": L.mix([(L.thud(105, 0.16, r, 0.05, 0.8) * 1.2, 0, 1.0), (L.click(r, 0.02, 1400, 5.0, 0.005) * 1.2, 0, 0.7)]),
+        "tick": L.mix([(L.coin(r, 3000, 0.1, 0.05), 0, 0.8)]),
+        "step": L.mix([(L.click(r, 0.02, 2600, 6.0, 0.004) * 1.4, 0, 1.0), (L.bell(float(hz(86)), 0.3, 0.12) * 0.4, 0, 0.7)]),
+        "reveal": L.mix([(crackle(r, 3, 0.05), 0, 0.9), (thunder(r, 0.7, 0.55), 0.02, 1.0), (L.bell(float(hz(84)), 0.5, 0.2) * 0.35, 0.03, 0.8)]),
+        "countdown": L.mix([(hooves(1.1, 0.3, 0.9, rise=True), 0, 1.0), (L.rumble(1.1, 120, r, 0.4) * L.env_swell(L.N(1.1), 0.85, 1.4) * 0.8, 0, 1.0)]),
+        "special": L.mix([(thunder(r, 1.6, 1.0), 0, 1.0), (hooves(1.6, 0.3, 0.8), 0.2, 0.9), (horns(62, 6, 0.1), 0.35, 0.9)]),
+        "cashout": L.mix([(L.coin_shower(r, 16, 1.1), 0, 1.0), (twang(76, 6, 0.06), 0.0, 0.8)]),
+    }
+    d.update({
+        "win": L.mix([(twang(69, 6), 0, 1.0), (L.coin_shower(r, 9, 0.7), 0.06, 0.55)]),
+        "bigwin": L.mix([(thunder(r, 1.4, 0.8), 0.0, 1.0), (horns(57, 9, 0.09), 0.1, 1.0), (hooves(1.8, 0.3, 0.6), 0.2, 0.8), (L.coin_shower(r, 32, 2.0), 0.15, 0.9)]),
+        "lose": L.mix([(C.lose_sound(r, "pluck", 260, 0.4), 0, 0.5)]),
+    })
+    return d
+
+
 GAMES_B = {
     "sevenupdown": sevenupdown, "dragontiger": dragontiger, "andarbahar": andarbahar, "teenpatti": teenpatti,
     "jhandimunda": jhandimunda, "roulette": roulette, "baccarat": baccarat,
@@ -697,4 +738,5 @@ GAMES_B = {
     "casinoholdem": casinoholdem, "threecardpoker": threecardpoker, "videopoker": videopoker, "slot": slot,
     "teenpatticlub": teenpatticlub, "aces": aces, "candyblast": candyblast, "gatesofzeus": gatesofzeus, "moneycoming": moneycoming, "neon777": neon777, "redbutton": redbutton, "jaguartemple": jaguartemple,
     "ringgauntlet": ringgauntlet, "turbosevens": turbosevens, "garudagold": garudagold, "gemwheel": gemwheel,
+    "bisonways": bisonways,
 }

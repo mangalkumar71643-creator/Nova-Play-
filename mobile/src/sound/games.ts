@@ -123,6 +123,7 @@ export const GAMES: GameDef[] = [
   screen('turbosevens', 'TurboSevens', '/turbo-sevens'),
   screen('garudagold', 'GarudaGold', '/garuda-gold'),
   screen('gemwheel', 'GemWheel', '/gem-wheel'),
+  screen('bisonways', 'BisonWays', '/bison-ways'),
   screen('moneycoming', 'MoneyComing', '/money-coming'),
   screen('neon777', 'Neon777', '/neon-777'),
   screen('plinko', 'Plinko', '/plinko'),
