@@ -300,6 +300,7 @@ model User {
   GarudaGoldSpin     GarudaGoldSpin[]
   GemWheelSpin       GemWheelSpin[]
   BisonWaysSpin      BisonWaysSpin[]
+  BullWheelSpin      BullWheelSpin[]
   teenPattiClubSeat  TeenPattiClubSeat?
   teenPattiClubHands TeenPattiClubResult[]
   GiftCodeRedemption GiftCodeRedemption[]
@@ -2736,6 +2737,32 @@ model BisonWaysSpin {
   totalWin       Decimal  @db.Decimal(14, 4)
   /// How many free games it played (0 without the feature).
   freeGames      Int
+  payout         Decimal  @db.Decimal(12, 2)
+  serverSeed     String
+  serverSeedHash String
+  clientSeed     String
+  nonce          Int
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model BullWheelSpin {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  /// The bet: Bet Size x Bet Level x the base bet (10).
+  stake          Decimal  @db.Decimal(12, 2)
+  betSize        Decimal  @db.Decimal(8, 2)
+  betLevel       Int
+  /// The winning symbol and how many of the five reels showed it (null and 0 without a win).
+  symbol         String?
+  count          Int
+  /// Power cells on the winning symbols, and the multiplier the wheels gave (1 without a wheel).
+  powered        Int
+  multiplier     Int
+  /// The spin's win in stakes (pay x multiplier), before the payout cap.
+  totalWin       Decimal  @db.Decimal(14, 4)
   payout         Decimal  @db.Decimal(12, 2)
   serverSeed     String
   serverSeedHash String
