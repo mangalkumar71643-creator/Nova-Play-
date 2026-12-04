@@ -60,6 +60,18 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   plaque and banner (`ui.js`) and the Home tile (`icon.js`). The name on the plate and the tile comes from `src/screens/bisonways/name.ts`;
   the letters are Rye / Alfa Slab One (SIL OFL, in `bisonways/fonts/` with their licence; drawn into the pictures only). Build:
   `node scripts/art/build.js bisonways` (scene and symbols before the icon). Our own drawings: no other game's art or look.
+* `bullwheel/` draws the power-wheel slot (working name Steel Horns): a wasteland at dusk with a steel bull, heated horns and
+  sparks between them (`scene.js`, the bull in `_bull.js`: every plate drawn for the right side and mirrored, the bevel applied
+  outside the mirror), the eight symbols in cells of 76 x 88 (`symbols.js`: the bull, a V8 engine, a fuel can, a spiked helmet, a
+  spiked tyre, crossed wrenches, a spark plug, a nut and bolt; each also as `-p`, carrying a POWER CELL: an electric frame and a
+  lightning badge), the three power wheels in layers the screen turns (`wheels.js`: the discs of level 1 SPARK, 2 VOLT and 3
+  INFERNO, the rim with the pointer, the chasing lamps, the hubs, LEVEL UP!; it reads the slices from
+  `backend/src/services/bullWheelEngine.ts` and writes them to `assets/bullwheel/wheels.json`, so the app can tell if the pictures
+  still match the server's wheels), the name plate, the power meter and its lit cell, the reels' frame (the shade over the
+  symbols above and below the row that pays), the message strip, the deck and the buttons (`ui.js`) and the Home tile
+  (`icon.js`). The name comes from `src/screens/bullwheel/name.ts`; the letters are Black Ops One / Russo One (SIL OFL, in
+  `bullwheel/fonts/` with their licence; drawn into the pictures only). Build: `node scripts/art/build.js bullwheel` (the scene
+  before the icon). Our own drawings: no other game's art or look.
 * `garuda-popup/` draws the **Admin -> Popups** picture of Garuda Gold: `assets/promo/garuda-gold-popup.webp` (840 x 1260, 2:3;
   `.png` for uploading). Our own art only: the game's golden Garuda (`../garuda/hero.js`, drawn again at poster size), GARUDA GOLD in the
   game's gold serif letters, the game's real top win ("WIN UP TO ₹5,00,000": one spin pays at most ₹5,00,000) and features (NUDGE up to
