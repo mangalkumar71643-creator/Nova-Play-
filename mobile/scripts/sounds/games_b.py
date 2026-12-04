@@ -727,6 +727,42 @@ def bisonways(r):
     return d
 
 
+def bullwheel(r):
+    """The power-wheel slot (working name Steel Horns), a wasteland at dusk with a steel bull: an engine revving and the reels'
+    whir, a heavy steel clank as each reel stops, an electric crackle when a power cell lands, a charge-up zap for every cell the
+    meter fills, a rising engine roar while the last reel keeps the player waiting, a power surge when the wheel starts, the wheel's
+    ratchet clicks, a surge and brass for LEVEL UP, and horns and coins for the wins."""
+    brass = lambda root, n, step=0.085: C.jingle(r, root, L.MAJOR_PENT, C.voice("brass", d=0.5, tau=0.3), n, step, "up", tail=0.5, rev=(0.55, 0.22))
+
+    def rev(d=0.9, f0=48, f1=120, g=1.0):
+        """An engine revving up: a rough buzz that climbs."""
+        y = L.lp(L.sweep(f0, f1, d, "saw") + 0.6 * L.sweep(f0 * 1.01, f1 * 1.01, d, "square"), 900)
+        return L.distort(y * 1.4, 2.5) * L.env_swell(L.N(d), 0.6, 1.2) * 0.45 * g
+
+    def zap(f=1800, d=0.22, g=1.0):
+        """An electric zap: a falling buzz and a crackle."""
+        buzz = L.bp(L.sweep(f, f * 0.4, d, "saw"), 400, 5000) * L.env_exp(L.N(d), d * 0.4)
+        return L.mix([(buzz * 0.35, 0, g), (crackle(r, 2, 0.04), 0, g * 0.8)])
+
+    d = {
+        "start": L.mix([(rev(0.7, 45, 110), 0, 0.9), (reel_spin(r, 0.9, 1900, 44), 0.05, 0.8)]),
+        "land": L.mix([(L.thud(95, 0.18, r, 0.06, 0.9) * 1.2, 0, 1.0), (L.click(r, 0.025, 1100, 4.0, 0.006) * 1.4, 0, 0.8), (L.bell(float(hz(70)), 0.25, 0.08) * 0.2, 0, 0.6)]),
+        "tick": L.mix([(L.click(r, 0.018, 2200, 6.0, 0.004) * 1.5, 0, 1.0), (L.thud(300, 0.04, r, 0.015, 0.4) * 0.5, 0, 0.6)]),
+        "step": L.mix([(zap(2200, 0.25), 0, 1.0), (L.bell(float(hz(88)), 0.35, 0.12) * 0.45, 0.02, 0.8)]),
+        "reveal": L.mix([(crackle(r, 3, 0.045), 0, 1.0), (zap(2600, 0.3, 0.7), 0.01, 1.0), (L.thud(110, 0.14, r, 0.05, 0.8), 0, 0.9)]),
+        "countdown": L.mix([(rev(1.1, 40, 150), 0, 1.0), (L.rumble(1.1, 110, r, 0.4) * L.env_swell(L.N(1.1), 0.85, 1.4) * 0.7, 0, 1.0)]),
+        "special": L.mix([(thunder(r, 1.2, 0.8), 0, 1.0), (zap(1500, 0.5), 0.05, 1.0), (L.whoosh(0.8, 250, 4200, r) * 0.35, 0.1, 1.0), (brass(57, 5, 0.1), 0.3, 0.9)]),
+        "launch": L.mix([(L.whoosh(0.7, 300, 5200, r) * 0.45, 0, 1.0), (zap(3000, 0.4), 0.05, 1.0), (brass(64, 6, 0.07), 0.15, 1.0)]),
+        "cashout": L.mix([(L.coin_shower(r, 14, 1.0), 0, 1.0), (L.thud(80, 0.25, r, 0.08, 0.9), 0, 0.8), (brass(69, 4, 0.06), 0.05, 0.8)]),
+    }
+    d.update({
+        "win": L.mix([(brass(64, 5, 0.07), 0, 0.9), (L.coin_shower(r, 9, 0.7), 0.06, 0.6)]),
+        "bigwin": L.mix([(rev(1.2, 40, 160, 0.9), 0, 0.9), (brass(55, 9, 0.09), 0.1, 1.0), (thunder(r, 1.2, 0.6), 0.0, 0.8), (L.coin_shower(r, 32, 2.0), 0.15, 0.9)]),
+        "lose": L.mix([(C.lose_sound(r, "slide", 220, 0.4), 0, 0.5)]),
+    })
+    return d
+
+
 GAMES_B = {
     "sevenupdown": sevenupdown, "dragontiger": dragontiger, "andarbahar": andarbahar, "teenpatti": teenpatti,
     "jhandimunda": jhandimunda, "roulette": roulette, "baccarat": baccarat,
@@ -738,5 +774,5 @@ GAMES_B = {
     "casinoholdem": casinoholdem, "threecardpoker": threecardpoker, "videopoker": videopoker, "slot": slot,
     "teenpatticlub": teenpatticlub, "aces": aces, "candyblast": candyblast, "gatesofzeus": gatesofzeus, "moneycoming": moneycoming, "neon777": neon777, "redbutton": redbutton, "jaguartemple": jaguartemple,
     "ringgauntlet": ringgauntlet, "turbosevens": turbosevens, "garudagold": garudagold, "gemwheel": gemwheel,
-    "bisonways": bisonways,
+    "bisonways": bisonways, "bullwheel": bullwheel,
 }

@@ -4756,3 +4756,85 @@ export function spinBisonWays(stake: number, buy: boolean) {
 export function fetchBisonWaysHistory(limit = 30) {
   return apiFetch<BisonSpinRow[]>(`/bison-ways/my-history?limit=${limit}`);
 }
+
+// ---- The power-wheel slot (working name Steel Horns: 5 reels x 1 row, 3 to 5 of a symbol anywhere win, power cells spin a 3-level wheel) ----
+export type BullSymbol = 'BULL' | 'ENGINE' | 'FUEL' | 'HELMET' | 'TIRE' | 'WRENCH' | 'PLUG' | 'BOLT';
+/** A wheel slice: a multiplier, or LEVEL UP (the next level's wheel spins). */
+export type BullSlice = number | 'UP';
+export interface BullWin {
+  symbol: BullSymbol;
+  /** How many of the five reels show it (3 to 5). */
+  count: number;
+  /** Which reels (0 to 4) show it. */
+  reels: number[];
+  /** How many of those carry a power cell. */
+  powered: number;
+  /** What it pays for `count`, in bets. */
+  pay: number;
+}
+export interface BullWheelTurn {
+  /** 1, 2 or 3. */
+  level: number;
+  /** The slice it stopped on, 0 to 9 clockwise from the top. */
+  slice: number;
+  value: BullSlice;
+}
+export interface BullOutcome {
+  stops: number[];
+  row: BullSymbol[];
+  power: boolean[];
+  win: BullWin | null;
+  /** The wheels spun, in order (a LEVEL UP is followed by the next level's wheel); empty without one. */
+  wheel: BullWheelTurn[];
+  multiplier: number;
+  /** The whole spin's win, in bets (pay x multiplier). */
+  totalWin: number;
+}
+export interface BullSpinRow {
+  id: string;
+  stake: number;
+  betSize: number;
+  betLevel: number;
+  symbol: BullSymbol | null;
+  count: number;
+  powered: number;
+  multiplier: number;
+  totalWin: number;
+  payout: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  nonce: number;
+  createdAt: string;
+}
+export interface BullWheelConfig {
+  name: string;
+  baseBet: number;
+  betSizes: number[];
+  betLevels: number[];
+  /** Every [Bet Size, Bet Level] this server takes. */
+  bets: [number, number][];
+  minStake: number;
+  maxStake: number;
+  maxPayout: number;
+  reels: number;
+  symbols: BullSymbol[];
+  strips: BullSymbol[][];
+  pays: Record<BullSymbol, [number, number, number]>;
+  powerChancePercent: number;
+  wheels: BullSlice[][];
+  wheelMeans: number[];
+  hitRatePercent: number;
+  wheelChanceOneIn: number;
+  levelOneIn: number[];
+  maxWinStakes: number;
+  rtpPercent: number;
+}
+export function fetchBullWheelConfig() {
+  return apiFetch<BullWheelConfig>('/bull-wheel/config');
+}
+export function spinBullWheel(betSize: number, betLevel: number) {
+  return apiFetch<{ spin: BullSpinRow; outcome: BullOutcome }>('/bull-wheel/spin', { method: 'POST', body: JSON.stringify({ betSize, betLevel }) });
+}
+export function fetchBullWheelHistory(limit = 30) {
+  return apiFetch<BullSpinRow[]>(`/bull-wheel/my-history?limit=${limit}`);
+}

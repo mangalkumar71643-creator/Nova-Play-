@@ -59,6 +59,7 @@ import TurboSevensScreen from '../screens/TurboSevensScreen';
 import GarudaGoldScreen from '../screens/GarudaGoldScreen';
 import GemWheelScreen from '../screens/GemWheelScreen';
 import BisonWaysScreen from '../screens/BisonWaysScreen';
+import BullWheelScreen from '../screens/BullWheelScreen';
 import BlackjackScreen from '../screens/BlackjackScreen';
 import KenoScreen from '../screens/KenoScreen';
 import HiloScreen from '../screens/HiloScreen';
@@ -146,6 +147,7 @@ const TurboSevensScreenWithRefresh = withPullToRefresh(TurboSevensScreen);
 const GarudaGoldScreenWithRefresh = withPullToRefresh(GarudaGoldScreen);
 const GemWheelScreenWithRefresh = withPullToRefresh(GemWheelScreen);
 const BisonWaysScreenWithRefresh = withPullToRefresh(BisonWaysScreen);
+const BullWheelScreenWithRefresh = withPullToRefresh(BullWheelScreen);
 const BlackjackScreenWithRefresh = withPullToRefresh(BlackjackScreen);
 const KenoScreenWithRefresh = withPullToRefresh(KenoScreen);
 const HiloScreenWithRefresh = withPullToRefresh(HiloScreen);
@@ -255,6 +257,7 @@ function MainNavigator() {
       <Stack.Screen name="GarudaGold" component={GarudaGoldScreenWithRefresh} />
       <Stack.Screen name="GemWheel" component={GemWheelScreenWithRefresh} />
       <Stack.Screen name="BisonWays" component={BisonWaysScreenWithRefresh} />
+      <Stack.Screen name="BullWheel" component={BullWheelScreenWithRefresh} />
       <Stack.Screen name="Blackjack" component={BlackjackScreenWithRefresh} />
       <Stack.Screen name="Keno" component={KenoScreenWithRefresh} />
       <Stack.Screen name="Hilo" component={HiloScreenWithRefresh} />
