@@ -1,12 +1,12 @@
-// The background of the cluster fruit slot (412 x 900 units, the whole screen behind the game): an Indian fruit fair at dusk.
-// A violet-to-saffron sky, a giant wheel and striped stall tents in silhouette with strings of lights, marigold garlands
-// swagged across the top, paper lanterns, warm bokeh, and a darker middle where the board sits. The free spins' version
-// (scene-free) is the same fair at night with fireworks.
+// The fair over the board of the cluster fruit slot (412 x 164 units, the top of the machine, under the name): an Indian fruit
+// fair at dusk. A violet-to-saffron sky, giant wheels and striped stall tents with strings of lights, marigold garlands swagged
+// from a beam across the top, paper lanterns and warm bokeh. The free spins' version (scene-free) is the same fair at night
+// with fireworks.
 const L = require('./_lib');
 const { f2 } = L;
 
 const W = 412;
-const H = 900;
+const H = 164;
 
 /** A marigold (genda phool) at (x, y): a ball of ruffled petals in orange or yellow. */
 function marigold(x, y, r, yellow, seed) {
@@ -111,65 +111,60 @@ function giantWheel(cx, cy, r) {
 function scene(night) {
   const r = L.rng(night ? 77 : 7);
   const sky = night
-    ? [[0, '#05031a'], [0.3, '#140a3a'], [0.55, '#3a0d4a'], [0.75, '#6a1a3a'], [1, '#1a0608']]
-    : [[0, '#1a0838'], [0.22, '#4a1260'], [0.4, '#a0306a'], [0.52, '#ff7a3a'], [0.6, '#ffb050'], [0.7, '#7a2a1a'], [1, '#160604']];
+    ? [[0, '#05031a'], [0.45, '#140a3a'], [0.8, '#3a0d4a'], [1, '#5a1440']]
+    : [[0, '#1a0838'], [0.3, '#4a1260'], [0.62, '#a0306a'], [0.85, '#ff7a3a'], [1, '#ffb050']];
   let bokeh = '';
-  for (let i = 0; i < 46; i++) {
-    const x = r() * W, y = 330 + r() * 520, rad = 3 + r() * 11;
+  for (let i = 0; i < 18; i++) {
     const c = ['#ffd27a', '#ff9a4a', '#ff6aa0', '#fff0c0'][Math.floor(r() * 4)];
-    bokeh += `<circle cx="${f2(x)}" cy="${f2(y)}" r="${f2(rad)}" fill="${c}" opacity="${f2(0.12 + r() * 0.25)}"/>`;
+    bokeh += `<circle cx="${f2(r() * W)}" cy="${f2(60 + r() * 100)}" r="${f2(2 + r() * 6)}" fill="${c}" opacity="${f2(0.15 + r() * 0.25)}"/>`;
   }
   let stars = '';
-  if (night) for (let i = 0; i < 80; i++) stars += `<circle cx="${f2(r() * W)}" cy="${f2(r() * 300)}" r="${f2(0.4 + r() * 1.1)}" fill="#fff" opacity="${f2(0.3 + r() * 0.6)}"/>`;
+  if (night) for (let i = 0; i < 50; i++) stars += `<circle cx="${f2(r() * W)}" cy="${f2(20 + r() * 110)}" r="${f2(0.4 + r() * 1)}" fill="#fff" opacity="${f2(0.3 + r() * 0.6)}"/>`;
   let fireworks = '';
   if (night) {
-    for (const [x, y, rad, c] of [[90, 120, 60, '#ffd04a'], [320, 90, 52, '#ff5ab0'], [210, 190, 40, '#7ad8ff'], [360, 230, 34, '#ffd04a'], [50, 250, 30, '#9aff7a']]) {
+    for (const [x, y, rad, c] of [[58, 66, 34, '#ffd04a'], [356, 58, 32, '#ff5ab0'], [206, 54, 30, '#7ad8ff'], [300, 112, 20, '#ffd04a'], [112, 112, 18, '#9aff7a']]) {
       let rays = '';
-      for (let i = 0; i < 28; i++) {
-        const a = (i / 28) * Math.PI * 2, l = rad * (0.75 + r() * 0.25);
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2, l = rad * (0.75 + r() * 0.25);
         rays += `M${f2(x + Math.sin(a) * rad * 0.2)} ${f2(y - Math.cos(a) * rad * 0.2)} L ${f2(x + Math.sin(a) * l)} ${f2(y - Math.cos(a) * l)} `;
-        fireworks += `<circle cx="${f2(x + Math.sin(a) * l)}" cy="${f2(y - Math.cos(a) * l)}" r="1.8" fill="#fff"/>`;
+        fireworks += `<circle cx="${f2(x + Math.sin(a) * l)}" cy="${f2(y - Math.cos(a) * l)}" r="1.4" fill="#fff"/>`;
       }
-      fireworks += `<path d="${rays}" stroke="${c}" stroke-width="1.6" stroke-linecap="round" opacity="0.9" filter="url(#scGlowS)"/><path d="${rays}" stroke="#fff" stroke-width="0.6" opacity="0.8"/>`;
+      fireworks += `<path d="${rays}" stroke="${c}" stroke-width="1.4" stroke-linecap="round" opacity="0.9" filter="url(#scGlowS)"/><path d="${rays}" stroke="#fff" stroke-width="0.5" opacity="0.8"/>`;
     }
   }
   const defs =
     L.gradient('scSky', sky) +
-    L.radial('scSun', [[0, '#fff0b0', night ? 0 : 0.9], [0.3, '#ffb050', night ? 0 : 0.5], [1, '#ff6a20', 0]]) +
+    L.radial('scSun', [[0, '#fff0b0', night ? 0 : 0.85], [0.35, '#ffb050', night ? 0 : 0.45], [1, '#ff6a20', 0]]) +
     L.radial('scStallGlow', [[0, '#ffd080', 0.85], [0.6, '#ff9a3a', 0.45], [1, '#7a2a0a', 0.1]], { cx: 0.5, cy: 0.35, r: 0.8 }) +
-    L.radial('scDark', [[0, '#000', 0.55], [0.6, '#000', 0.35], [1, '#000', 0]], { cx: 0.5, cy: 0.5, r: 0.55 }) +
-    L.gradient('scGround', [[0, '#2a0e08'], [1, '#0c0402']]) +
     L.radial('lnRGlow', [[0, '#ff7a3a', 0.6], [1, '#ff4a1a', 0]]) +
     L.radial('lnRBody', [[0, '#fff0a0'], [0.35, '#ffb040'], [0.8, '#e8401a'], [1, '#8a1a04']], { cx: 0.45, cy: 0.4, r: 0.65 }) +
     L.radial('lnPGlow', [[0, '#ff6ac0', 0.55], [1, '#ff3aa0', 0]]) +
     L.radial('lnPBody', [[0, '#ffe0f0'], [0.35, '#ff8ad0'], [0.8, '#d0207a'], [1, '#6a0a3a']], { cx: 0.45, cy: 0.4, r: 0.65 }) +
     `<filter id="scGlow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="2.4"/></filter>` +
-    `<filter id="scGlowS" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2"/></filter>` +
-    `<filter id="scBokeh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>` +
-    `<filter id="scHaze" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.2"/></filter>`;
+    `<filter id="scGlowS" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
+    `<filter id="scBokeh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.4"/></filter>` +
+    `<filter id="scHaze" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1"/></filter>`;
   const body = `
     <rect width="${W}" height="${H}" fill="url(#scSky)"/>
     ${stars}
-    <ellipse cx="206" cy="330" rx="260" ry="150" fill="url(#scSun)"/>
+    <ellipse cx="206" cy="168" rx="240" ry="70" fill="url(#scSun)"/>
     ${fireworks}
-    <g filter="url(#scHaze)">${giantWheel(62, 270, 88)}${giantWheel(372, 300, 62)}</g>
-    ${lights(-10, 250, 200, 262, 18, 14, 3)}${lights(200, 262, 420, 240, 20, 14, 4)}
+    <g filter="url(#scHaze)">${giantWheel(34, 150, 74)}${giantWheel(384, 156, 60)}</g>
+    ${lights(-10, 84, 206, 98, 8, 16, 3)}${lights(206, 98, 422, 82, 9, 16, 4)}
     <g>
-      ${tent(70, 420, 150, 130, ['#c81e3a', '#ffe0a0'], 1)}
-      ${tent(206, 400, 170, 150, ['#ff8a1a', '#fff2c8'], 2)}
-      ${tent(345, 420, 150, 130, ['#1a8a5a', '#ffe8b0'], 3)}
+      ${tent(78, 176, 120, 80, ['#c81e3a', '#ffe0a0'], 1)}
+      ${tent(206, 170, 130, 90, ['#ff8a1a', '#fff2c8'], 2)}
+      ${tent(334, 176, 120, 80, ['#1a8a5a', '#ffe8b0'], 3)}
     </g>
-    <rect x="0" y="410" width="${W}" height="${H - 410}" fill="url(#scGround)"/>
     <g filter="url(#scBokeh)">${bokeh}</g>
-    <rect x="0" y="380" width="${W}" height="420" fill="url(#scDark)"/>
-    ${lantern('lnR', 30, 150, 0.9, '#ff9a3a')}${lantern('lnP', 382, 165, 0.85, '#ff6ac0')}${lantern('lnR', 300, 120, 0.6, '#ff9a3a')}${lantern('lnP', 112, 118, 0.55, '#ff6ac0')}
-    ${garland(-14, 26, 140, 30, 34, 9.5, 11)}${garland(140, 30, 272, 30, 30, 9.5, 31)}${garland(272, 30, 426, 26, 34, 9.5, 61)}
-    <rect x="0" y="0" width="${W}" height="18" fill="#3a1206"/>
-    <rect x="0" y="16" width="${W}" height="4" fill="url(#gGold)"/>`;
+    ${lantern('lnR', 20, 70, 0.62, '#ff9a3a')}${lantern('lnP', 392, 74, 0.58, '#ff6ac0')}${lantern('lnP', 112, 52, 0.4, '#ff6ac0')}${lantern('lnR', 300, 50, 0.4, '#ff9a3a')}
+    ${garland(-14, 16, 140, 20, 16, 7.5, 11)}${garland(140, 20, 272, 20, 14, 7.5, 31)}${garland(272, 20, 426, 16, 16, 7.5, 61)}
+    <rect x="0" y="0" width="${W}" height="11" fill="#3a1206"/>
+    <rect x="0" y="10" width="${W}" height="3" fill="url(#gGold)"/>`;
   return L.svg(W, H, body, L.goldDefs() + defs);
 }
 
 module.exports = [
-  { _id: 'scene', width: W, height: H, scale: 2, out: 'assets/mangomela/scene.webp', quality: 80, svg: () => scene(false) },
-  { _id: 'scene-free', width: W, height: H, scale: 2, out: 'assets/mangomela/scene-free.webp', quality: 80, svg: () => scene(true) },
+  { _id: 'scene', width: W, height: H, scale: 2.5, out: 'assets/mangomela/scene.webp', quality: 80, svg: () => scene(false) },
+  { _id: 'scene-free', width: W, height: H, scale: 2.5, out: 'assets/mangomela/scene-free.webp', quality: 80, svg: () => scene(true) },
 ];
