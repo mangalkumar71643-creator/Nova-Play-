@@ -3,6 +3,7 @@ import { prisma } from "../db/prismaClient";
 import { env } from "../config/env";
 import { ApiError } from "../middleware/errorHandler";
 import { completeDeposit } from "./depositService";
+import { notifyWithdrawalRefund } from "./playerNotificationService";
 import { integration } from "./integrationSettings";
 import { refreshSettingsIfStale } from "./settingsService";
 
@@ -87,7 +88,7 @@ type Json = Record<string, unknown>;
  * redirects are refused so it can't be re-sent to another host. An answer
  * counts as ok only when it says status: true.
  */
-async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | undefined>): Promise<{ ok: boolean; httpStatus: number; json: Json }> {
+async function call(method: "GET" | "POST", path: string, params: Record<string, string | number | undefined>, timeoutMs = CALL_TIMEOUT_MS): Promise<{ ok: boolean; httpStatus: number; json: Json }> {
   const key = token();
   if (!key) throw new ApiError(503, "UPI payments are not set up yet.");
   const form = new URLSearchParams({ user_token: key });
@@ -99,7 +100,7 @@ async function call(method: "GET" | "POST", path: string, params: Record<string,
       headers: { "X-Api-Token": key, Accept: "application/json", ...(method === "POST" ? { "Content-Type": "application/x-www-form-urlencoded" } : {}) },
       body: method === "POST" ? form.toString() : undefined,
       redirect: "error",
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     console.error(`[rupayex] ${method} ${path} failed:`, (err as Error).message);
@@ -387,6 +388,13 @@ const BANKS: Record<string, string> = {
   BDBL: "Bandhan Bank", RATN: "RBL Bank", KARB: "Karnataka Bank", SIBL: "South Indian Bank", CSBK: "CSB Bank", DBSS: "DBS Bank India",
 };
 
+/** A player's mobile number as its 10 digits (stored as +91XXXXXXXXXX), or null when there is no Indian mobile number. */
+export function mobileOf(phone: string | null | undefined): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  const ten = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+  return /^[6-9]\d{9}$/.test(ten) ? ten : null;
+}
+
 /** Our payout_id for a withdrawal: fixed by its id, so it can't be sent under two ids. */
 export const payoutIdFor = (withdrawalId: string) => `NPW${withdrawalId.replace(/-/g, "").slice(0, 24).toUpperCase()}`;
 
@@ -407,12 +415,16 @@ export async function sendPayout(withdrawalId: string, expectedAccount: string) 
   if (!token()) throw new ApiError(503, "RupayEx is not set up yet (no API token).");
   const tx = await prisma.transaction.findUniqueOrThrow({
     where: { id: withdrawalId },
-    include: { user: { select: { payoutAccountHolderName: true, payoutAccountNumber: true, payoutIfsc: true } } },
+    include: { user: { select: { payoutAccountHolderName: true, payoutAccountNumber: true, payoutIfsc: true, phone: true } } },
   });
   if (tx.type !== "WITHDRAWAL") throw new ApiError(400, "Not a withdrawal.");
   const { payoutAccountHolderName: holder, payoutAccountNumber: account, payoutIfsc: ifsc } = tx.user;
   if (!holder || !account || !ifsc) throw new ApiError(400, "The player has no bank account saved.");
   if (account !== expectedAccount) throw new ApiError(409, "The player's bank account changed since this page was loaded. Refresh and check it again.");
+  // RupayEx turns down a bank payout without a mobile number ("The phone field is required when method is bank"):
+  // it gets the player's own, the number they signed up with.
+  const phone = mobileOf(tx.user.phone);
+  if (!phone) throw new ApiError(400, "This player has no mobile number on the account, and RupayEx needs one for a bank payout. Pay it by hand (UTR) or reject it.");
   // The fee we keep comes off first; RupayEx then takes its own fee from the rest.
   const amount = Math.round((Number(tx.amount) - Number(tx.fee ?? 0)) * 100) / 100;
   if (amount < 1) throw new ApiError(400, "Nothing left to pay out after the fee.");
@@ -433,6 +445,7 @@ export async function sendPayout(withdrawalId: string, expectedAccount: string) 
       account_number: account,
       ifsc_code: ifsc,
       bank_name: BANKS[ifsc.slice(0, 4).toUpperCase()] ?? ifsc.slice(0, 4).toUpperCase(),
+      phone,
       payout_id: payoutId,
     });
   } catch (err) {
@@ -479,11 +492,11 @@ async function payoutIsUnknown(payoutId: string): Promise<boolean> {
  * the player. Every other answer leaves it waiting, for RupayEx or for the
  * admin's hand settlement (settlePayoutByHand).
  */
-export async function syncPayout(withdrawalId: string) {
+export async function syncPayout(withdrawalId: string, timeoutMs = CALL_TIMEOUT_MS) {
   const tx = await prisma.transaction.findUniqueOrThrow({ where: { id: withdrawalId } });
   if (tx.type !== "WITHDRAWAL" || tx.provider !== PROVIDER || !tx.providerReferenceId) throw new ApiError(400, "This withdrawal was not sent with RupayEx.");
   if (tx.status !== "PENDING") return { status: tx.status, rupayexStatus: null };
-  const { ok, json } = await call("GET", "/payout-status", { payout_id: tx.providerReferenceId });
+  const { ok, json } = await call("GET", "/payout-status", { payout_id: tx.providerReferenceId }, timeoutMs);
   const data = ok ? payoutData(json) : null;
   // Only an answer about this very payout is acted on.
   if (!data || (data.payout_id != null && String(data.payout_id) !== tx.providerReferenceId)) {
@@ -494,12 +507,39 @@ export async function syncPayout(withdrawalId: string) {
   if (state === "SUCCESS") {
     await prisma.transaction.updateMany({ where: { id: tx.id, status: "PENDING", provider: PROVIDER }, data: { status: "COMPLETED", ...(fee !== undefined ? { providerFee: fee } : {}) } });
   } else if (state === "REJECTED") {
-    await refundClaimed(tx.id);
+    // The money is back with us, so it goes back to the player, who is told why (as when the admin refunds one).
+    if (await refundClaimed(tx.id)) {
+      await notifyWithdrawalRefund(tx.userId, Number(tx.amount)).catch((err) => console.error("[rupayex] refund message failed:", (err as Error).message));
+    }
   } else if (fee !== undefined) {
     await prisma.transaction.update({ where: { id: tx.id }, data: { providerFee: fee } });
   }
   const now = await prisma.transaction.findUniqueOrThrow({ where: { id: tx.id }, select: { status: true } });
   return { status: now.status, rupayexStatus: state || null, fee: fee ?? null, net: data.net_amount != null ? Number(data.net_amount) : null };
+}
+
+/**
+ * A player's own withdrawals still with RupayEx, asked about when they open their withdrawal history (each at most every
+ * PAYOUT_CHECK_GAP_MS per server), so a paid one shows as paid, and a rejected one is refunded, without waiting for the
+ * admin's withdrawals list or the sweep. All at once and briefly: a slow RupayEx holds the history up PLAYER_CHECK_MS at
+ * most (an unanswered one is asked again next time), and nothing is left running once the history is sent.
+ */
+const PAYOUT_CHECK_GAP_MS = 30_000;
+const PLAYER_CHECK_MS = 3000;
+const payoutChecks = new Map<string, number>();
+export async function settleMyPayouts(userId: string) {
+  if (!token()) return;
+  const open = await prisma.transaction.findMany({
+    where: { userId, type: "WITHDRAWAL", status: "PENDING", provider: PROVIDER },
+    orderBy: { sentAt: "desc" },
+    take: 3,
+    select: { id: true },
+  });
+  const due = open.filter(({ id }) => Date.now() - (payoutChecks.get(id) ?? 0) >= PAYOUT_CHECK_GAP_MS);
+  if (payoutChecks.size > 5000) payoutChecks.clear();
+  for (const { id } of due) payoutChecks.set(id, Date.now());
+  const results = await Promise.allSettled(due.map(({ id }) => syncPayout(id, PLAYER_CHECK_MS)));
+  for (const r of results) if (r.status === "rejected") console.error("[rupayex] payout check failed:", (r.reason as Error)?.message);
 }
 
 /** FAILED + the amount back in the player's wallet, once, for a withdrawal RupayEx holds. */

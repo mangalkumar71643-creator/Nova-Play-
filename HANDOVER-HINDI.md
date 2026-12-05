@@ -83,6 +83,11 @@ cd mobile/android
 # APK yahan banega: mobile/android/app/build/outputs/apk/release/app-release.apk
 ```
 
+Phir `python3 mobile/scripts/publish-apk.py mobile/android/app/build/outputs/apk/release/app-release.apk` chalao. Ye APK ko
+`backend/public/download/NovaPlay.apk` par rakhta hai (sirf tab jab wo app ki key se sign ho aur wahan wale se purana na ho)
+aur uska version `backend/src/config/apkRelease.json` me likhta hai. Dono files ek saath commit karo. Live hone ke baad purane
+app wale players ko khulte hi update ka message milega. Admin panel me kuch set nahi karna padta.
+
 Abhi APK test wali key (debug keystore) se sign hota hai. Play Store pe
 daalne se pehle apni asli signing key banao aur use sambhal ke rakho. Yeh
 key kho gayi to app ka update nahi daal paoge.

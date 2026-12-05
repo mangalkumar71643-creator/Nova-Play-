@@ -3,6 +3,7 @@ import { env, NO_PAYOUT_LIMIT } from "../config/env";
 import { runtimeSettings } from "../config/runtimeSettings";
 import { loadIntegrationSettings } from "./integrationSettings";
 import { SOLO_RULES_KEY, parseSoloRules } from "./soloRuleService";
+import apkRelease from "../config/apkRelease.json";
 
 /** Re-read the Setting table at most this often per server instance. */
 const REFRESH_MS = 15_000;
@@ -64,10 +65,38 @@ export async function setAppDownloadUrl(url: string) {
 // the update from the download URL above.
 const LATEST_APP_VERSION_KEY = "latestAppVersion";
 
-export async function getAppVersionInfo(): Promise<{ latestVersion: string | null; downloadUrl: string | null }> {
+/**
+ * The version of the APK this server hands out (public/download/NovaPlay.apk). mobile/scripts/publish-apk.py
+ * writes config/apkRelease.json from the APK itself when it puts a new one there, so the two never disagree.
+ */
+export const SERVED_APK_VERSION: string | null = /^\d+\.\d+\.\d+$/.test(String(apkRelease.version)) ? String(apkRelease.version) : null;
+
+const versionParts = (v: string) => v.split(".").map((n) => parseInt(n, 10) || 0);
+/** The newer of two versions ("1.0.10" is newer than "1.0.9"); null only when both are. */
+export function newerVersion(a: string | null, b: string | null): string | null {
+  if (!a || !b) return a ?? b;
+  const [x, y] = [versionParts(a), versionParts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0) ? a : b;
+  }
+  return a;
+}
+
+/** What the admin saved on the Home Slider's App download link card, as saved. */
+export async function getAppVersionSettings(): Promise<{ latestVersion: string | null; downloadUrl: string | null }> {
   const rows = await prisma.setting.findMany({ where: { key: { in: [APP_DOWNLOAD_URL_KEY, LATEST_APP_VERSION_KEY] } } });
   const get = (k: string) => rows.find((r) => r.key === k)?.value || null;
   return { latestVersion: get(LATEST_APP_VERSION_KEY), downloadUrl: get(APP_DOWNLOAD_URL_KEY) };
+}
+
+/**
+ * What the apps are told: the newest version is the APK this server hands out, or the admin's version when that is
+ * newer (an APK put somewhere else), so the update reminder goes out after every release with nothing to set in the
+ * panel. The download link is the admin's, else `fallbackDownloadUrl` (this server's own APK).
+ */
+export async function getAppVersionInfo(fallbackDownloadUrl?: string): Promise<{ latestVersion: string | null; downloadUrl: string | null }> {
+  const saved = await getAppVersionSettings();
+  return { latestVersion: newerVersion(saved.latestVersion, SERVED_APK_VERSION), downloadUrl: saved.downloadUrl ?? fallbackDownloadUrl ?? null };
 }
 
 /** An empty value clears the update nudge. */

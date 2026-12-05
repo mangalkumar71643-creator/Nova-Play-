@@ -82,6 +82,11 @@ cd mobile/android
 # output: mobile/android/app/build/outputs/apk/release/app-release.apk
 ```
 
+Then `python3 mobile/scripts/publish-apk.py mobile/android/app/build/outputs/apk/release/app-release.apk` puts it at
+`backend/public/download/NovaPlay.apk` (only if it is signed with the app's key and not older than the one there) and
+writes its version to `backend/src/config/apkRelease.json`; commit both. Once that is live, older installed apps are
+asked to update to it when they open, with nothing to set in the admin panel.
+
 The release build is signed with the debug keystore. Before any store
 release, create a real upload keystore and keep it safe — losing it means
 users can't update the app.

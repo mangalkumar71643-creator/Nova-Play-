@@ -1069,10 +1069,10 @@
         </div>
         <div class="card">
           <div class="card-head"><h2>App download link</h2></div>
-          <div class="item-meta" style="margin-bottom:10px;">Slides whose button is set to "Download app" show only to people playing on the website, and their button opens this link. Players who already have the app installed never see those slides. Setting a latest version also makes older installed apps show an update reminder with this download link when they open.</div>
+          <div class="item-meta" style="margin-bottom:10px;">Slides whose button is set to "Download app" show only to people playing on the website, and their button opens this link. Players who already have the app installed never see those slides. Older installed apps are reminded to update when they open, by themselves: to the version of the APK on this server (it changes with every release, nothing to set), or to the version you enter here when that is newer (an APK put somewhere else).</div>
           <div class="form-row">
             <input id="appDownloadUrl" placeholder="https://… (link to the app / APK)" maxlength="500" />
-            <input id="appLatestVersion" placeholder="Latest version, e.g. 1.0.1" maxlength="20" style="max-width:190px;" />
+            <input id="appLatestVersion" placeholder="Latest version (optional)" maxlength="20" style="max-width:190px;" />
             <button class="btn" id="appDownloadSave" style="flex:0 0 auto;min-width:0;">Save</button>
           </div>
           <div class="item-meta" id="appDownloadStatus"></div>
@@ -5704,10 +5704,17 @@
   document.querySelectorAll('[data-goto-tab]').forEach(function (b) { b.addEventListener('click', function () { switchTab(b.getAttribute('data-goto-tab')); }); });
 
   // ---------- App download link + latest version (Home slider) ----------
+  // Which version the apps are told is the latest, and where it comes from.
+  function appReminderText(r) {
+    if (!r.announcedVersion) return 'Update reminder off.';
+    var from = r.announcedVersion === r.apkVersion ? ' (the APK on this server)' : ' (the version saved here)';
+    return 'Update reminder: apps older than ' + r.announcedVersion + from + ' are asked to update.';
+  }
   function loadAppDownloadUrl() {
     api('/admin/app-download').then(function (r) {
       document.getElementById('appDownloadUrl').value = r.downloadUrl || r.url || '';
       document.getElementById('appLatestVersion').value = r.latestVersion || '';
+      document.getElementById('appDownloadStatus').textContent = appReminderText(r);
     }).catch(function (err) { if (err.authError) doLogout(); });
   }
   document.getElementById('appDownloadSave').addEventListener('click', function () {
@@ -5720,10 +5727,7 @@
     btn.disabled = true;
     api('/admin/app-download', { method: 'PUT', body: JSON.stringify({ url: url, latestVersion: version }) })
       .then(function (r) {
-        var parts = [];
-        parts.push(r.downloadUrl ? 'Download link saved' : 'Download link cleared');
-        parts.push(r.latestVersion ? 'apps older than ' + r.latestVersion + ' will see the update reminder' : 'update reminder off');
-        status.textContent = parts.join(' · ') + '.';
+        status.textContent = (r.downloadUrl ? 'Download link saved. ' : 'Download link cleared. ') + appReminderText(r);
       })
       .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; })
       .finally(function () { btn.disabled = false; });

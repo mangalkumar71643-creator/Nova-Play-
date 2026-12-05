@@ -207,11 +207,16 @@ router.put(
   })
 );
 
+// The app's own rule (WithdrawScreen's MIN_WITHDRAW, shown as "Min: ₹100"), kept here too so no request gets round it.
+// (Fractions of a paisa are refused for every request in app.ts.)
+export const MIN_WITHDRAWAL = 100;
+const withdrawSchema = z.object({ amount: z.number().finite().min(MIN_WITHDRAWAL, `The minimum withdrawal is ₹${MIN_WITHDRAWAL}.`) });
+
 router.post(
   "/withdraw",
   requireAuth,
   asyncHandler(async (req, res) => {
-    const { amount } = amountSchema.parse(req.body);
+    const { amount } = withdrawSchema.parse(req.body);
     const userId = req.user!.userId;
 
     // No assertCanTransact here: self-exclusion stops betting and deposits,
@@ -313,6 +318,8 @@ router.get(
     const { kind } = historySchema.parse(req.query);
     const userId = req.user!.userId;
     const type = kind === "deposit" ? "DEPOSIT" : "WITHDRAWAL";
+    // A withdrawal sent to RupayEx shows as paid (or refunded) as soon as RupayEx says so (rupayexService.ts).
+    if (type === "WITHDRAWAL") await rupayex.settleMyPayouts(userId).catch((err) => console.error("[rupayex] payout check failed:", (err as Error).message));
     const [items, completed, pending] = await Promise.all([
       prisma.transaction.findMany({
         where: { userId, type },

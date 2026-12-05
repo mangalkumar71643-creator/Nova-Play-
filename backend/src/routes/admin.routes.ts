@@ -5,7 +5,6 @@ import { asyncHandler, ApiError } from "../middleware/errorHandler";
 import { requireAdmin, requireAuth } from "../middleware/auth";
 import { prisma } from "../db/prismaClient";
 import { env } from "../config/env";
-import { paymentProvider } from "../services/paymentService";
 import { completeDeposit, depositNumberOf, depositUtrOf, reverseDeposit, withdrawableOf } from "../services/depositService";
 import {
   DEFAULT_DEPOSIT_AMOUNTS,
@@ -45,7 +44,7 @@ import { getMinesConfig } from "../services/minesService";
 import * as popupService from "../services/popupService";
 import * as customPageService from "../services/customPageService";
 import * as giftCodeService from "../services/giftCodeService";
-import { getAppDownloadUrl, getAppVersionInfo, getGameSettings, getSupportTelegramUrl, MAX_MAX_PAYOUT, MIN_MAX_PAYOUT, setAppDownloadUrl, setLatestAppVersion, setMaxPayout, setSupportTelegramUrl } from "../services/settingsService";
+import { getAppVersionSettings, getGameSettings, getSupportTelegramUrl, MAX_MAX_PAYOUT, MIN_MAX_PAYOUT, newerVersion, SERVED_APK_VERSION, setAppDownloadUrl, setLatestAppVersion, setMaxPayout, setSupportTelegramUrl } from "../services/settingsService";
 import { SOLO_GAME_KEYS, listSoloRules, setSoloRules } from "../services/soloRuleService";
 
 /** A player UID: a positive whole number that fits the database column (a bigger one made a 500). */
@@ -901,10 +900,16 @@ router.post(
 
 // --- App download link (Home slider "Download app" buttons) ---
 
+/** What the admin saved, plus the version the apps are told (settingsService.getAppVersionInfo) and why. */
+async function appDownloadView() {
+  const saved = await getAppVersionSettings();
+  return { ...saved, apkVersion: SERVED_APK_VERSION, announcedVersion: newerVersion(saved.latestVersion, SERVED_APK_VERSION) };
+}
+
 router.get(
   "/app-download",
   asyncHandler(async (_req, res) => {
-    res.json(await getAppVersionInfo());
+    res.json(await appDownloadView());
   })
 );
 
@@ -918,7 +923,7 @@ router.put(
     const { url, latestVersion } = appDownloadSchema.parse(req.body);
     await setAppDownloadUrl(url);
     if (latestVersion !== undefined) await setLatestAppVersion(latestVersion);
-    res.json(await getAppVersionInfo());
+    res.json(await appDownloadView());
   })
 );
 
@@ -1241,9 +1246,7 @@ router.get(
 // A pending withdrawal is claimed before anything is paid or refunded, by a
 // single conditional update that only one request can win: a double click,
 // a retried request or an approve racing a reject finds it already claimed
-// and stops. While the payment provider is paying it out, the claim is held
-// by provider = "processing".
-const PROCESSING = "processing";
+// and stops.
 const unclaimedPendingWithdrawal = (id: string) =>
   ({ id, type: "WITHDRAWAL", status: "PENDING", provider: null }) as const;
 
@@ -1252,51 +1255,19 @@ router.post(
   asyncHandler(async (req, res) => {
     const transaction = await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.transactionId } });
     // Paid out by hand (UPI / bank transfer): the admin gives the payment's
-    // UTR/reference and the request is simply marked paid.
+    // UTR/reference and the request is simply marked paid. Nothing here sends
+    // money, so there is no "approve" without one: it used to go through a
+    // stand-in payment provider that marked the withdrawal paid while no money
+    // was sent (the panel always asks for the UTR; RupayEx pays from its own button).
     const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
-    if (reference) {
-      if (reference.length < 4 || reference.length > 60) throw new ApiError(400, "The UTR / reference must be 4-60 characters.");
-      await assertReferenceUnused("WITHDRAWAL", reference);
-      const marked = await prisma.transaction.updateMany({
-        where: unclaimedPendingWithdrawal(transaction.id),
-        data: { status: "COMPLETED", provider: MANUAL, providerReferenceId: reference },
-      });
-      if (marked.count === 0) throw new ApiError(400, "This withdrawal is not pending, or is already being processed.");
-      return res.json(await prisma.transaction.findUniqueOrThrow({ where: { id: transaction.id } }));
-    }
-    const claimed = await prisma.transaction.updateMany({
+    if (reference.length < 4 || reference.length > 60) throw new ApiError(400, "Enter the UTR / reference of the payment you sent (4-60 characters).");
+    await assertReferenceUnused("WITHDRAWAL", reference);
+    const marked = await prisma.transaction.updateMany({
       where: unclaimedPendingWithdrawal(transaction.id),
-      data: { provider: PROCESSING },
+      data: { status: "COMPLETED", provider: MANUAL, providerReferenceId: reference },
     });
-    if (claimed.count === 0) {
-      throw new ApiError(400, "This withdrawal is not pending, or is already being processed.");
-    }
-    const wallet = await prisma.wallet.findUniqueOrThrow({ where: { userId: transaction.userId } });
-    let result: Awaited<ReturnType<typeof paymentProvider.withdraw>> | null = null;
-    try {
-      result = await paymentProvider.withdraw({
-        userId: transaction.userId,
-        // The fee stays with us: pay out the rest.
-        amount: Number(transaction.amount) - Number(transaction.fee ?? 0),
-        currency: wallet.currency,
-      });
-    } finally {
-      if (result?.status !== "COMPLETED") {
-        // Nothing was paid: release the claim so it can be approved again or rejected.
-        await prisma.transaction.updateMany({
-          where: { id: transaction.id, status: "PENDING", provider: PROCESSING },
-          data: { provider: null },
-        });
-      }
-    }
-    if (result.status !== "COMPLETED") {
-      throw new ApiError(502, "Withdrawal could not be completed by the payment provider.");
-    }
-    const updated = await prisma.transaction.update({
-      where: { id: transaction.id },
-      data: { status: "COMPLETED", provider: result.provider, providerReferenceId: result.providerReferenceId },
-    });
-    res.json(updated);
+    if (marked.count === 0) throw new ApiError(400, "This withdrawal is not pending, or is already being processed.");
+    res.json(await prisma.transaction.findUniqueOrThrow({ where: { id: transaction.id } }));
   })
 );
 

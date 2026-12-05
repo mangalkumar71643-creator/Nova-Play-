@@ -29,12 +29,14 @@ router.get(
   })
 );
 
-// Public: the app checks this on startup to nudge older installs to update
-// (version and download link are set from the admin panel's Home Slider card).
+// Public: the app checks this on startup to nudge older installs to update:
+// to the APK this server hands out, or the admin's newer version (settingsService.ts),
+// downloaded from the admin's link, else this server's own APK.
 router.get(
   "/app-version",
-  asyncHandler(async (_req, res) => {
-    res.json(await getAppVersionInfo());
+  asyncHandler(async (req, res) => {
+    const proto = req.get("x-forwarded-proto") ?? req.protocol;
+    res.json(await getAppVersionInfo(`${proto}://${req.get("host")}/download/NovaPlay.apk`));
   })
 );
 
