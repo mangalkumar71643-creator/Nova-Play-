@@ -1,5 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, ImageSourcePropType, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -598,7 +599,7 @@ export default function MangoMelaScreen() {
         clearLights();
         popBanner({ kind: 'summary', total: round2(rupees() - before), spins: outcome.free.length });
         play('cashout');
-        await wait(quickRef.current ? 600 : turboRef.current ? 1600 : 2800);
+        await wait(quickRef.current ? 1100 : turboRef.current ? 1600 : 2800);
         setBanner(null);
         setFree(null);
         moveMeter(false, 0);
@@ -676,7 +677,8 @@ export default function MangoMelaScreen() {
   const first = meter.free ? Math.max(0, Math.min(meter.level - 1, steps.length - 4)) : 0;
   const shownSteps = steps.slice(first, first + 4);
   const litAt = Math.min(meter.level - first, shownSteps.length - 1);
-  const gameTop = headerH + Math.max(0, (availH - gameH) / 2);
+  // the machine sits under the header; on a tall phone the deck's wood carries on down to the bottom of the screen
+  const gameTop = headerH;
 
   return (
     <View style={styles.root}>
@@ -699,6 +701,7 @@ export default function MangoMelaScreen() {
         </Pressable>
       </View>
 
+      <LinearGradient colors={['#4B2008', '#1C0902']} style={{ position: 'absolute', left: (W - gameW) / 2, width: gameW, top: gameTop + gameH - 1, bottom: 0 }} pointerEvents="none" />
       <View style={{ position: 'absolute', top: gameTop, left: 0, right: 0, alignItems: 'center' }}>
         <View style={{ width: gameW, height: gameH }}>
           {/* the fair at dusk (at night in the free spins) */}
@@ -751,7 +754,7 @@ export default function MangoMelaScreen() {
 
           {/* the board */}
           <Pic source={A.board} style={box(BOARD.x, BOARD.y, BOARD.w, BOARD.h)} />
-          <View style={[box(BOARD.x, BOARD.y, BOARD.w, BOARD.h), { overflow: 'hidden' }]} pointerEvents="none">
+          <View style={[box(BOARD.x, BOARD.y, BOARD.w, BOARD.h), { overflow: 'hidden' }]} pointerEvents="none" testID="mm-board">
             {lit.length ? (
               <Animated.View style={[styles.fill, { opacity: hitGlow }]}>
                 {lit.map((i) => (

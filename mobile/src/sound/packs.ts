@@ -348,6 +348,18 @@ export const PACKS: Record<string, Partial<Record<SoundEvent, number>>> = {
     bigwin: require('../../assets/sounds/games/luckywheel/bigwin.mp3'),
     lose: require('../../assets/sounds/games/luckywheel/lose.mp3'),
   },
+  mangomela: {
+    start: require('../../assets/sounds/games/mangomela/start.mp3'),
+    step: require('../../assets/sounds/games/mangomela/step.mp3'),
+    tick: require('../../assets/sounds/games/mangomela/tick.mp3'),
+    land: require('../../assets/sounds/games/mangomela/land.mp3'),
+    reveal: require('../../assets/sounds/games/mangomela/reveal.mp3'),
+    cashout: require('../../assets/sounds/games/mangomela/cashout.mp3'),
+    special: require('../../assets/sounds/games/mangomela/special.mp3'),
+    win: require('../../assets/sounds/games/mangomela/win.mp3'),
+    bigwin: require('../../assets/sounds/games/mangomela/bigwin.mp3'),
+    lose: require('../../assets/sounds/games/mangomela/lose.mp3'),
+  },
   mines: {
     start: require('../../assets/sounds/games/mines/start.mp3'),
     step: require('../../assets/sounds/games/mines/step.mp3'),

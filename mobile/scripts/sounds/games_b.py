@@ -763,6 +763,41 @@ def bullwheel(r):
     return d
 
 
+def mangomela(r):
+    """The cluster fruit slot (working name Mango Mela), an Indian fruit fair at dusk: a dhol beat as the crate empties, soft
+    plops as the fruits land, a juicy pop and a splash when a cluster bursts, a temple bell when a basket drops in, a dhol roll,
+    bells and a cheering crowd for the free spins, a marimba tune and coins for the wins."""
+    marimba = lambda root, n, step=0.07: C.jingle(r, root, L.MAJOR_PENT, C.voice("mallet", d=0.45, tau=0.22, br=1.2), n, step, "up", tail=0.4, rev=(0.5, 0.2))
+    flute = lambda root, n, step=0.09: C.jingle(r, root, L.MAJOR_PENT, C.voice("flute", d=0.5, tau=0.32), n, step, "up", tail=0.45, rev=(0.55, 0.24))
+
+    def splat(f=620, g=1.0):
+        """A juicy burst: a quick falling pop, a wet squelch of noise and a drip."""
+        pop = L.sweep(f * 1.8, f * 0.6, 0.08, "sine") * L.env_exp(L.N(0.08), 0.03)
+        wet = L.bp(L.noise(0.16, r), 700, 3600) * L.env_exp(L.N(0.16), 0.045)
+        drip = L.sweep(f * 2.6, f * 3.4, 0.05, "sine") * L.env_exp(L.N(0.05), 0.02)
+        return L.mix([(pop, 0, g), (wet * 0.75, 0.005, g), (drip * 0.35, 0.07, g)])
+
+    def plops(k=4, gap=0.05, g=1.0):
+        """Fruits landing in the crate, one after another."""
+        return L.mix([(L.thud(150 + 18 * (i % 3) + float(r.uniform(-8, 8)), 0.11, r, 0.035, 0.6), i * gap, g * (0.65 + 0.12 * i)) for i in range(k)])
+
+    d = {
+        "start": L.mix([(C.dhol(r, 88, 0.32), 0, 1.0), (C.dhol(r, 118, 0.2), 0.13, 0.7), (L.whoosh(0.4, 500, 3200, r) * 0.25, 0.02, 1.0)]),
+        "land": L.mix([(plops(4, 0.045), 0, 1.0), (L.click(r, 0.02, 1500, 5.0, 0.005) * 0.8, 0.0, 0.5)]),
+        "step": L.mix([(splat(640), 0, 1.0), (splat(820, 0.6), 0.05, 1.0), (L.bell(float(hz(91)), 0.25, 0.08) * 0.25, 0.02, 0.8)]),
+        "tick": L.mix([(L.coin(r, 3000, 0.1, 0.05), 0, 0.8)]),
+        "reveal": L.mix([(plops(3, 0.05, 0.8), 0, 1.0), (L.bell(float(hz(84)), 0.7, 0.28) * 0.55, 0.03, 1.0), (L.bell(float(hz(91)), 0.6, 0.24) * 0.3, 0.1, 1.0)]),
+        "special": L.mix([(drum_roll(r, 100, 12, 0.05, "dhol"), 0, 1.0), (L.bell(float(hz(84)), 1.1, 0.5) * 0.6, 0.55, 1.0), (L.cheer(1.4, r) * 0.35, 0.45, 1.0), (flute(74, 6, 0.08), 0.6, 0.9)]),
+        "cashout": L.mix([(L.coin_shower(r, 16, 1.1), 0, 1.0), (marimba(72, 6, 0.06), 0.0, 0.8), (C.dhol(r, 95, 0.3), 0.0, 0.7)]),
+    }
+    d.update({
+        "win": L.mix([(marimba(72, 5), 0, 1.0), (L.coin_shower(r, 7, 0.55), 0.06, 0.5)]),
+        "bigwin": L.mix([(drum_roll(r, 105, 8, 0.07, "dhol"), 0, 0.9), (flute(67, 9, 0.09), 0.15, 1.0), (marimba(79, 8, 0.07), 0.5, 0.7), (L.cheer(1.8, r) * 0.4, 0.3, 1.0), (L.coin_shower(r, 30, 2.0), 0.15, 0.9)]),
+        "lose": L.mix([(C.lose_sound(r, "pluck", 300, 0.4), 0, 0.4)]),
+    })
+    return d
+
+
 GAMES_B = {
     "sevenupdown": sevenupdown, "dragontiger": dragontiger, "andarbahar": andarbahar, "teenpatti": teenpatti,
     "jhandimunda": jhandimunda, "roulette": roulette, "baccarat": baccarat,
@@ -774,5 +809,5 @@ GAMES_B = {
     "casinoholdem": casinoholdem, "threecardpoker": threecardpoker, "videopoker": videopoker, "slot": slot,
     "teenpatticlub": teenpatticlub, "aces": aces, "candyblast": candyblast, "gatesofzeus": gatesofzeus, "moneycoming": moneycoming, "neon777": neon777, "redbutton": redbutton, "jaguartemple": jaguartemple,
     "ringgauntlet": ringgauntlet, "turbosevens": turbosevens, "garudagold": garudagold, "gemwheel": gemwheel,
-    "bisonways": bisonways, "bullwheel": bullwheel,
+    "bisonways": bisonways, "bullwheel": bullwheel, "mangomela": mangomela,
 }
