@@ -5,6 +5,7 @@ import { Animated, Easing, Modal, ScrollView, StyleSheet, View, useWindowDimensi
 import { Text } from './AppText';
 import { colors, gradients, radius, shadow, spacing, typography } from '../theme';
 import TapPressable from './TapPressable';
+import { useBooted } from '../state/BootContext';
 
 /**
  * The app's own popup, in place of the plain system dialog (Alert.alert):
@@ -73,8 +74,10 @@ export function AppAlertHost() {
       if (listener === setItems) listener = null;
     };
   }, []);
+  // an alert that comes up while the loading screen is on waits for it to go
+  const booted = useBooted();
   const item = items[0];
-  return item ? <AlertCard key={item.id} item={item} /> : null;
+  return item && booted ? <AlertCard key={item.id} item={item} /> : null;
 }
 
 function AlertCard({ item }: { item: Item }) {

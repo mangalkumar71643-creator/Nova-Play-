@@ -64,8 +64,24 @@ Image.open(MOBILE / "assets" / "brand" / "icon-maskable-512.png").convert("RGBA"
 # The page: the app's own index.html, plus
 #  - on a computer (wide window, top page): the phone frame (web-shell.html) replaces the page, and the app
 #    runs inside it (the frame's page is this same index.html, opened inside the iframe, where it is not "top");
-#  - on a phone: the app runs full screen, with phone-friendly meta tags and no scrollbars or text selection.
+#  - on a phone: the app runs full screen, with phone-friendly meta tags and no scrollbars or text selection;
+#  - the loading screen (web-boot.html), up at once while the app's code downloads: its style in the head, the screen
+#    just before the app's root element. Its logo is the app's own (the same file the app's loading screen shows).
 html = (TMP / "index.html").read_text()
+boot_logo = sorted((TMP / "assets").rglob("boot-logo*.webp"))
+assert len(boot_logo) == 1, f"the loading screen's logo should be in the export once: {boot_logo}"
+with Image.open(boot_logo[0]) as im:
+    boot_aspect = im.height / im.width
+app_version = json.loads((MOBILE / "app.json").read_text())["expo"]["version"]
+boot = (
+    (MOBILE / "scripts" / "web-boot.html").read_text()
+    .replace("__LOGO__", "/" + boot_logo[0].relative_to(TMP).as_posix())
+    .replace("__ASPECT__", f"{boot_aspect:.5f}")
+    .replace("__VERSION__", app_version)
+)
+assert not re.search(r"__(LOGO|ASPECT|VERSION)__", boot)
+boot_head, boot_body = boot.split("<!--BODY-->")
+boot_head = re.sub(r"<!--.*?-->", "", boot_head, flags=re.S).strip()
 shell = (MOBILE / "scripts" / "web-shell.html").read_text()
 shell_js = json.dumps(shell).replace("</", "<\\/")
 head_extra = f"""
@@ -100,6 +116,7 @@ head_extra = f"""
         document.close();
       }})();
     </script>
+    {boot_head}
 """
 # The app's bundle is loaded by a script of ours instead of a plain <script defer>: the phone frame's page must
 # not start the app itself (the frame's iframe does).
@@ -108,13 +125,18 @@ assert bundle, "the app bundle tag was not found in index.html"
 loader = (
     "<script>(function(){"
     "if(window.self===window.top&&window.innerWidth>700&&!/[?&]plain=1/.test(location.search))return;"
-    f"var s=document.createElement('script');s.src='{bundle.group(1)}';s.defer=true;document.body.appendChild(s);"
+    f"var s=document.createElement('script');s.src='{bundle.group(1)}';s.defer=true;"
+    # the code could not be downloaded: the loading screen says so, with a reload button
+    "s.onerror=function(){var b=window.__novaBoot;if(b)b.fail();};"
+    "document.body.appendChild(s);"
     "})();</script>"
 )
 html = html.replace(bundle.group(0), loader, 1)
 html = re.sub(r'<meta name="viewport"[^>]*/>', "", html)
 html = html.replace("<title>NovaPlay</title>", "<title>NovaPlay</title>" + head_extra, 1)
-assert "web-shell" not in html and "phone frame" in html
+assert html.count('<div id="root"></div>') == 1
+html = html.replace('<div id="root"></div>', boot_body.strip() + '\n    <div id="root"></div>', 1)
+assert "web-shell" not in html and "phone frame" in html and html.count('id="np-boot"') == 1
 (TMP / "index.html").write_text(html)
 
 # Into backend/public.

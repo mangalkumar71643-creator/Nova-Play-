@@ -36,6 +36,53 @@
         document.close();
       })();
     </script>
+    <style>
+#np-boot{position:fixed;left:0;top:0;width:100%;height:100%;z-index:2147483000;overflow:hidden;box-sizing:border-box;
+  background:#16050A linear-gradient(180deg,#2A0A10 0%,#16050A 55%,#090204 100%);color:#fff;
+  font:700 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;transition:opacity .42s ease-in}
+#np-boot[hidden]{display:none!important}
+#np-boot.npb-out{opacity:0;pointer-events:none}
+#np-boot *{box-sizing:border-box}
+.npb-fx,.npb-rays,.npb-sw,.npb-ring,.npb-logo,.npb-tag,.npb-bar,.npb-foot{position:absolute}
+.npb-fx{left:0;top:0;width:100%;height:100%;opacity:0;animation:npb-in .9s .15s ease-out forwards}
+.npb-rays{will-change:transform;animation:npb-spin 36s linear infinite}
+.npb-sw{will-change:transform;animation:npb-rise linear infinite}
+.npb-sw i{position:absolute;left:0;top:0;border-radius:50%;animation:npb-dot linear infinite;animation-duration:inherit;animation-delay:inherit}
+.npb-ring{border:2px solid rgba(255,96,112,.9);border-radius:50%;opacity:0;animation:npb-ring-s 2.4s cubic-bezier(.5,1,.89,1) infinite,npb-ring-o 2.4s linear infinite}
+.npb-ring+.npb-ring{animation-delay:-1.2s,-1.2s}
+.npb-logo{opacity:0;transform:scale(.82)}
+.npb-logo.npb-on{animation:npb-enter .7s cubic-bezier(.3,1.45,.6,1) forwards}
+.npb-logo img{display:block;width:100%;height:100%;-webkit-user-drag:none;animation:npb-breathe 3.4s ease-in-out infinite}
+.npb-tag,.npb-foot{left:0;right:0;text-align:center;white-space:pre;opacity:0;animation:npb-in .6s .2s ease-out forwards}
+.npb-tag{color:rgba(255,214,130,.92);font-size:11px;letter-spacing:2.2px}
+.npb-foot{bottom:calc(16px + env(safe-area-inset-bottom,0px));color:rgba(255,255,255,.38);font-size:10.5px;font-weight:600;letter-spacing:.4px}
+.npb-bar{opacity:0;animation:npb-in .5s .1s ease-out forwards}
+.npb-row{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px;padding:0 2px}
+.npb-lbl{color:rgba(255,255,255,.78);font-size:13px}
+.npb-pct{color:#FFD27A;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.npb-track{position:relative;height:12px;border-radius:7px;border:1px solid rgba(240,185,61,.4);background:rgba(255,255,255,.07);overflow:hidden}
+.npb-fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;overflow:hidden;transform:translateX(-100%);
+  background:linear-gradient(90deg,#FFE7A3 0%,#F0B93D 35%,#FF8A2A 70%,#E8283C 100%)}
+.npb-sh{position:absolute;left:0;top:0;bottom:0;width:100%;animation:npb-shine 1.7s infinite}
+.npb-sh i{position:absolute;left:0;top:0;bottom:0;width:70px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.6),rgba(255,255,255,0))}
+.npb-tip{position:absolute;right:1px;top:1px;width:8px;height:8px;border-radius:4px;background:#FFF6D8;box-shadow:0 0 8px 3px rgba(255,200,90,.9)}
+.npb-stage{margin-top:10px;text-align:center;color:rgba(255,255,255,.55);font-size:11.5px;font-weight:600}
+.npb-retry{display:none;margin:14px auto 0;padding:9px 22px;border:0;border-radius:20px;cursor:pointer;color:#3A1A04;
+  font:800 13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:linear-gradient(#FFE7A3,#F0B93D 55%,#C98A1E);box-shadow:0 4px 14px rgba(240,185,61,.3)}
+#np-boot.npb-slow .npb-retry{display:block}
+@keyframes npb-in{to{opacity:1}}
+@keyframes npb-spin{to{transform:rotate(360deg)}}
+@keyframes npb-rise{to{transform:translateY(-100%)}}
+@keyframes npb-dot{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1)}75%{opacity:.55;transform:scale(.66)}100%{opacity:0;transform:scale(.5)}}
+@keyframes npb-ring-s{from{transform:scale(.92)}to{transform:scale(1.6)}}
+@keyframes npb-ring-o{0%{opacity:0}7.8%{opacity:.55}30%{opacity:.32}50%{opacity:.16}75%{opacity:.04}100%{opacity:0}}
+@keyframes npb-enter{to{opacity:1;transform:scale(1)}}
+@keyframes npb-breathe{50%{transform:scale(1.035)}}
+@keyframes npb-shine{0%{transform:translateX(-70px);animation-timing-function:cubic-bezier(.45,0,.55,1)}64.7%,100%{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.npb-rays,.npb-sw,.npb-logo img,.npb-sh{animation:none}.npb-ring,.npb-sw i{animation:none;opacity:0}}
+</style>
 
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
@@ -63,7 +110,159 @@
       You need to enable JavaScript to run this app.
     </noscript>
     <!-- The root element for your Expo app. -->
+    <div id="np-boot" hidden role="progressbar" aria-label="Loading NovaPlay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<div class="npb-fx"><canvas class="npb-rays" width="320" height="320"></canvas><div class="npb-ring"></div><div class="npb-ring"></div></div>
+<div class="npb-logo"><img src="/assets/assets/brand/boot-logo.8a711e899a966fdb6d79cab1750c6d60.webp" alt="NovaPlay" fetchpriority="high" draggable="false"></div>
+<div class="npb-tag">LOTTERY  •  SLOTS  •  CRASH  •  CARDS</div>
+<div class="npb-bar"><div class="npb-row"><span class="npb-lbl">Loading…</span><span class="npb-pct">0%</span></div><div class="npb-track"><div class="npb-fill"><div class="npb-sh"><i></i></div><b class="npb-tip"></b></div></div><div class="npb-stage">Loading your games…</div><button class="npb-retry" type="button">Tap to reload</button></div>
+<div class="npb-foot">18+  ·  Play responsibly  ·  v1.0.145</div>
+</div>
+<script>
+(function () {
+  var el = document.getElementById('np-boot');
+  if (!el) return;
+  // The phone frame's own page (a computer's wide window, see the head): the app runs inside the frame, not here.
+  if (window.self === window.top && window.innerWidth > 700 && !/[?&]plain=1/.test(location.search)) {
+    el.parentNode.removeChild(el);
+    return;
+  }
+  el.hidden = false;
+  function q(s) { return el.querySelector(s); }
+  function px(n) { return n + 'px'; }
+  function box(e, l, t, w, h) { e.style.left = px(l); e.style.top = px(t); e.style.width = px(w); e.style.height = px(h); }
+  // The logo picture's height / width, and where the ring around its "N" sits (as in BootScreen.tsx).
+  var A = 0.91626, EX = 0.4986, EY = 0.393, ER = 0.369;
+  var fx = q('.npb-fx'), rays = q('.npb-rays'), rings = el.querySelectorAll('.npb-ring'), logo = q('.npb-logo'), img = logo.firstChild,
+    tag = q('.npb-tag'), bar = q('.npb-bar'), fill = q('.npb-fill'), lbl = q('.npb-lbl'), pctEl = q('.npb-pct'), stageEl = q('.npb-stage');
+
+  // The light rays, gold and red in turn: drawn once and small (soft light needs no detail), shown big.
+  var g = rays.getContext && rays.getContext('2d');
+  if (g) {
+    var r = rays.width / 2, half = 3.4 * Math.PI / 180;
+    for (var k = 0; k < 20; k++) {
+      var a = k * 18 * Math.PI / 180, c = k % 2 ? '255,59,78,' : '255,210,122,', grad = g.createRadialGradient(r, r, 0, r, r, r);
+      grad.addColorStop(0, 'rgba(' + c + '0)');
+      grad.addColorStop(0.16, 'rgba(' + c + (k % 2 ? '0.14)' : '0.16)'));
+      grad.addColorStop(0.6, 'rgba(' + c + '0.05)');
+      grad.addColorStop(1, 'rgba(' + c + '0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(r, r);
+      g.lineTo(r + Math.sin(a - half) * r, r - Math.cos(a - half) * r);
+      g.lineTo(r + Math.sin(a + half) * r, r - Math.cos(a + half) * r);
+      g.closePath();
+      g.fill();
+    }
+  }
+
+  // The sparks: the same ones as the app's (the same seed), each rising on its own beat.
+  var seed = 11, sparks = [], colours = ['#FFD27A', '#FFFFFF', '#FF6B7A', '#F0B93D'];
+  function rnd() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
+  for (var i = 0; i < 22; i++) {
+    var x = 0.05 + rnd() * 0.9, y = 0.16 + rnd() * 0.76, size = 1.6 + rnd() * 2.8, d = rnd() < 0.5 ? 6 : 3, offset = rnd(), rise = 30 + rnd() * 90;
+    var w = document.createElement('div'), dot = document.createElement('i');
+    w.className = 'npb-sw';
+    w.style.cssText = 'width:' + px(size) + ';height:' + px(rise) + ';animation-duration:' + d + 's;animation-delay:' + (-offset * d).toFixed(2) + 's';
+    dot.style.cssText = 'width:' + px(size) + ';height:' + px(size) + ';background:' + colours[i % 4];
+    w.appendChild(dot);
+    fx.insertBefore(w, rings[0]);
+    sparks.push([w, x, y]);
+  }
+
+  // The layout from the window's size (BootScreen.tsx `boxes`).
+  var BW = 0;
+  function layout() {
+    var W = el.clientWidth, H = el.clientHeight;
+    if (!W || !H) return;
+    var lw = Math.min(W * 0.78, 360, H * 0.42 / A), lh = lw * A, lt = H * 0.35 - lh / 2, ll = (W - lw) / 2,
+      ex = ll + EX * lw, ey = lt + EY * lh, er = ER * lw, gr = Math.max(W * 1.05, 420), R = Math.max(W, H) * 0.75;
+    BW = Math.min(W * 0.74, 340);
+    box(rays, ex - R, ey - R, 2 * R, 2 * R);
+    for (var n = 0; n < rings.length; n++) box(rings[n], ex - er, ey - er, 2 * er, 2 * er);
+    box(logo, ll, lt, lw, lh);
+    tag.style.top = px(lt + lh + 14);
+    bar.style.left = px((W - BW) / 2);
+    bar.style.width = px(BW);
+    bar.style.bottom = 'calc(' + px(H * 0.12) + ' + env(safe-area-inset-bottom, 0px))';
+    fill.style.width = px(BW);
+    for (n = 0; n < sparks.length; n++) {
+      sparks[n][0].style.left = px(sparks[n][1] * W);
+      sparks[n][0].style.top = px(sparks[n][2] * H);
+    }
+    // the red light behind the logo, a warm one at the foot of the bar, on the dark red to near black
+    var wy = bar.offsetTop + bar.offsetHeight;
+    el.style.backgroundImage =
+      'radial-gradient(circle ' + px(W * 0.6) + ' at ' + px(W / 2) + ' ' + px(wy) + ',rgba(240,185,61,.1),rgba(240,185,61,0)),' +
+      'radial-gradient(circle ' + px(gr) + ' at ' + px(ex) + ' ' + px(ey) + ',rgba(224,32,58,.55) 0,rgba(163,18,42,.3) ' + px(gr * 0.35) +
+      ',rgba(90,8,20,.12) ' + px(gr * 0.7) + ',rgba(90,8,20,0) ' + px(gr) + '),' +
+      'linear-gradient(180deg,#2A0A10 0%,#16050A 55%,#090204 100%)';
+    render(true);
+  }
+
+  // The logo comes in once its picture is here.
+  function showLogo() { logo.className = 'npb-logo npb-on'; }
+  if (img.complete && img.naturalWidth) showLogo();
+  else img.onload = showLogo;
+
+  // The bar: on towards 70 % while the app's code downloads, towards 92 % once the app runs, to 100 % when it is ready.
+  var t0 = Date.now(), p = 0, stage = 0, t1 = 0, p1 = 0, shown = -1, leaving = false, whenGone = null;
+  function render(force) {
+    fill.style.transform = 'translateX(' + px(-(1 - p / 100) * BW) + ')';
+    var whole = Math.floor(p);
+    if (whole === shown && !force) return;
+    shown = whole;
+    pctEl.textContent = whole + '%';
+    el.setAttribute('aria-valuenow', whole);
+    if (whole >= 100) {
+      lbl.textContent = 'Ready';
+      stageEl.textContent = 'Welcome to NovaPlay';
+    }
+  }
+  function leave() {
+    leaving = true;
+    el.className = 'npb-out';
+    setTimeout(function () {
+      if (el.parentNode) el.parentNode.removeChild(el);
+      window.removeEventListener('resize', layout);
+      if (whenGone) whenGone();
+    }, 450);
+  }
+  function tick() {
+    if (leaving) return;
+    var now = Date.now();
+    if (stage === 2) {
+      p += (100 - p) * 0.14;
+      if (p > 99.6) p = 100;
+    } else if (stage === 1) p = Math.max(p, p1 + (92 - p1) * (1 - Math.exp(-(now - t1) / 1600)));
+    else p = Math.max(p, 70 * (1 - Math.exp(-(now - t0) / 2200)));
+    render(false);
+    if (p >= 100 && now - t0 >= 600) return leave();
+    requestAnimationFrame(tick);
+  }
+  function started() {
+    if (stage > 0) return;
+    stage = 1;
+    t1 = Date.now();
+    p1 = p;
+  }
+  function slow(text) {
+    if (leaving || stage === 2) return;
+    if (el.className.indexOf('npb-slow') < 0) el.className += ' npb-slow';
+    stageEl.textContent = text;
+  }
+  window.__novaBoot = {
+    app: started,
+    done: function (f) { whenGone = f; started(); stage = 2; },
+    fail: function () { slow('Could not load. Check your internet.'); }
+  };
+  q('.npb-retry').onclick = function () { location.reload(); };
+  setTimeout(function () { slow('Taking longer than usual…'); }, 25000);
+  layout();
+  window.addEventListener('resize', layout);
+  requestAnimationFrame(tick);
+})();
+</script>
     <div id="root"></div>
-  <script>(function(){if(window.self===window.top&&window.innerWidth>700&&!/[?&]plain=1/.test(location.search))return;var s=document.createElement('script');s.src='/_expo/static/js/web/index-9f513ffc1665c636b893f3d3b33e96d3.js';s.defer=true;document.body.appendChild(s);})();</script>
+  <script>(function(){if(window.self===window.top&&window.innerWidth>700&&!/[?&]plain=1/.test(location.search))return;var s=document.createElement('script');s.src='/_expo/static/js/web/index-a21cbe5ad1b1fa77286a725468874572.js';s.defer=true;s.onerror=function(){var b=window.__novaBoot;if(b)b.fail();};document.body.appendChild(s);})();</script>
 </body>
 </html>

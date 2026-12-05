@@ -9,6 +9,7 @@ import { Text } from './AppText';
 import { DepositOffer, fetchDepositOffer } from '../api/backend';
 import { RootStackParamList } from '../navigation/types';
 import { useAuth } from '../state/AuthContext';
+import { useBooted } from '../state/BootContext';
 import { colors, gradients, radius, spacing, typography } from '../theme';
 import { homePopupsDone } from './HomePopups';
 import { withPopupSound } from '../sound/ui';
@@ -36,6 +37,7 @@ let shownThisLaunch = false;
 export default function DepositOfferPopup() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const isFocused = useIsFocused();
+  const booted = useBooted();
   const { isAuthenticated } = useAuth();
   const { height } = useWindowDimensions();
   const [offer, setOffer] = useState<DepositOffer | null>(null);
@@ -65,8 +67,9 @@ export default function DepositOfferPopup() {
     };
   }, [isAuthenticated]);
 
-  // Only over Home: if the player went into a game from a popup's PLAY button, the offer waits for them to come back.
-  if (!offer || !isFocused) return null;
+  // Only over Home: if the player went into a game from a popup's PLAY button, the offer waits for them to come back
+  // (and it never comes up over the loading screen).
+  if (!offer || !isFocused || !booted) return null;
 
   const close = () => {
     if (hideToday) AsyncStorage.setItem(HIDE_KEY, today()).catch(() => {});

@@ -6,6 +6,7 @@ import { Linking, Modal, Platform, StyleSheet, View } from 'react-native';
 import { Text } from './AppText';
 import { API_BASE_URL } from '../api/client';
 import { colors, gradients, radius, spacing, typography } from '../theme';
+import { useBooted } from '../state/BootContext';
 import TapPressable from './TapPressable';
 
 /** "1.0.3" < "1.1.0" — plain dotted-number compare, missing parts count as 0. */
@@ -29,6 +30,7 @@ function isOlderVersion(current: string, latest: string): boolean {
  */
 export default function AppUpdateCheck() {
   const [update, setUpdate] = useState<{ latestVersion: string; downloadUrl: string | null } | null>(null);
+  const booted = useBooted();
 
   useEffect(() => {
     // The website is always the latest version: no "update the app" reminder there.
@@ -48,7 +50,8 @@ export default function AppUpdateCheck() {
     })();
   }, []);
 
-  if (!update) return null;
+  // asked meanwhile, shown once the loading screen is gone
+  if (!update || !booted) return null;
 
   return (
     <Modal transparent animationType="fade" visible testID="app-update-modal">

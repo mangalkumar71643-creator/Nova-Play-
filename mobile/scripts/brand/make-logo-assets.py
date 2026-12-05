@@ -244,6 +244,26 @@ def build_expo(master, art):
     top, bottom = 339.0, 840.0
     hero = place(art, 633.0, (top + bottom) / 2, 400.0 / (bottom - top), 828, 424)
     save_webp(to_rgba(hero), a / "login-hero.webp", lossless=False, quality=92)
+    build_boot(art)
+
+
+BOOT_SCALE = 1.4   # the loading screen's logo: master px -> picture px
+
+
+def build_boot(art):
+    """The loading screen's logo (components/BootScreen.tsx and the website's index.html): the artwork, big, on a clear
+    background. Prints where the emblem's ring sits in it, as fractions of the picture (BootScreen's EMBLEM constant)."""
+    cx, cy, r = CONTENT_CIRCLE
+    k = BOOT_SCALE
+    n = int(2 * r * k * 1.08)
+    full = to_rgba(place(art, cx, cy, k, n))
+    box = full.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+    boot = trim(full, pad=10)
+    save_webp(boot, MOBILE / "assets" / "brand" / "boot-logo.webp", lossless=False, quality=80)
+    # where the ring's centre lands: `place` puts (cx, cy) at the middle of the n px square, then trim moves it
+    ex = n / 2 + (EMBLEM_CENTER[0] - cx) * k - box[0] + 10
+    ey = n / 2 + (EMBLEM_CENTER[1] - cy) * k - box[1] + 10
+    print(f"boot logo {boot.size}: emblem at x {ex / boot.width:.4f}, y {ey / boot.height:.4f}, ring radius {EMBLEM_RADIUS * k / boot.width:.4f} of the width")
 
 
 def small_icon(master, n):

@@ -6,6 +6,7 @@ import { Image, Modal, Platform, View, useWindowDimensions } from 'react-native'
 import { Text } from './AppText';
 import { API_BASE_URL } from '../api/client';
 import { withPopupSound } from '../sound/ui';
+import { useBooted } from '../state/BootContext';
 import { DOWNLOAD_TARGET, opener } from '../utils/promoTarget';
 import PromoButton from './PromoButton';
 import TapPressable from './TapPressable';
@@ -73,6 +74,7 @@ export default function HomePopups() {
   const { width, height } = useWindowDimensions();
   const navigation = useNavigation();
   const isFocused = useIsFocused();
+  const booted = useBooted();
   const [queue, setQueue] = useState<HomePopup[]>([]);
   const [dontShow, setDontShow] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -118,8 +120,8 @@ export default function HomePopups() {
     setQueue((q) => q.slice(1));
   };
 
-  // Only over Home: a popup never comes up on top of a game the player opened.
-  if (!current || !isFocused) return null;
+  // Only over Home: a popup never comes up on top of a game the player opened (nor over the loading screen).
+  if (!current || !isFocused || !booted) return null;
 
   // What the popup opens (a game, Deposit, a custom page or, on the website, the app download): its button and its picture open
   // it; this popup closes (its "Don't show again today" box still counts) and the ones after it are skipped for this launch.

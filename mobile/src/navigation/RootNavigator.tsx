@@ -2,6 +2,7 @@ import { NavigationContainer, DarkTheme } from '@react-navigation/native';
 import { setActiveRoute } from '../sound/engine';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
+import { View } from 'react-native';
 import BottomTabs from './BottomTabs';
 import { AuthStackParamList, RootStackParamList } from './types';
 import AviatorScreen from '../screens/AviatorScreen';
@@ -88,8 +89,6 @@ import AgentJackpotScreen from '../screens/AgentJackpotScreen';
 import AgentRewardsScreen from '../screens/AgentRewardsScreen';
 import AgentTeamScreen from '../screens/AgentTeamScreen';
 import WithdrawScreen from '../screens/WithdrawScreen';
-import LoadingState from '../components/LoadingState';
-import ScreenContainer from '../components/ScreenContainer';
 import { colors } from '../theme';
 import { useAuth } from '../state/AuthContext';
 import { withPullToRefresh } from '../components/PullToRefresh';
@@ -298,9 +297,8 @@ export default function RootNavigator() {
       onStateChange={(state) => setActiveRoute(focusedRouteName(state))}
     >
       {loading ? (
-        <ScreenContainer scroll={false}>
-          <LoadingState />
-        </ScreenContainer>
+        // the loading screen (components/BootScreen, in App.tsx) is over this until the session is restored
+        <View style={{ flex: 1, backgroundColor: colors.background }} />
       ) : isAuthenticated ? (
         <MainNavigator />
       ) : (
