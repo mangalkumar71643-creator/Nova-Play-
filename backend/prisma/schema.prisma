@@ -301,6 +301,7 @@ model User {
   GemWheelSpin       GemWheelSpin[]
   BisonWaysSpin      BisonWaysSpin[]
   BullWheelSpin      BullWheelSpin[]
+  MangoMelaSpin      MangoMelaSpin[]
   teenPattiClubSeat  TeenPattiClubSeat?
   teenPattiClubHands TeenPattiClubResult[]
   GiftCodeRedemption GiftCodeRedemption[]
@@ -2763,6 +2764,34 @@ model BullWheelSpin {
   multiplier     Int
   /// The spin's win in stakes (pay x multiplier), before the payout cap.
   totalWin       Decimal  @db.Decimal(14, 4)
+  payout         Decimal  @db.Decimal(12, 2)
+  serverSeed     String
+  serverSeedHash String
+  clientSeed     String
+  nonce          Int
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// The 7 x 7 cluster fruit slot (working name "Mango Mela"): clusters of five or more fruits pay and tumble, the Mela Meter
+/// multiplies them, baskets start free spins or they are bought (mangoMelaService.ts; the tables and the measured return are
+/// in mangoMelaEngine.ts). A spin and its free spins are one row; what they showed is replayed from the seeds.
+model MangoMelaSpin {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  /// The bet the win is counted in: 20 coins x Coin Value x Bet Level.
+  stake          Decimal  @db.Decimal(12, 2)
+  coinValue      Decimal  @db.Decimal(8, 2)
+  betLevel       Int
+  /// What the spin took from the wallet: the stake, or BUY_PRICE stakes for bought free spins.
+  cost           Decimal  @db.Decimal(14, 2)
+  bought         Boolean
+  /// The spin's win in stakes (tumbles and every free spin, at most MAX_WIN), before the rupee payout cap.
+  totalWin       Decimal  @db.Decimal(14, 4)
+  /// How many free spins it played (0 without the feature).
+  freeSpins      Int
   payout         Decimal  @db.Decimal(12, 2)
   serverSeed     String
   serverSeedHash String

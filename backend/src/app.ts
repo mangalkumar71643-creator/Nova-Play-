@@ -83,6 +83,7 @@ import garudaGoldRoutes from "./routes/garudaGold.routes";
 import gemWheelRoutes from "./routes/gemWheel.routes";
 import bisonWaysRoutes from "./routes/bisonWays.routes";
 import bullWheelRoutes from "./routes/bullWheel.routes";
+import mangoMelaRoutes from "./routes/mangoMela.routes";
 import { closeOutRetiredGames } from "./services/retiredGamesCloseout";
 import { refreshSettingsIfStale } from "./services/settingsService";
 import { sweepRupayex } from "./services/rupayexService";
@@ -223,6 +224,7 @@ app.use("/garuda-gold", garudaGoldRoutes);
 app.use("/gem-wheel", gemWheelRoutes);
 app.use("/bison-ways", bisonWaysRoutes);
 app.use("/bull-wheel", bullWheelRoutes);
+app.use("/mango-mela", mangoMelaRoutes);
 
 app.use(errorHandler);
 

@@ -4,6 +4,7 @@ import { env } from "../config/env";
 import { fortuneSixRtp } from "./fortuneSixService";
 import { GEM_WHEEL_NAME } from "./gemWheelEngine";
 import { BISON_WAYS_NAME } from "./bisonWaysEngine";
+import { MANGO_MELA_NAME } from "./mangoMelaEngine";
 import { BULL_WHEEL_NAME } from "./bullWheelEngine";
 
 /**
@@ -67,6 +68,7 @@ export const SOURCES: Source[] = [
   { key: "GarudaGold", name: "Garuda Gold", category: "Slots", table: "GarudaGoldSpin", stake: "cost", paid: "payout" },
   { key: "GemWheel", name: GEM_WHEEL_NAME, category: "Slots", table: "GemWheelSpin", stake: "cost", paid: "payout" },
   { key: "BisonWays", name: BISON_WAYS_NAME, category: "Slots", table: "BisonWaysSpin", stake: "cost", paid: "payout" },
+  { key: "MangoMela", name: MANGO_MELA_NAME, category: "Slots", table: "MangoMelaSpin", stake: "cost", paid: "payout" },
   { key: "BullWheel", name: BULL_WHEEL_NAME, category: "Slots", table: "BullWheelSpin", stake: "stake", paid: "payout" },
   { key: "GatesOfZeus", name: "Gates of Zeus", category: "Slots", table: "ZeusSpin", stake: "stake", paid: "payout" },
   { key: "WolfMoon", name: "Wolf Moon", category: "Slots", table: "WolfMoonSpin", stake: "stake", paid: "payout" },
