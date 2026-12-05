@@ -302,6 +302,7 @@ model User {
   BisonWaysSpin      BisonWaysSpin[]
   BullWheelSpin      BullWheelSpin[]
   MangoMelaSpin      MangoMelaSpin[]
+  KismatTotaSpin     KismatTotaSpin[]
   teenPattiClubSeat  TeenPattiClubSeat?
   teenPattiClubHands TeenPattiClubResult[]
   GiftCodeRedemption GiftCodeRedemption[]
@@ -2789,6 +2790,34 @@ model MangoMelaSpin {
   cost           Decimal  @db.Decimal(14, 2)
   bought         Boolean
   /// The spin's win in stakes (tumbles and every free spin, at most MAX_WIN), before the rupee payout cap.
+  totalWin       Decimal  @db.Decimal(14, 4)
+  /// How many free spins it played (0 without the feature).
+  freeSpins      Int
+  payout         Decimal  @db.Decimal(12, 2)
+  serverSeed     String
+  serverSeedHash String
+  clientSeed     String
+  nonce          Int
+  createdAt      DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+/// The 5 x 3 fortune-teller slot (working name Kismat Tota): 10 lines, the parrot WILD on reels 2 to 4, KUNDLIs start free
+/// spins where every win is tripled, or they are bought (kismatTotaService.ts; the reels and the exact return are in
+/// kismatTotaEngine.ts). A spin and its free spins are one row; what they showed is replayed from the seeds.
+model KismatTotaSpin {
+  id             String   @id @default(uuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id])
+  /// The bet the wins are counted in: 10 coins (one a line) x Coin Value x Bet Level.
+  stake          Decimal  @db.Decimal(12, 2)
+  coinValue      Decimal  @db.Decimal(8, 2)
+  betLevel       Int
+  /// What the spin took from the wallet: the stake, or BUY_PRICE stakes for bought free spins.
+  cost           Decimal  @db.Decimal(14, 2)
+  bought         Boolean
+  /// The spin's win in stakes (lines, KUNDLIs and every free spin), before the rupee payout cap.
   totalWin       Decimal  @db.Decimal(14, 4)
   /// How many free spins it played (0 without the feature).
   freeSpins      Int
