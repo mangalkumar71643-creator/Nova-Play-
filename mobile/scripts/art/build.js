@@ -49,6 +49,8 @@ function pieces(filters) {
     const html = `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent}svg{display:block}</style>${piece.svg()}`;
     await page.setContent(html);
     await page.evaluate(() => document.fonts.ready);
+    // A piece can adjust itself once its fonts are in (the Home tiles shrink a name that came out too wide to fit).
+    await page.evaluate(() => (typeof window.__afterFonts === 'function' ? window.__afterFonts() : null));
     const png = path.join(TMP, id.replace('/', '_') + (piece._id ? '_' + piece._id : '') + '.png');
     await page.screenshot({ path: png, omitBackground: true, clip: { x: 0, y: 0, width: piece.width, height: piece.height } });
     await context.close();
