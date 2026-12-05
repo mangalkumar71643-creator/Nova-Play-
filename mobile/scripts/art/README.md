@@ -15,6 +15,17 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
 * The app only uses the finished pictures (SVG filters are not available in the app); the moving parts (the LCD digits, the
   lamps, the reels) are drawn live on top of them.
 * To use a painted picture instead, save it over the file the app loads (same name, same shape) — nothing else needs to change.
+* `tiles/` is the kit of the **Home tiles** of the newer games (`assets/icons/*.webp`, 342 x 350, the size and shape of the older
+  painted tiles such as Teen Patti, Vortex and Mines, so the rows look alike): a lit scene that fills the tile, the game's name in thick
+  3D letters (dark outline, an extrusion stepping down, a bevelled face, a gloss, in gold, fire, silver, white, ice, emerald, pink or red),
+  a glowing metal rim (gold, pink, cyan, red, purple, green or orange), the green ★ NEW badge, sun rays, glows, sparkles, bokeh and gold
+  coins. Each game's `icon.js` draws its own scene and calls `tile()` from `tiles/_kit.js`. A name that comes out wider than its room is
+  shrunk once the fonts are in (`build.js` runs the page's `window.__afterFonts`), so the working names from `name.ts` fit whatever they
+  become. The tiles that use it: Ring Gauntlet, Turbo Sevens (TURBO 777), Jaguar Temple (a golden jaguar idol, `jaguar/_idol.js`), Ratna
+  Chakra (`gemwheel`), Teen Patti Club, Steel Horns (`bullwheel`), Bison Thunder (`bisonways`), Garuda Gold and Red Button. Build them after
+  each game's own pieces: `node scripts/art/build.js ringgauntlet/icon turbosevens/icon jaguar/icon gemwheel/icon teenpatticlub/icon
+  bullwheel/icon bisonways/icon garuda/icon redbutton/icon`. Fonts: Lilita One and Titan One in `tiles/fonts/` (SIL OFL 1.1, licence
+  next to them) plus the games' own fonts.
 * `teenpatticlub/` draws the back of the cards (`card-back`), the emblem and the felt grain of the table, and the Home tile of Teen Patti Club
   (the card faces and the chips are drawn live by the app, as SVG, so they stay sharp at any size).
 * `ringgauntlet/` draws the wheel's plate (bezel, three recessed tracks, grooves), the four sentinels (one per ring and the lost one), the PLAY

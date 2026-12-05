@@ -118,7 +118,7 @@ function sparkle(x, y, s, color = '#fff', opacity = 1) {
  * The name in thick 3D letters, one group per line: a soft shadow, the extrusion (copies stepping down, lighter near the face),
  * the outline, the face (a top-to-bottom gradient lit by a bevel), a gloss over its top half. Each line is shrunk to fit `max`
  * units once the fonts are in (window.__afterFonts, which build.js runs before taking the picture).
- * lines: [{ text, y (baseline), size, font, ls (letter spacing), max, x, cap (height of the capitals in ems), style }]
+ * lines: [{ text, y (baseline), size, font, ls (letter spacing), max, x, cap (height of the capitals in ems), style, skew }]
  */
 function title3D(id, lines, { style = 'gold', outline = 2.4, depth = 3.2, step = 0.4, glints = [], shadow = 0.8, shine = 0.55 } = {}) {
   const pick = (st) => (typeof st === 'string' ? STYLES[st] : st);
@@ -148,6 +148,8 @@ function title3D(id, lines, { style = 'gold', outline = 2.4, depth = 3.2, step =
     g += t(`class="face" fill="url(#${id}-face${i})" filter="url(#${id}-bevel)"`);
     defs += `<clipPath id="${id}-c${i}">${t('')}</clipPath>`;
     g += `<g clip-path="url(#${id}-c${i})"><rect x="0" y="${f2(top - 1)}" width="${W * 2}" height="${f2(size * cap * 0.5 + 1)}" fill="url(#${id}-gloss${i})"/></g>`;
+    // skew: a slant in degrees (a fast look), round the line's centre
+    if (ln.skew) g = `<g transform="translate(${f2(x)} ${f2(y)}) skewX(${-ln.skew}) translate(${f2(-x)} ${f2(-y)})">${g}</g>`;
     body += `<g data-fit="${max}" data-cx="${f2(x)}" data-cy="${f2(y)}">${g}</g>`;
   });
   body += glints.map(([gx, gy, s]) => sparkle(gx, gy, s)).join('');
@@ -174,6 +176,7 @@ const RIMS = {
   red: { stops: [[0, '#ffe2d6'], [0.25, '#ff5a3a'], [0.5, '#a3140a'], [0.72, '#ff9a6a'], [1, '#7a0a04']], glow: '#ff4a1e' },
   purple: { stops: [[0, '#f3e2ff'], [0.25, '#b46bff'], [0.5, '#5a1aa8'], [0.72, '#d6a6ff'], [1, '#3c0c78']], glow: '#a54dff' },
   green: { stops: [[0, '#e3ffe9'], [0.25, '#45e07a'], [0.5, '#0b7a3a'], [0.72, '#9af5b6'], [1, '#05542a']], glow: '#2fd36a' },
+  orange: { stops: [[0, '#fff0d6'], [0.25, '#ffa040'], [0.5, '#b4500a'], [0.72, '#ffc080'], [1, '#7a3004']], glow: '#ff8a1e' },
 };
 
 /** The rim: a soft glow, a bright metal band, a thin dark line inside it and a highlight along its top. */

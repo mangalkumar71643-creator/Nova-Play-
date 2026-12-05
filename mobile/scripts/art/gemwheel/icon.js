@@ -1,61 +1,76 @@
-// The Home-screen tile of the gem-wheel slot (the size of the other game icons): the golden peacock in front of the night
-// palace (the game's scene.webp), the WHEEL coin and a diamond, the game's name (from src/screens/gemwheel/name.ts) in gold
-// and a NEW badge. Build scene, symbols and coins first.
-const fs = require('fs');
-const path = require('path');
+// The Home-screen tile of the gem-wheel slot, in the look of the older painted tiles (built with ../tiles/_kit.js): the game's
+// two-ring Lucky Wheel big in the middle (its own wheel pieces), the golden peacock's tail fanned behind it, a diamond and an
+// amethyst heart in front, coins and a golden sunburst over the night palace; the game's name (src/screens/gemwheel/name.ts)
+// in 3D gold letters. Build the wheel and symbols first (gemwheel/wheel, gemwheel/symbols).
+const K = require('../tiles/_kit');
 const L = require('./_lib');
+const { f2 } = K;
 
-const ROOT = path.resolve(__dirname, '..', '..', '..');
-const img = (file) => 'data:image/webp;base64,' + fs.readFileSync(path.join(ROOT, 'assets', 'gemwheel', file + '.webp')).toString('base64');
+const img = (file) => K.asset(`gemwheel/${file}.webp`);
 
-// The name on one line, or on two at its middle space when it is long; the letters shrink to fit 160 units.
+// The name on one line, or on two at its middle space when it is long (each line shrinks to fit once the fonts are in).
 const NAME = L.gameName().toUpperCase();
 const words = NAME.split(' ');
 let lines = [NAME];
-if (NAME.length > 10 && words.length > 1) {
+if (NAME.length > 9 && words.length > 1) {
   let best = 1;
   for (let i = 1; i < words.length; i++) if (Math.abs(words.slice(0, i).join(' ').length - NAME.length / 2) < Math.abs(words.slice(0, best).join(' ').length - NAME.length / 2)) best = i;
   lines = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
 }
-const sizeFor = (s, max) => Math.min(max, 158 / (s.length * 0.8));
 
-module.exports = {
-  width: 171,
-  height: 175,
-  scale: 2,
+const WX = 85.5;
+const WY = 60;
+const WD = 108; // the wheel's size in the tile
+
+function scene() {
+  const bird = L.peacock('gwP', WX, 104, 96, { spread: 104, rows: [[0.99, 21], [0.8, 17], [0.6, 13]], detail: 0.8 });
+  const burst = K.rays('gwRays', WX, WY, 150, 22, '#ffe9a8', { opacity: 0.5, width: 0.42, rot: 8 });
+  const glowBack = K.glow('gwGlow', WX, WY, 96, 84, '#ff4fd0', 0.75);
+  const glowGold = K.glow('gwGold', WX, WY, 64, 62, '#ffd36a', 0.85);
+  const band = K.band('gwBand', 106, '#0c0326', 0.95);
+  const wheel = ['wheel-rim', 'wheel-outer', 'wheel-outer-labels', 'wheel-inner', 'wheel-inner-labels', 'wheel-hub', 'wheel-lights']
+    .map((p) => `<image href="${img(p)}" x="${f2(WX - WD / 2)}" y="${f2(WY - WD / 2)}" width="${WD}" height="${WD}"/>`)
+    .join('');
+
+  const defs =
+    bird.defs + burst.defs + glowBack.defs + glowGold.defs + band.defs +
+    K.L.gradient('gwSky', [[0, '#14043a'], [0.5, '#3c0b6e'], [1, '#100326']]) +
+    `<filter id="gwWheelShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="3.4" flood-color="#0a0020" flood-opacity="0.8"/></filter>` +
+    `<filter id="gwLamps" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.4"/></filter>` +
+    `<filter id="gwGemDrop" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.6"/></filter>`;
+
+  const body = `
+    <rect width="${K.W}" height="${K.H}" fill="url(#gwSky)"/>
+    ${glowBack.body}${burst.body}
+    <g opacity="0.95">${bird.body}</g>
+    ${glowGold.body}
+    ${K.bokeh([[14, 16, 2, '#ffd6f4', 0.8], [158, 20, 2.2, '#fff3b0', 0.8], [150, 64, 1.5, '#fff', 0.7], [20, 64, 1.5, '#fff', 0.7]])}
+    <g filter="url(#gwWheelShadow)">${wheel}</g>
+    <g filter="url(#gwLamps)" opacity="0.9"><image href="${img('wheel-lights')}" x="${f2(WX - WD / 2)}" y="${f2(WY - WD / 2)}" width="${WD}" height="${WD}"/></g>
+    <g filter="url(#gwGemDrop)">
+      <image href="${img('sym-diamond')}" x="-8" y="78" width="62" height="48"/>
+      <image href="${img('sym-amethyst')}" x="117" y="80" width="60" height="46"/>
+    </g>
+    ${K.coin(46, 116, 8, { tilt: 0.64, rot: -14 })}
+    ${K.coin(126, 117, 7.5, { tilt: 0.6, rot: 16 })}
+    ${K.coin(156, 12, 5.5, { tilt: 0.74, rot: 10, blur: 1 })}
+    ${band.body}`;
+  return { defs, body, over: K.sparkle(WX + 30, WY - 36, 6) + K.sparkle(24, 92, 5) + K.sparkle(138, 132, 4) };
+}
+
+const two = lines.length === 2;
+module.exports = K.tile({
   out: 'assets/icons/gem-wheel.webp',
-  quality: 90,
-  svg: () => {
-    const two = lines.length === 2;
-    const s1 = sizeFor(lines[0], two ? 25 : 27);
-    const s2 = two ? sizeFor(lines[1], 25) : 0;
-    const text = two
-      ? `<text x="85.5" y="144" text-anchor="middle" font-family="Cinzel Decorative" font-weight="900" font-size="${s1.toFixed(1)}" letter-spacing="1" fill="url(#name)" stroke="#2a0a02" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${lines[0]}</text>
-         <text x="85.5" y="167" text-anchor="middle" font-family="Cinzel Decorative" font-weight="900" font-size="${s2.toFixed(1)}" letter-spacing="1" fill="url(#name)" stroke="#2a0a02" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${lines[1]}</text>`
-      : `<text x="85.5" y="160" text-anchor="middle" font-family="Cinzel Decorative" font-weight="900" font-size="${s1.toFixed(1)}" letter-spacing="1" fill="url(#name)" stroke="#2a0a02" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${lines[0]}</text>`;
-    return L.svg(
-      171,
-      175,
-      `
-  <g clip-path="url(#clip)">
-    <image href="${img('scene')}" x="-37" y="-6" width="245" height="178" preserveAspectRatio="none"/>
-    <rect y="108" width="171" height="67" fill="url(#low)"/>
-    <image href="${img('coin-wheel')}" x="118" y="70" width="50" height="50"/>
-    <image href="${img('sym-diamond')}" x="-6" y="76" width="56" height="44"/>
-  </g>
-  <rect x="1.5" y="1.5" width="168" height="172" rx="16" fill="none" stroke="url(#rim)" stroke-width="2.8"/>
-  <g filter="url(#gDrop)">${text}</g>
-  <g transform="translate(8 8)">
-    <rect width="40" height="17" rx="8.5" fill="url(#newBg)" stroke="#fff" stroke-width="1.2"/>
-    <text x="20" y="12.6" text-anchor="middle" font-family="Inter" font-weight="900" font-size="10.5" letter-spacing="0.6" fill="#fff">NEW</text>
-  </g>
-`,
-      `${L.sharedDefs()}
-  <clipPath id="clip"><rect x="0" y="0" width="171" height="175" rx="17"/></clipPath>
-  ${L.gradient('low', [[0, '#0a0630', 0], [0.4, '#0a0630', 0.78], [1, '#05031a', 0.96]])}
-  ${L.gradient('rim', [[0, '#fff3c0'], [0.5, '#e0a020'], [1, '#8a5206']], { x1: 0, y1: 0, x2: 1, y2: 1 })}
-  ${L.gradient('name', [[0, '#fffbe0'], [0.35, '#ffe07a'], [0.7, '#f0a820'], [1, '#c87a08']])}
-  ${L.gradient('newBg', [[0, '#ff4aa8'], [1, '#b0106a']])}`
-    );
+  rim: 'purple',
+  scene,
+  name: {
+    lines: two
+      ? [
+          { text: lines[0], y: 144, size: 27, font: 'Cinzel', ls: 1, max: 150, cap: 0.7 },
+          { text: lines[1], y: 167, size: 27, font: 'Cinzel', ls: 1, max: 150, cap: 0.7 },
+        ]
+      : [{ text: lines[0], y: 160, size: 30, font: 'Cinzel', ls: 1, max: 152, cap: 0.7 }],
+    outline: 2.1,
+    depth: 2.8,
   },
-};
+});
