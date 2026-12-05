@@ -86,6 +86,7 @@ export type GameId =
   | 'GemWheel'
   | 'BisonWays'
   | 'BullWheel'
+  | 'MangoMela'
   | 'Blackjack'
   | 'Keno'
   | 'Hilo'
@@ -135,7 +136,7 @@ export const GAME_CATEGORIES: GameCategory[] = [
   { id: 'dice-instant', title: 'Dice & Instant', tagline: 'Roll · Win · Instant', games: ['Dice', 'Limbo', 'RedButton', 'Plinko', 'SevenUpDown', 'Diamonds', 'Keno', 'LuckyWheel', 'ScratchCard', 'DiceDuel', 'ColorBall'] },
   { id: 'lottery', title: 'Lottery', tagline: 'Win Go · K3 · 5D', games: ['WinGo', 'K3Lottery', 'FiveDLottery', 'TrxWin', 'JhandiMunda', 'FortuneSix'] },
   { id: 'mines-cashout', title: 'Mines & Cash-out', tagline: 'Pick · Climb · Cash out', games: ['RingGauntlet', 'Mines', 'ChickenRoad', 'DragonTower', 'Pump', 'CoinFlip', 'PenaltyHero', 'LuckyCups', 'BombSquad', 'VaultHeist', 'TreasureDig'] },
-  { id: 'slots', title: 'Slots', tagline: 'Spin · Win · Jackpot', games: ['BullWheel', 'BisonWays', 'GemWheel', 'GarudaGold', 'TurboSevens', 'JaguarTemple', 'Slot', 'Aces', 'CandyBlast', 'Neon777', 'MoneyComing', 'FruitMachine', 'FishermansCatch', 'BookOfPharaoh', 'GatesOfZeus', 'WolfMoon'] },
+  { id: 'slots', title: 'Slots', tagline: 'Spin · Win · Jackpot', games: ['MangoMela', 'BullWheel', 'BisonWays', 'GemWheel', 'GarudaGold', 'TurboSevens', 'JaguarTemple', 'Slot', 'Aces', 'CandyBlast', 'Neon777', 'MoneyComing', 'FruitMachine', 'FishermansCatch', 'BookOfPharaoh', 'GatesOfZeus', 'WolfMoon'] },
   { id: 'crash', title: 'Crash', tagline: 'Fly · Multiply · Cash out', games: ['Aviator', 'CricketX', 'Vortex', 'Rocket', 'GoalRush', 'BigCatch', 'Cosmonaut', 'SkyJet', 'NightRacer', 'Airship'] },
 ];
 
@@ -177,6 +178,7 @@ export const GAME_ICONS: Partial<Record<GameId, ImageSourcePropType>> = {
   GemWheel: require('../../assets/icons/gem-wheel.webp'),
   BisonWays: require('../../assets/icons/bison-ways.webp'),
   BullWheel: require('../../assets/icons/bull-wheel.webp'),
+  MangoMela: require('../../assets/icons/mango-mela.webp'),
   Plinko: require('../../assets/icons/plinko.webp'),
   SevenUpDown: require('../../assets/icons/seven-up-down.webp'),
   Keno: require('../../assets/icons/keno.webp'),

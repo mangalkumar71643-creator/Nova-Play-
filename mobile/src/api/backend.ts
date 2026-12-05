@@ -4838,3 +4838,102 @@ export function spinBullWheel(betSize: number, betLevel: number) {
 export function fetchBullWheelHistory(limit = 30) {
   return apiFetch<BullSpinRow[]>(`/bull-wheel/my-history?limit=${limit}`);
 }
+
+// ---- The cluster fruit slot (working name Mango Mela: 7 x 7 board, clusters of 5+ touching fruits pay, tumbles, Mela Meter, free spins) ----
+/** A board: 49 letters (codes in MangoMelaConfig.codes), column by column from the left, each column top to bottom (cell = col x 7 + row). */
+export interface MelaCluster {
+  /** The fruit (index into MangoMelaConfig.symbols). */
+  symbol: number;
+  cells: number[];
+  /** What it paid, in bets (before the meter). */
+  pay: number;
+}
+export interface MelaStep {
+  /** The board before this tumble's clusters burst. */
+  board: string;
+  clusters: MelaCluster[];
+  /** The Mela Meter's multiplier for this tumble. */
+  mult: number;
+  /** What the tumble paid, in bets (meter included). */
+  win: number;
+}
+export interface MelaRound {
+  start: string;
+  steps: MelaStep[];
+  final: string;
+  scatters: number;
+  win: number;
+  /** The free meter's step (index into freeMeter) when the round began and ended; 0 in a paid spin. */
+  meterStart: number;
+  meterEnd: number;
+  /** Free spins this round gave (the trigger, or a retrigger in the free spins). */
+  awarded: number;
+}
+export interface MelaOutcome {
+  bought: boolean;
+  /** The paid spin (null when the free spins were bought). */
+  base: MelaRound | null;
+  free: MelaRound[];
+  freeAwarded: number;
+  /** The whole spin's win in bets, at most maxWinStakes. */
+  totalWin: number;
+  capped: boolean;
+}
+export interface MelaSpinRow {
+  id: string;
+  stake: number;
+  coinValue: number;
+  betLevel: number;
+  cost: number;
+  bought: boolean;
+  totalWin: number;
+  freeSpins: number;
+  payout: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  nonce: number;
+  createdAt: string;
+}
+export interface MangoMelaConfig {
+  name: string;
+  coins: number;
+  coinValues: number[];
+  betLevels: number[];
+  /** Every [Coin Value, Bet Level] this server takes. */
+  bets: [number, number][];
+  minStake: number;
+  maxStake: number;
+  maxPayout: number;
+  cols: number;
+  rows: number;
+  symbols: string[];
+  codes: string;
+  minCluster: number;
+  sizes: number[];
+  /** pays[fruit][size - minCluster], in bets (the last size counts for every bigger cluster). */
+  pays: number[][];
+  baseMeter: number[];
+  freeMeter: number[];
+  scattersToTrigger: number;
+  freeSpinsAward: number[];
+  retriggerSpins: number;
+  maxFreeSpins: number;
+  buyPrice: number;
+  buyFreeSpins: number;
+  maxWinStakes: number;
+  rtpPercent: number;
+  buyRtpPercent: number;
+  hitRatePercent: number;
+  featureChanceOneIn: number;
+  featureMeanStakes: number;
+  measuredSpins: number;
+}
+export function fetchMangoMelaConfig() {
+  return apiFetch<MangoMelaConfig>('/mango-mela/config');
+}
+export function spinMangoMela(coinValue: number, betLevel: number, buy: boolean) {
+  return apiFetch<{ spin: MelaSpinRow; outcome: MelaOutcome }>('/mango-mela/spin', { method: 'POST', body: JSON.stringify({ coinValue, betLevel, buy }) });
+}
+export function fetchMangoMelaHistory(limit = 30) {
+  return apiFetch<MelaSpinRow[]>(`/mango-mela/my-history?limit=${limit}`);
+}

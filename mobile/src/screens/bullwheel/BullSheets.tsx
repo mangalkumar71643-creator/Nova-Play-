@@ -73,7 +73,7 @@ const VISIBLE = 5;
 const AMOUNT_GROW = 1.3;
 
 /** One column of the bet picker: scroll it (it settles on the nearest value) or tap a value; the chosen one sits in the band. */
-function PickColumn({ items, index, onPick, format, label, testID, grow = 1 }: { items: number[]; index: number; onPick: (i: number) => void; format: (v: number) => string; label: string; testID: string; grow?: number }) {
+export function PickColumn({ items, index, onPick, format, label, testID, grow = 1 }: { items: number[]; index: number; onPick: (i: number) => void; format: (v: number) => string; label: string; testID: string; grow?: number }) {
   const ref = useRef<ScrollView>(null);
   const [width, setWidth] = useState(0);
   // a long value (₹10,000) is drawn a little smaller so it stays inside its column on a narrow phone

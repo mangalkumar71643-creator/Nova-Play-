@@ -93,6 +93,7 @@ export type RootStackParamList = {
   GemWheel: undefined;
   BisonWays: undefined;
   BullWheel: undefined;
+  MangoMela: undefined;
   Blackjack: undefined;
   Keno: undefined;
   Hilo: undefined;
