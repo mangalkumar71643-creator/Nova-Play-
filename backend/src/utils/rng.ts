@@ -30,6 +30,14 @@ export function generateClientSeed(): string {
  * played under that seed was not tampered with. This proves the
  * *process* is fair — it is not the same as accredited RNG certification.
  */
+/**
+ * The client seeds a player may choose: 1-64 letters, digits, "-" or "_". The draw messages are "seed:nonce" and
+ * "seed:game:nonce", so a seed holding ":" could turn one game's draw into the very message of another game's draw (a
+ * Plinko path would then show the coming Dice rolls).
+ */
+export const CLIENT_SEED_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+export const isValidClientSeed = (seed: string | null | undefined): seed is string => !!seed && CLIENT_SEED_PATTERN.test(seed);
+
 export function fairRandomFloat(serverSeed: string, clientSeed: string, nonce: number): number {
   const digest = createHmac("sha256", serverSeed).update(`${clientSeed}:${nonce}`).digest("hex");
   const intVal = parseInt(digest.slice(0, 8), 16);

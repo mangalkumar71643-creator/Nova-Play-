@@ -96,6 +96,11 @@ export async function spinBisonWays(userId: string, stake: number, buy = false) 
   if (Math.abs(stake * 100 - Math.round(stake * 100)) > 1e-9) throw new ApiError(400, "The stake can have two decimals at most.");
   // The bonus costs BUY_PRICE stakes (a whole number, so it is always a whole paisa).
   const cost = buy ? round2(stake * BUY_PRICE) : stake;
+  // One bet: the whole cost must fit the max bet, and never be more than the game can pay back.
+  const maxCost = Math.min(env.games.maxStake, bisonWaysMaxPayout());
+  if (buy && cost > maxCost + 1e-9) {
+    throw new ApiError(400, `Buying the bonus costs ₹${cost}, above the max bet of ₹${maxCost}. Lower the bet.`);
+  }
 
   await assertCanTransact(userId);
 

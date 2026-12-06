@@ -1,6 +1,6 @@
 import { prisma } from "../db/prismaClient";
 import { ApiError } from "../middleware/errorHandler";
-import { generateClientSeed, generateServerSeed, hashServerSeed } from "../utils/rng";
+import { generateClientSeed, generateServerSeed, hashServerSeed, isValidClientSeed } from "../utils/rng";
 
 export interface FairnessStatus {
   serverSeedHash: string;
@@ -12,8 +12,13 @@ export interface FairnessStatus {
  * touches anything fairness-related (fetching status or playing a game). */
 export async function ensureFairnessSeed(userId: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  if (user.fairnessServerSeed && user.fairnessServerSeedHash && user.fairnessClientSeed) {
+  const clientOk = isValidClientSeed(user.fairnessClientSeed);
+  if (user.fairnessServerSeed && user.fairnessServerSeedHash && clientOk) {
     return user;
+  }
+  if (user.fairnessServerSeed && user.fairnessServerSeedHash) {
+    // A client seed set before the rule (CLIENT_SEED_PATTERN): a fresh one, same server seed and nonce, before any draw.
+    return prisma.user.update({ where: { id: userId }, data: { fairnessClientSeed: generateClientSeed() } });
   }
   const serverSeed = generateServerSeed();
   return prisma.user.update({
@@ -21,7 +26,7 @@ export async function ensureFairnessSeed(userId: string) {
     data: {
       fairnessServerSeed: serverSeed,
       fairnessServerSeedHash: hashServerSeed(serverSeed),
-      fairnessClientSeed: user.fairnessClientSeed ?? generateClientSeed(),
+      fairnessClientSeed: clientOk ? user.fairnessClientSeed : generateClientSeed(),
       fairnessNonce: 0,
     },
   });
@@ -41,6 +46,7 @@ export async function getFairnessStatus(userId: string): Promise<FairnessStatus>
  * twice: resetting it here would let a player set an old client seed again
  * and replay rounds whose outcomes they have already seen. */
 export async function setClientSeed(userId: string, clientSeed: string): Promise<FairnessStatus> {
+  if (!isValidClientSeed(clientSeed)) throw new ApiError(400, "Use 1-64 letters, numbers, - or _ for the client seed.");
   await ensureFairnessSeed(userId);
   await prisma.user.update({
     where: { id: userId },

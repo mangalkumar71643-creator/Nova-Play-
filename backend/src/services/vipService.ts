@@ -77,11 +77,16 @@ function levelForXp(xp: number) {
 }
 
 async function xpFor(userId: string, client: Prisma.TransactionClient | typeof prisma = prisma) {
+  // Net of refunds: a bet placed and then cancelled (its stake given back as a BET_REFUND) risked nothing, so earns no XP.
   const staked = await client.transaction.aggregate({
     where: { userId, type: { in: ["GAME_STAKE", "BET_STAKE"] }, status: "COMPLETED" },
     _sum: { amount: true },
   });
-  return Math.floor(Number(staked._sum.amount ?? 0));
+  const refunded = await client.transaction.aggregate({
+    where: { userId, type: "BET_REFUND", status: "COMPLETED" },
+    _sum: { amount: true },
+  });
+  return Math.max(0, Math.floor(Number(staked._sum.amount ?? 0) - Number(refunded._sum.amount ?? 0)));
 }
 
 /** The player's VIP level and that level's terms. */

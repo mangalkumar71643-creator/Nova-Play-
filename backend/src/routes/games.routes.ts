@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
-import { asyncHandler } from "../middleware/errorHandler";
+import { ApiError, asyncHandler } from "../middleware/errorHandler";
 import { requireAuth } from "../middleware/auth";
 import { prisma } from "../db/prismaClient";
-import { claimDailyBonus } from "../services/gameEngineService";
+import { CLIENT_SEED_PATTERN } from "../utils/rng";
 import {
   getFairnessStatus,
   listRevealedSeeds,
@@ -21,7 +21,7 @@ router.get(
   })
 );
 
-const clientSeedSchema = z.object({ clientSeed: z.string().min(1).max(64) });
+const clientSeedSchema = z.object({ clientSeed: z.string().trim().regex(CLIENT_SEED_PATTERN, "Use 1-64 letters, numbers, - or _ for the client seed.") });
 router.put(
   "/fairness/client-seed",
   requireAuth,
@@ -55,9 +55,9 @@ router.get(
       where: { id: req.user!.userId },
       select: { dailyStreak: true, lastDailyClaimAt: true },
     });
-    const claimedToday =
-      !!user.lastDailyClaimAt && user.lastDailyClaimAt.toDateString() === new Date().toDateString();
-    res.json({ ...user, claimedToday });
+    // The daily bonus is switched off (it paid cash to any new account, self-excluded players too): the app reads this
+    // with the wallet, so it still answers, as "nothing to claim".
+    res.json({ ...user, claimedToday: true, available: false });
   })
 );
 
@@ -65,8 +65,8 @@ router.post(
   "/daily-bonus/claim",
   requireAuth,
   asyncHandler(async (req, res) => {
-    const result = await claimDailyBonus(req.user!.userId);
-    res.json(result);
+    void req;
+    throw new ApiError(410, "The daily bonus is not available.");
   })
 );
 

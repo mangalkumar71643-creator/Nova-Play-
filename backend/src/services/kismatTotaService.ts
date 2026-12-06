@@ -132,6 +132,11 @@ export async function spinKismatTota(userId: string, coinValue: number, betLevel
   // The free spins cost BUY_PRICE (46.5) stakes; a stake is always whole rupees (10 coins of at least 10 paise), so the cost
   // is always whole paise.
   const cost = buy ? round2(stake * BUY_PRICE) : stake;
+  // One bet: the whole cost must fit the max bet, and never be more than the game can pay back.
+  const maxCost = Math.min(env.games.maxStake, kismatTotaMaxPayout());
+  if (buy && cost > maxCost + 1e-9) {
+    throw new ApiError(400, `Buying the free spins costs ₹${cost}, above the max bet of ₹${maxCost}. Lower the bet.`);
+  }
 
   await assertCanTransact(userId);
 

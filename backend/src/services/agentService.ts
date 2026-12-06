@@ -77,7 +77,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** A day or week is settled this long after it ends, so late-confirmed deposits land in it. */
 const SETTLE_GRACE_MS = 60 * 60 * 1000;
 const LAUNCH_KEY = "agentLaunchDay";
-const STAKE_TYPES = Prisma.sql`('GAME_STAKE', 'BET_STAKE')`;
+// Stakes and refunds: every sum over these counts a BET_REFUND as minus (a bet placed and then cancelled risked nothing,
+// so it earns no rebate, no invite reward, no team level and no jackpot share).
+const STAKE_TYPES = Prisma.sql`('GAME_STAKE', 'BET_STAKE', 'BET_REFUND')`;
 const TEST_PROVIDER = "stockpay";
 
 const dayKeyOf = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
@@ -112,7 +114,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
 async function teamStats(db: Db, ids: string[], before: Date) {
   if (ids.length === 0) return new Map<string, { size: number; betting: number }>();
   const rows = await db.$queryRaw<{ id: string; size: number; betting: number }[]>`
-    SELECT l."ancestorId" AS id, COUNT(DISTINCT l."descendantId")::int AS size, COALESCE(SUM(t.amount), 0)::float8 AS betting
+    SELECT l."ancestorId" AS id, COUNT(DISTINCT l."descendantId")::int AS size, COALESCE(SUM(CASE WHEN t.type = 'BET_REFUND' THEN -t.amount ELSE t.amount END), 0)::float8 AS betting
     FROM "AgentLink" l
     LEFT JOIN "Transaction" t ON t."userId" = l."descendantId" AND t.type IN ${STAKE_TYPES} AND t.status = 'COMPLETED' AND t."createdAt" < ${before}
       AND ${notTestMoney(Prisma.sql`t."userId"`)}
@@ -136,7 +138,7 @@ async function settleDay(key: string) {
     async (tx) => {
       if (!(await claimSettlement(tx, `day:${key}`))) return;
       const bets = await tx.$queryRaw<{ a: string; depth: number; amount: number; n: number }[]>`
-        SELECT l."ancestorId" AS a, l.depth, SUM(t.amount)::float8 AS amount, COUNT(DISTINCT t."userId")::int AS n
+        SELECT l."ancestorId" AS a, l.depth, SUM(CASE WHEN t.type = 'BET_REFUND' THEN -t.amount ELSE t.amount END)::float8 AS amount, COUNT(DISTINCT t."userId") FILTER (WHERE t.type <> 'BET_REFUND')::int AS n
         FROM "AgentLink" l JOIN "Transaction" t ON t."userId" = l."descendantId"
         WHERE l.depth <= 3 AND t.type IN ${STAKE_TYPES} AND t.status = 'COMPLETED'
           AND t."createdAt" >= ${start} AND t."createdAt" < ${end} AND ${notTestMoney(Prisma.sql`t."userId"`)}
@@ -177,7 +179,7 @@ async function qualifyInvites() {
     SELECT u.id, u."referrerId" FROM "User" u
     WHERE u."referrerId" IS NOT NULL AND u."referralQualifiedAt" IS NULL AND ${notTestMoney(Prisma.sql`u.id`)}
       AND (SELECT COALESCE(SUM(amount), 0) FROM "Transaction" WHERE "userId" = u.id AND type = 'DEPOSIT' AND status = 'COMPLETED' AND "reversedAt" IS NULL) >= ${minDeposit}
-      AND (SELECT COALESCE(SUM(amount), 0) FROM "Transaction" WHERE "userId" = u.id AND type IN ${STAKE_TYPES} AND status = 'COMPLETED') >= ${minDeposit * wagerMultiple}
+      AND (SELECT COALESCE(SUM(CASE WHEN type = 'BET_REFUND' THEN -amount ELSE amount END), 0) FROM "Transaction" WHERE "userId" = u.id AND type IN ${STAKE_TYPES} AND status = 'COMPLETED') >= ${minDeposit * wagerMultiple}
     ORDER BY u."createdAt" LIMIT 500`;
   const today = dayStart(dayKeyOf(new Date()));
   for (const c of candidates) {
@@ -209,7 +211,7 @@ async function jackpotPool(db: Db, weekKey: string, until?: Date) {
   const start = dayStart(weekKey);
   const end = until ?? dayStart(addDays(weekKey, 7));
   const [turnover] = await db.$queryRaw<{ total: number }[]>`
-    SELECT COALESCE(SUM(t.amount), 0)::float8 AS total
+    SELECT COALESCE(SUM(CASE WHEN t.type = 'BET_REFUND' THEN -t.amount ELSE t.amount END), 0)::float8 AS total
     FROM "Transaction" t JOIN "User" u ON u.id = t."userId"
     WHERE u."referrerId" IS NOT NULL AND u."createdAt" >= ${start} AND u."createdAt" < ${dayStart(addDays(weekKey, 7))}
       AND t.type IN ${STAKE_TYPES} AND t.status = 'COMPLETED' AND t."createdAt" >= ${start} AND t."createdAt" < ${end}
@@ -449,7 +451,7 @@ export async function getAgentTeam(userId: string, depth: number) {
     prisma.agentLink.groupBy({ by: ["depth"], where: { ancestorId: userId }, _count: true, orderBy: { depth: "asc" } }),
     prisma.$queryRaw<{ uid: number | null; joinedAt: Date; betting: number; deposited: boolean }[]>`
       SELECT u.uid, u."createdAt" AS "joinedAt",
-        COALESCE((SELECT SUM(amount) FROM "Transaction" WHERE "userId" = u.id AND type IN ${STAKE_TYPES} AND status = 'COMPLETED'), 0)::float8 AS betting,
+        COALESCE((SELECT SUM(CASE WHEN type = 'BET_REFUND' THEN -amount ELSE amount END) FROM "Transaction" WHERE "userId" = u.id AND type IN ${STAKE_TYPES} AND status = 'COMPLETED'), 0)::float8 AS betting,
         EXISTS (SELECT 1 FROM "Transaction" WHERE "userId" = u.id AND type = 'DEPOSIT' AND status = 'COMPLETED' AND "reversedAt" IS NULL) AS deposited
       FROM "AgentLink" l JOIN "User" u ON u.id = l."descendantId"
       WHERE l."ancestorId" = ${userId} AND l.depth = ${depth}
@@ -545,7 +547,7 @@ export async function adminAgentDetail(uid: number) {
   const invitees = await prisma.$queryRaw<{ uid: number | null; name: string; phone: string | null; joinedAt: Date; qualifiedAt: Date | null; deposited: number; staked: number; theirInvites: number }[]>`
     SELECT c.uid, TRIM(CONCAT(c."firstName", ' ', c."lastName")) AS name, c.phone, c."createdAt" AS "joinedAt", c."referralQualifiedAt" AS "qualifiedAt",
       (SELECT COALESCE(SUM(amount), 0)::float8 FROM "Transaction" WHERE "userId" = c.id AND type = 'DEPOSIT' AND status = 'COMPLETED' AND "reversedAt" IS NULL) AS deposited,
-      (SELECT COALESCE(SUM(amount), 0)::float8 FROM "Transaction" WHERE "userId" = c.id AND type IN ${STAKE_TYPES} AND status = 'COMPLETED') AS staked,
+      (SELECT COALESCE(SUM(CASE WHEN type = 'BET_REFUND' THEN -amount ELSE amount END), 0)::float8 FROM "Transaction" WHERE "userId" = c.id AND type IN ${STAKE_TYPES} AND status = 'COMPLETED') AS staked,
       (SELECT COUNT(*)::int FROM "User" g WHERE g."referrerId" = c.id) AS "theirInvites"
     FROM "User" c WHERE c."referrerId" = ${user.id}
     ORDER BY c."createdAt" DESC LIMIT 500`;

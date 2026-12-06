@@ -79,6 +79,11 @@ export async function spinGemWheel(userId: string, stake: number, ex = false) {
   if (Math.abs(stake * 100 - Math.round(stake * 100)) > 1e-9) throw new ApiError(400, "The stake can have two decimals at most.");
   // With EX the spin costs 1.5 stakes, to the paisa (so a stake like 1.01 is not allowed with EX).
   const cost = ex ? round2(stake * EX_COST) : stake;
+  // One bet: the whole cost must fit the max bet, and never be more than the game can pay back.
+  const maxCost = Math.min(env.games.maxStake, gemWheelMaxPayout());
+  if (ex && cost > maxCost + 1e-9) {
+    throw new ApiError(400, `With EX the bet costs ₹${cost}, above the max bet of ₹${maxCost}. Lower the bet.`);
+  }
   if (ex && Math.abs(stake * EX_COST * 100 - Math.round(stake * EX_COST * 100)) > 1e-9) {
     throw new ApiError(400, "With EX the stake must be a whole number of 2 paise.");
   }

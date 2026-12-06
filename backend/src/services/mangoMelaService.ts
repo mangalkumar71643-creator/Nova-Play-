@@ -136,6 +136,11 @@ export async function spinMangoMela(userId: string, coinValue: number, betLevel:
   }
   // The free spins cost BUY_PRICE stakes (a whole number, so it is always a whole paisa).
   const cost = buy ? round2(stake * BUY_PRICE) : stake;
+  // One bet: the whole cost must fit the max bet, and never be more than the game can pay back.
+  const maxCost = Math.min(env.games.maxStake, mangoMelaMaxPayout());
+  if (buy && cost > maxCost + 1e-9) {
+    throw new ApiError(400, `Buying the free spins costs ₹${cost}, above the max bet of ₹${maxCost}. Lower the bet.`);
+  }
 
   await assertCanTransact(userId);
 

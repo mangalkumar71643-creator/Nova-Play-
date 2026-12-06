@@ -62,16 +62,49 @@ export async function completeDeposit(
     // Lock the wallet so two deposits at once can't both count as the
     // first (or second) and both take that bonus.
     await tx.$queryRaw`SELECT id FROM "Wallet" WHERE "userId" = ${userId} FOR UPDATE`;
-    // A bank payment the admin already credited by hand (its UTR recorded as
-    // the manual deposit's reference) is not credited a second time.
-    if (opts.paymentUtr && provider !== "admin-manual") {
-      const byHand = await tx.transaction.findFirst({
-        where: { type: "DEPOSIT", status: "COMPLETED", provider: "admin-manual", providerReferenceId: { equals: opts.paymentUtr, mode: "insensitive" } },
+    // A bank payment the admin already credited by hand (its UTR or this
+    // order's number recorded as the manual deposit's reference) is not
+    // credited a second time; the order is closed (FAILED) so it stops
+    // showing as pending and being checked again.
+    if (provider !== "admin-manual") {
+      // The order's own stored UTR too: support may have tied it to their manual deposit (below).
+      const stored = pendingTransactionId ? (await tx.transaction.findUnique({ where: { id: pendingTransactionId }, select: { paymentUtr: true } }))?.paymentUtr : null;
+      const refs = [opts.paymentUtr, providerReferenceId, stored].filter((r): r is string => !!r);
+      const byHand = refs.length
+        ? await tx.transaction.findFirst({
+            where: { type: "DEPOSIT", status: "COMPLETED", provider: "admin-manual", OR: refs.map((r) => ({ providerReferenceId: { equals: r, mode: "insensitive" as const } })) },
+            select: { id: true },
+          })
+        : null;
+      if (byHand) {
+        console.error(`[deposit] ${refs.join(" / ")} was already credited by hand (${byHand.id}); not crediting ${pendingTransactionId ?? providerReferenceId} again.`);
+        if (pendingTransactionId) await tx.transaction.updateMany({ where: { id: pendingTransactionId, status: "PENDING" }, data: { status: "FAILED" } });
+        return { depositId: pendingTransactionId ?? "", bonus: 0, alreadyCompleted: false, refused: true };
+      }
+    } else if (providerReferenceId) {
+      // The other way round, checked again here under the wallet lock (the
+      // admin route checks before it, outside): a payment-company credit
+      // that landed meanwhile for this order number or UTR.
+      const paid = await tx.transaction.findFirst({
+        where: {
+          type: "DEPOSIT",
+          status: "COMPLETED",
+          reversedAt: null,
+          OR: [{ paymentUtr: { equals: providerReferenceId, mode: "insensitive" } }, { providerReferenceId: { equals: providerReferenceId, mode: "insensitive" } }],
+        },
         select: { id: true },
       });
-      if (byHand) {
-        console.error(`[deposit] UTR ${opts.paymentUtr} was already credited by hand (${byHand.id}); not crediting ${pendingTransactionId ?? providerReferenceId} again.`);
-        return { depositId: pendingTransactionId ?? "", bonus: 0, alreadyCompleted: false, refused: true };
+      if (paid) throw new ApiError(409, `This payment (${providerReferenceId}) was already credited.`);
+      // Support credits a UPI payment by hand (often under its UTR) while its checkout order is still open: that order
+      // (the one with this number, else the newest open one of this amount) is tied to this reference and closed, so the
+      // payment company's late confirmation is refused instead of paid again, even when it carries no UTR.
+      const openWhere = { userId, type: "DEPOSIT" as const, status: { in: ["PENDING" as const, "FAILED" as const] }, reversedAt: null, NOT: { provider: "admin-manual" }, createdAt: { gte: new Date(Date.now() - CLAIM_WINDOW_MS) } };
+      const byNumber = await tx.transaction.findFirst({ where: { ...openWhere, providerReferenceId: { equals: providerReferenceId, mode: "insensitive" } }, select: { id: true } });
+      if (byNumber) {
+        await tx.transaction.update({ where: { id: byNumber.id }, data: { status: "FAILED" } });
+      } else {
+        const newest = await tx.transaction.findFirst({ where: { ...openWhere, amount, paymentUtr: null }, orderBy: { createdAt: "desc" }, select: { id: true } });
+        if (newest) await tx.transaction.update({ where: { id: newest.id }, data: { status: "FAILED", paymentUtr: providerReferenceId } });
       }
     }
     const previousDeposits = await tx.transaction.count({ where: { userId, type: "DEPOSIT", status: "COMPLETED", reversedAt: null } });
