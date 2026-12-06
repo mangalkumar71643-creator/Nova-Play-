@@ -108,35 +108,45 @@ function scatter() {
 // ---------------------------------------------------------------------------------------------------------------------
 // CHAND: a golden crescent moon with a star in its arms, glowing.
 
+/** The crescent left when the circle (c2, r2) is cut out of the circle (c1, r2): one path, outer arc then inner arc. */
+function crescent(c1, r1, c2, r2) {
+  const dx = c2[0] - c1[0], dy = c2[1] - c1[1], d = Math.hypot(dx, dy);
+  const a = (d * d + r1 * r1 - r2 * r2) / (2 * d);
+  const h = Math.sqrt(r1 * r1 - a * a);
+  const mx = c1[0] + (a * dx) / d, my = c1[1] + (a * dy) / d;
+  const p1 = [mx + (h * dy) / d, my - (h * dx) / d];
+  const p2 = [mx - (h * dy) / d, my + (h * dx) / d];
+  const P = (p) => `${f2(p[0])} ${f2(p[1])}`;
+  return `M${P(p1)} A${r1} ${r1} 0 1 0 ${P(p2)} A${r2} ${r2} 0 0 1 ${P(p1)} Z`;
+}
+
 function chand() {
-  const cut = `<mask id="cCut"><rect width="72" height="72" fill="#fff"/><circle cx="46.5" cy="27" r="22.5" fill="#000"/></mask>`;
+  const moon = crescent([33, 38], 27, [46.5, 27], 22.5);
+  const inner = crescent([33, 38], 24.6, [46.5, 27], 22.5);
   const defs =
-    cut +
-    L.radial('cHalo', [[0, '#fff2b0', 0.7], [0.45, '#ffc84a', 0.28], [1, '#ff9a2a', 0]]) +
-    L.radial('cFace', [[0, '#fffbe0'], [0.3, '#ffe27a'], [0.65, '#f0a81e'], [1, '#9a5a08']], { cx: 0.3, cy: 0.4, r: 0.75 }) +
-    L.radial('cStar', [[0, '#ffffff'], [0.5, '#fff2a0'], [1, '#ffb82a']]);
+    L.radial('cFace', [[0, '#fffbe0'], [0.3, '#ffe27a'], [0.65, '#f0a81e'], [1, '#9a5a08']], { cx: 0.3, cy: 0.42, r: 0.75 }) +
+    L.radial('cStar', [[0, '#ffffff'], [0.5, '#fff2a0'], [1, '#ffb82a']]) +
+    `<clipPath id="cClip"><path d="${moon}"/></clipPath>`;
   const starPts = [];
   for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const rr = i % 2 ? 4.2 : 10;
-    starPts.push([49 + Math.sin(a) * rr, 30 - Math.cos(a) * rr]);
+    const ang = (i / 10) * Math.PI * 2;
+    const rr = i % 2 ? 4.4 : 10.4;
+    starPts.push([50 + Math.sin(ang) * rr, 31 - Math.cos(ang) * rr]);
   }
   const star = 'M' + starPts.map((p) => `${f2(p[0])} ${f2(p[1])}`).join(' L') + ' Z';
-  const craters = [[20, 46, 2.6], [15, 34, 1.8], [27, 57, 2.1], [12, 44, 1.2], [33, 62, 1.3]]
-    .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#b8700a" opacity="0.35"/><circle cx="${x - 0.4}" cy="${y - 0.4}" r="${f2(r * 0.7)}" fill="#fff6c8" opacity="0.25"/>`)
+  const craters = [[17, 47, 2.6], [12, 35, 1.8], [26, 58, 2.2], [10, 45, 1.2], [36, 63, 1.4], [20, 26, 1.5]]
+    .map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#a8640a" opacity="0.4"/><circle cx="${x - 0.45}" cy="${y - 0.45}" r="${f2(r * 0.68)}" fill="#fff6c8" opacity="0.28"/>`)
     .join('');
   const body = `
-    <circle cx="34" cy="38" r="36" fill="url(#cHalo)"/>
+    <path d="${moon}" fill="#ffd25a" opacity="0.75" filter="url(#ktSoft6)"/>
+    <path d="${star}" fill="#fff2a0" opacity="0.7" filter="url(#ktSoft2)"/>
     <g filter="url(#ktDrop)">
-      <g mask="url(#cCut)">
-        <circle cx="33" cy="38" r="28" fill="#5c3304"/>
-        <circle cx="33" cy="38" r="26.6" fill="url(#cFace)" filter="url(#gBevSoft)"/>
-        ${craters}
-      </g>
-      <circle cx="46.5" cy="27" r="22.5" fill="none" stroke="#fff6c8" stroke-width="0.9" opacity="0.55" mask="url(#cCut)"/>
+      <path d="${moon}" fill="url(#cFace)" stroke="#6a3a04" stroke-width="1.4" stroke-linejoin="round" filter="url(#gBevSoft)"/>
+      <g clip-path="url(#cClip)">${craters}</g>
+      <path d="${inner}" fill="none" stroke="#fff6c8" stroke-width="0.9" opacity="0.5"/>
     </g>
     <g filter="url(#ktDrop)"><path d="${star}" fill="url(#cStar)" stroke="#9a5a08" stroke-width="0.8" stroke-linejoin="round"/></g>
-    ${L.K.sparkle(58, 52, 4.5)}${L.K.sparkle(60, 12, 3)}${L.K.sparkle(9, 14, 2.6, '#fff6c0')}`;
+    ${L.K.sparkle(60, 56, 4.2)}${L.K.sparkle(62, 12, 3)}${L.K.sparkle(9, 12, 2.6, '#fff6c0')}`;
   return { defs, body };
 }
 
@@ -185,7 +195,7 @@ function kaudi() {
   let spots = '';
   for (let i = 0; i < 26; i++) {
     const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.82;
-    spots += `<circle cx="${f2(Math.cos(a) * 13 * d)}" cy="${f2(Math.sin(a) * 19 * d)}" r="${f2(0.8 + r() * 1.5)}" fill="#a8641e" opacity="${f2(0.35 + r() * 0.4)}"/>`;
+    spots += `<circle cx="${f2(Math.cos(a) * 13 * d)}" cy="${f2(Math.sin(a) * 19 * d)}" r="${f2(0.7 + r() * 1.1)}" fill="#8a4a12" opacity="${f2(0.45 + r() * 0.35)}"/>`;
   }
   let teeth = '';
   for (let i = 0; i < 9; i++) {
@@ -221,46 +231,60 @@ function kaudi() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// MORPANKH: a peacock feather from the lower left to the upper right, its eye at the top and loose barbs along the shaft.
+// MORPANKH: a peacock feather from the lower left to the upper right: its jewelled eye in a broad green-gold vane at the top,
+// loose barbs fanning out along the shaft below it.
 
 function morpankh() {
-  // the feather along the axis from (14, 68) to (55, 10): work in its own frame (x along the shaft, y across)
-  const ax = 14, ay = 68, bx = 55, by = 10;
+  const ax = 6, ay = 70, bx = 55, by = 9.5;
   const ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
   const len = Math.hypot(bx - ax, by - ay);
+  const ex = len * 0.667; // the eye's centre along the shaft
   const r = L.rng(5);
+  // loose barbs along the lower shaft, longer towards the eye, swept up towards the tip
   let barbs = '';
-  for (let i = 0; i < 46; i++) {
-    const t = 0.12 + (i / 46) * 0.62;
+  for (let i = 0; i < 64; i++) {
+    const t = 0.1 + (i / 64) * 0.5;
     const x = t * len;
     const side = i % 2 ? 1 : -1;
-    const w = 6 + t * 10 + r() * 2;
-    const bend = 4 + r() * 4;
-    barbs += `<path d="M${f2(x)} 0 Q ${f2(x + bend)} ${f2(side * w * 0.6)} ${f2(x + bend * 1.8)} ${f2(side * w)}" fill="none" stroke="${i % 3 ? '#4ad06a' : '#c8b04a'}" stroke-width="0.7" opacity="${f2(0.55 + r() * 0.35)}"/>`;
+    const w = 5 + t * 22 + r() * 3;
+    const sweep = 6 + t * 10 + r() * 3;
+    const col = ['#3fcf6a', '#8ad050', '#c8a840', '#2aa8a0'][i % 4];
+    barbs += `<path d="M${f2(x)} 0 Q ${f2(x + sweep * 0.45)} ${f2(side * w * 0.55)} ${f2(x + sweep)} ${f2(side * w)}" fill="none" stroke="${col}" stroke-width="0.75" opacity="${f2(0.55 + r() * 0.4)}" stroke-linecap="round"/>`;
   }
-  const ex = len * 0.8; // the eye's centre along the shaft
+  // fine barbs fringing the vane round the eye
+  let fringe = '';
+  for (let i = 0; i < 70; i++) {
+    const t = 0.5 + (i / 70) * 0.5;
+    const x = t * len;
+    const side = i % 2 ? 1 : -1;
+    const k = Math.sin(Math.PI * Math.min(1, (t - 0.5) / 0.5));
+    const w = 8 + k * 15 + r() * 2;
+    fringe += `<path d="M${f2(x)} 0 Q ${f2(x + 3)} ${f2(side * w * 0.6)} ${f2(x + 7)} ${f2(side * w)}" fill="none" stroke="${i % 3 ? '#5ae07a' : '#e0c050'}" stroke-width="0.65" opacity="${f2(0.5 + r() * 0.4)}" stroke-linecap="round"/>`;
+  }
+  const vane = `M${f2(ex - 24)} 0 C ${f2(ex - 20)} -17, ${f2(ex + 10)} -22, ${f2(ex + 22)} -8 C ${f2(ex + 27)} -2, ${f2(ex + 27)} 2, ${f2(ex + 22)} 8 C ${f2(ex + 10)} 22, ${f2(ex - 20)} 17, ${f2(ex - 24)} 0 Z`;
   const defs =
-    L.radial('mHalo', [[0, '#5affc0', 0.35], [0.6, '#19c8c0', 0.1], [1, '#19c8c0', 0]]) +
-    L.radial('mVane', [[0, '#9af08a', 0.95], [0.6, '#2aa05a', 0.8], [1, '#0a5a3a', 0.6]]) +
-    L.radial('mGold', [[0, '#ffe08a'], [0.7, '#c8922a'], [1, '#6a4a10']]) +
-    L.radial('mBlue', [[0, '#5a8aff'], [0.6, '#1a3ab8'], [1, '#0a1a6a']]) +
+    L.radial('mHalo', [[0, '#5affc0', 0.4], [0.6, '#19c8c0', 0.12], [1, '#19c8c0', 0]]) +
+    L.radial('mVane', [[0, '#c8f0a0', 0.95], [0.45, '#4ac060', 0.9], [0.8, '#1a7a4a', 0.8], [1, '#0a4a3a', 0.5]]) +
+    L.radial('mGold', [[0, '#ffe8a0'], [0.65, '#d8a030'], [1, '#7a5010']]) +
+    L.radial('mBlue', [[0, '#6a9aff'], [0.6, '#1a3ab8'], [1, '#0a1a6a']]) +
     L.gradient('mShaft', [[0, '#fff2c0'], [1, '#c89a3a']]);
   const body = `
-    <circle cx="44" cy="24" r="30" fill="url(#mHalo)"/>
+    <circle cx="40" cy="30" r="32" fill="url(#mHalo)"/>
     <g transform="translate(${ax} ${ay}) rotate(${f2(ang)})" filter="url(#ktDrop)">
       ${barbs}
-      <path d="M${f2(ex - 16)} 0 C ${f2(ex - 12)} -14, ${f2(ex + 12)} -16, ${f2(ex + 17)} 0 C ${f2(ex + 12)} 16, ${f2(ex - 12)} 14, ${f2(ex - 16)} 0 Z" fill="url(#mVane)"/>
-      <path d="M0 0 L${f2(len)} 0" stroke="url(#mShaft)" stroke-width="1.5" stroke-linecap="round"/>
-      <g transform="translate(${f2(ex + 1)} 0) rotate(90)">
-        <ellipse rx="10.5" ry="13" fill="url(#mGold)" stroke="#4a3006" stroke-width="0.6"/>
-        <ellipse cy="0.8" rx="8.4" ry="10.4" fill="#14a86a"/>
-        <ellipse cy="1.6" rx="6.4" ry="8" fill="#19c8c0"/>
-        <path d="M0 -4.2 C 4.6 -2.8, 5.2 4.4, 0 8.4 C -5.2 4.4, -4.6 -2.8, 0 -4.2 Z" fill="url(#mBlue)"/>
-        <path d="M0 -1.4 C 2.4 -0.4, 2.6 3.4, 0 5.6 C -2.6 3.4, -2.4 -0.4, 0 -1.4 Z" fill="#0a0a3a"/>
-        <ellipse cx="-3.2" cy="-6.2" rx="2.4" ry="1.3" fill="#fff" opacity="0.6"/>
+      ${fringe}
+      <path d="${vane}" fill="url(#mVane)"/>
+      <path d="M0 0 L${f2(len * 0.98)} 0" stroke="url(#mShaft)" stroke-width="1.6" stroke-linecap="round"/>
+      <g transform="translate(${f2(ex + 2)} 0) rotate(90)">
+        <ellipse rx="13" ry="16" fill="url(#mGold)" stroke="#4a3006" stroke-width="0.7"/>
+        <ellipse cy="1" rx="10.4" ry="12.8" fill="#14a86a"/>
+        <ellipse cy="2" rx="8" ry="9.8" fill="#19c8c0"/>
+        <path d="M0 -5 C 5.6 -3.4, 6.4 5.4, 0 10.2 C -6.4 5.4, -5.6 -3.4, 0 -5 Z" fill="url(#mBlue)"/>
+        <path d="M0 -1.6 C 2.9 -0.5, 3.2 4.1, 0 6.8 C -3.2 4.1, -2.9 -0.5, 0 -1.6 Z" fill="#0a0a3a"/>
+        <ellipse cx="-4" cy="-7.4" rx="3" ry="1.6" fill="#fff" opacity="0.6"/>
       </g>
     </g>
-    ${L.K.sparkle(60, 40, 3)}${L.K.sparkle(24, 14, 2.6, '#fff6c0')}`;
+    ${L.K.sparkle(64, 36, 3.2)}${L.K.sparkle(22, 12, 2.6, '#fff6c0')}`;
   return { defs, body };
 }
 

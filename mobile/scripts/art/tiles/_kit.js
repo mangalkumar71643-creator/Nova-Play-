@@ -314,4 +314,4 @@ function tile({ out, fonts = [], scene, name, rim: rimKind = 'gold', badge = 'ne
   };
 }
 
-module.exports = { W, H, INSET, R, FONTS, STYLES, RIMS, fontFaces, asset, esc, f2, mixColor, sparkle, title3D, rim, badgeNew, rays, glow, bokeh, coin, band, tile, L };
+module.exports = { W, H, INSET, R, FONTS, STYLES, RIMS, fontFaces, asset, esc, f2, mixColor, sparkle, title3D, rim, badgeNew, rays, glow, bokeh, coin, band, tile, FIT_SCRIPT, L };
