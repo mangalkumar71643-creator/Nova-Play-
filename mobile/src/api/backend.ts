@@ -4937,3 +4937,93 @@ export function spinMangoMela(coinValue: number, betLevel: number, buy: boolean)
 export function fetchMangoMelaHistory(limit = 30) {
   return apiFetch<MelaSpinRow[]>(`/mango-mela/my-history?limit=${limit}`);
 }
+
+// ---- The fortune-teller slot (working name Kismat Tota: 5 reels x 3 rows, 10 lines, the parrot WILD, KUNDLI scatters, free spins x3) ----
+/** A line that paid: which line (index into KismatTotaConfig.lines), the symbol, how many reels from the left, its pay in line bets and its win in bets. */
+export interface TotaLineWin {
+  line: number;
+  symbol: number;
+  count: number;
+  pay: number;
+  win: number;
+}
+export interface TotaRound {
+  stops: number[];
+  /** 15 letters (codes in KismatTotaConfig.codes), reel by reel from the left, each reel top to bottom (cell = reel x 3 + row). */
+  window: string;
+  lines: TotaLineWin[];
+  scatters: number;
+  /** What the KUNDLIs paid, in bets (multiplier included). */
+  scatterWin: number;
+  /** 1 in a paid spin, the free spins' multiplier in the free spins. */
+  mult: number;
+  /** Everything the round won, in bets. */
+  win: number;
+  /** Free spins this round gave (the trigger, or a retrigger in the free spins). */
+  awarded: number;
+}
+export interface TotaOutcome {
+  bought: boolean;
+  /** The paid spin (null when the free spins were bought). */
+  base: TotaRound | null;
+  free: TotaRound[];
+  freeAwarded: number;
+  /** The whole spin's win in bets, free spins included. */
+  totalWin: number;
+}
+export interface TotaSpinRow {
+  id: string;
+  stake: number;
+  coinValue: number;
+  betLevel: number;
+  cost: number;
+  bought: boolean;
+  totalWin: number;
+  freeSpins: number;
+  payout: number;
+  serverSeedHash: string;
+  clientSeed: string;
+  nonce: number;
+  createdAt: string;
+}
+export interface KismatTotaConfig {
+  name: string;
+  coins: number;
+  coinValues: number[];
+  betLevels: number[];
+  /** Every [Coin Value, Bet Level] this server takes. */
+  bets: [number, number][];
+  minStake: number;
+  maxStake: number;
+  maxPayout: number;
+  reels: number;
+  rows: number;
+  symbols: string[];
+  codes: string;
+  /** Each line's row on every reel, left to right. */
+  lines: number[][];
+  /** pays[symbol][count - 3], in line bets (a line bet is a tenth of the bet). */
+  pays: number[][];
+  /** What 0-5 KUNDLIs pay, in bets. */
+  scatterPays: number[];
+  freeSpinsAward: number[];
+  scattersToTrigger: number;
+  freeMultiplier: number;
+  maxFreeSpins: number;
+  buyPrice: number;
+  buyFreeSpins: number;
+  rtpPercent: number;
+  buyRtpPercent: number;
+  hitRatePercent: number;
+  featureChanceOneIn: number;
+  featureMeanStakes: number;
+}
+export function fetchKismatTotaConfig() {
+  return apiFetch<KismatTotaConfig>('/kismat-tota/config');
+}
+export function spinKismatTota(coinValue: number, betLevel: number, buy: boolean) {
+  return apiFetch<{ spin: TotaSpinRow; outcome: TotaOutcome }>('/kismat-tota/spin', { method: 'POST', body: JSON.stringify({ coinValue, betLevel, buy }) });
+}
+export function fetchKismatTotaHistory(limit = 30) {
+  return apiFetch<TotaSpinRow[]>(`/kismat-tota/my-history?limit=${limit}`);
+}

@@ -33,11 +33,17 @@ export type MelaBet = { coin: number; level: number };
 /** The bet a new player starts with: ₹10 (Coin Value 0.50 x Bet Level 1 x 20 coins). */
 export const DEFAULT_MELA_BET: MelaBet = { coin: 0.5, level: 1 };
 
+/** The parts of a game's settings the bet picker reads (Mango Mela's and Kismat Tota's settings both have them). */
+export type BetTableConfig = Pick<MangoMelaConfig, 'coins' | 'coinValues' | 'betLevels' | 'bets'>;
+/** What a game offers before its settings arrive (the server's own lists; it checks every bet anyway). */
+export type BetDefaults = { coins: number; coinValues: number[]; levels: number[]; bet: MelaBet };
+const MELA_DEFAULTS: BetDefaults = { coins: DEFAULT_COINS, coinValues: DEFAULT_COIN_VALUES, levels: DEFAULT_LEVELS, bet: DEFAULT_MELA_BET };
+
 /** The bets the server takes, from its settings: the coin values, the levels, the coins and every allowed pair. */
-export function melaBetTable(config: MangoMelaConfig | null) {
-  const coinValues = config?.coinValues?.length ? config.coinValues : DEFAULT_COIN_VALUES;
-  const levels = config?.betLevels?.length ? config.betLevels : DEFAULT_LEVELS;
-  const coins = config?.coins ?? DEFAULT_COINS;
+export function melaBetTable(config: BetTableConfig | null, defaults: BetDefaults = MELA_DEFAULTS) {
+  const coinValues = config?.coinValues?.length ? config.coinValues : defaults.coinValues;
+  const levels = config?.betLevels?.length ? config.betLevels : defaults.levels;
+  const coins = config?.coins ?? defaults.coins;
   const pairs = config?.bets?.length ? config.bets : coinValues.flatMap((c) => levels.map((l) => [c, l] as [number, number]));
   const ok = new Set(pairs.map(([c, l]) => `${c}x${l}`));
   const allowed = (c: number, l: number) => ok.has(`${c}x${l}`);
@@ -46,7 +52,7 @@ export function melaBetTable(config: MangoMelaConfig | null) {
   /** The pair for a Total Bet: the biggest coin value (the smallest level) that makes it. */
   const pairFor = (amount: number): MelaBet => {
     const fits = pairs.filter(([c, l]) => Math.abs(round2(c * l * coins) - amount) < 0.001).sort((a, b) => b[0] - a[0]);
-    const [coin, level] = fits[0] ?? pairs[0] ?? [DEFAULT_MELA_BET.coin, DEFAULT_MELA_BET.level];
+    const [coin, level] = fits[0] ?? pairs[0] ?? [defaults.bet.coin, defaults.bet.level];
     return { coin, level };
   };
   /** A bet the server takes, as close to `b` as can be (the column the player just picked kept when it can be). */
@@ -73,11 +79,35 @@ const ITEM_H = 40;
 const VISIBLE = 5;
 const AMOUNT_GROW = 1.3;
 
-/** The bet picker, as a sheet from the bottom of the screen. */
-export function MelaBetSheet({ visible, config, bet, onConfirm, onClose }: { visible: boolean; config: MangoMelaConfig | null; bet: MelaBet; onConfirm: (b: MelaBet) => void; onClose: () => void }) {
+/** The colours of the bet picker: the sheet, its accent (signs, band, Max Bet) and the Confirm button's gradient. */
+export type BetTheme = { bg: string; bgClear: string; accent: string; accentSoft: string; confirm: [string, string, string] };
+const MELA_THEME: BetTheme = { bg: PLUM, bgClear: 'rgba(36,6,15,0)', accent: SAFFRON, accentSoft: 'rgba(255,154,30,0.16)', confirm: ['#FFC24A', SAFFRON, '#E0560E'] };
+
+/** The bet picker, as a sheet from the bottom of the screen (Mango Mela's colours and test ids unless a game passes its own). */
+export function MelaBetSheet({
+  visible,
+  config,
+  bet,
+  onConfirm,
+  onClose,
+  defaults,
+  theme = MELA_THEME,
+  testPrefix = 'mm',
+}: {
+  visible: boolean;
+  config: BetTableConfig | null;
+  bet: MelaBet;
+  onConfirm: (b: MelaBet) => void;
+  onClose: () => void;
+  defaults?: BetDefaults;
+  theme?: BetTheme;
+  testPrefix?: string;
+}) {
   const { width: W } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const t = useMemo(() => melaBetTable(config), [config]);
+  const t = useMemo(() => melaBetTable(config, defaults), [config, defaults]);
+  const tp = testPrefix;
+  const accent = { color: theme.accent };
   const [draft, setDraft] = useState<MelaBet>(bet);
   const rise = useRef(new Animated.Value(0)).current;
   // every time it opens it starts from the bet in play, and comes up from the bottom of the screen
@@ -98,7 +128,7 @@ export function MelaBetSheet({ visible, config, bet, onConfirm, onClose }: { vis
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
       <TapPressable silent style={styles.bottomScrim} onPress={onClose}>
         <Animated.View style={{ transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [420, 0] }) }] }}>
-          <TapPressable silent style={[styles.betSheet, { width: Math.min(W, 520), paddingBottom: 14 + insets.bottom }]} onPress={() => {}} testID="mm-betsheet">
+          <TapPressable silent style={[styles.betSheet, { width: Math.min(W, 520), paddingBottom: 14 + insets.bottom, backgroundColor: theme.bg, borderColor: theme.accent }]} onPress={() => {}} testID={`${tp}-betsheet`}>
             <View style={styles.betHead}>
               <View style={{ width: 30 }} />
               <Text style={styles.betTitle}>Bet Options</Text>
@@ -109,39 +139,39 @@ export function MelaBetSheet({ visible, config, bet, onConfirm, onClose }: { vis
 
             <View style={styles.colHeads}>
               <Text style={styles.colHead}>Coin Value</Text>
-              <Text style={styles.sign} />
+              <Text style={[styles.sign, accent]} />
               <Text style={styles.colHead}>Bet Level</Text>
-              <Text style={styles.sign} />
+              <Text style={[styles.sign, accent]} />
               <Text style={styles.colHead}>Coins</Text>
-              <Text style={styles.sign} />
+              <Text style={[styles.sign, accent]} />
               <Text style={[styles.colHead, { flex: AMOUNT_GROW }]}>Total Bet</Text>
             </View>
             <View style={styles.cols}>
               {/* the band the chosen values sit in */}
-              <View style={styles.band} pointerEvents="none" />
-              <PickColumn items={t.coinValues} index={coinAt} label="Coin Value" format={fmtCoin} onPick={(i) => setDraft((d) => t.fix({ coin: t.coinValues[i], level: d.level }, 'coin'))} testID="mm-col-coin" />
-              <Text style={styles.sign}>×</Text>
-              <PickColumn items={t.levels} index={levelAt} label="Bet Level" format={(v) => String(v)} onPick={(i) => setDraft((d) => t.fix({ coin: d.coin, level: t.levels[i] }, 'level'))} testID="mm-col-level" />
-              <Text style={styles.sign}>×</Text>
-              <PickColumn items={[t.coins]} index={0} label="Coins" format={(v) => String(v)} onPick={() => {}} testID="mm-col-coins" />
-              <Text style={styles.sign}>=</Text>
-              <PickColumn items={t.amounts} index={amountAt} label="Total Bet" format={fmtAmount} onPick={(i) => setDraft(t.pairFor(t.amounts[i]))} testID="mm-col-amount" grow={AMOUNT_GROW} />
-              <LinearGradient colors={[PLUM, 'rgba(36,6,15,0)']} style={[styles.fade, { top: 0 }]} pointerEvents="none" />
-              <LinearGradient colors={['rgba(36,6,15,0)', PLUM]} style={[styles.fade, { bottom: 0 }]} pointerEvents="none" />
+              <View style={[styles.band, { backgroundColor: theme.accentSoft, borderColor: theme.accent }]} pointerEvents="none" />
+              <PickColumn items={t.coinValues} index={coinAt} label="Coin Value" format={fmtCoin} onPick={(i) => setDraft((d) => t.fix({ coin: t.coinValues[i], level: d.level }, 'coin'))} testID={`${tp}-col-coin`} />
+              <Text style={[styles.sign, accent]}>×</Text>
+              <PickColumn items={t.levels} index={levelAt} label="Bet Level" format={(v) => String(v)} onPick={(i) => setDraft((d) => t.fix({ coin: d.coin, level: t.levels[i] }, 'level'))} testID={`${tp}-col-level`} />
+              <Text style={[styles.sign, accent]}>×</Text>
+              <PickColumn items={[t.coins]} index={0} label="Coins" format={(v) => String(v)} onPick={() => {}} testID={`${tp}-col-coins`} />
+              <Text style={[styles.sign, accent]}>=</Text>
+              <PickColumn items={t.amounts} index={amountAt} label="Total Bet" format={fmtAmount} onPick={(i) => setDraft(t.pairFor(t.amounts[i]))} testID={`${tp}-col-amount`} grow={AMOUNT_GROW} />
+              <LinearGradient colors={[theme.bg, theme.bgClear]} style={[styles.fade, { top: 0 }]} pointerEvents="none" />
+              <LinearGradient colors={[theme.bgClear, theme.bg]} style={[styles.fade, { bottom: 0 }]} pointerEvents="none" />
             </View>
 
             <View style={styles.sum}>
-              <Text style={styles.sumText} testID="mm-sum">
+              <Text style={styles.sumText} testID={`${tp}-sum`}>
                 {fmtCoin(draft.coin)} × {draft.level} × {t.coins} = <Text style={styles.sumValue}>{money(amount)}</Text>
               </Text>
             </View>
 
             <View style={styles.betButtons}>
-              <TapPressable onPress={() => setDraft(t.max)} style={[styles.maxBtn, isMax && { opacity: 0.55 }]} accessibilityRole="button" accessibilityLabel="Max Bet" testID="mm-max">
-                <Text style={styles.maxText}>Max Bet</Text>
+              <TapPressable onPress={() => setDraft(t.max)} style={[styles.maxBtn, { borderColor: theme.accent, backgroundColor: theme.accentSoft }, isMax && { opacity: 0.55 }]} accessibilityRole="button" accessibilityLabel="Max Bet" testID={`${tp}-max`}>
+                <Text style={[styles.maxText, accent]}>Max Bet</Text>
               </TapPressable>
-              <TapPressable onPress={() => onConfirm(draft)} style={styles.confirmBtn} accessibilityRole="button" accessibilityLabel="Confirm" testID="mm-confirm">
-                <LinearGradient colors={['#FFC24A', SAFFRON, '#E0560E']} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
+              <TapPressable onPress={() => onConfirm(draft)} style={styles.confirmBtn} accessibilityRole="button" accessibilityLabel="Confirm" testID={`${tp}-confirm`}>
+                <LinearGradient colors={theme.confirm} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={StyleSheet.absoluteFill} />
                 <Text style={styles.confirmText}>Confirm</Text>
               </TapPressable>
             </View>
