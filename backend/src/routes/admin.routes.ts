@@ -23,6 +23,7 @@ import {
 } from "../services/depositBonusService";
 import { getAutoPayoutSettings, MAX_AUTO_PAYOUT_MAX, setAutoPayoutSettings } from "../services/autoPayoutService";
 import { getPromotionConfig, MAX_TASKS, setPromotionConfig, TASK_CATEGORIES, TILE_CATALOG, type TileKey } from "../services/promotionService";
+import { adminWeeklyBonus, MAX_WEEKLY_DEPOSIT, MAX_WEEKLY_TIERS, setWeeklyBonusConfig } from "../services/weeklyBonusService";
 import { adminSetPlayerPassword, adminIssueResetCode, listPasswordResetRequests } from "../services/authService";
 import { claimSmsForGateway, reportSmsResult, smsGatewayStatus } from "../services/smsGatewayService";
 import { notifyBonus, notifyDeposit, notifyWithdrawalRefund, sendBroadcast, sendToPlayer, sentMessages } from "../services/playerNotificationService";
@@ -1032,6 +1033,33 @@ router.put(
     if (new Set(body.tasks.map((t) => t.id)).size !== body.tasks.length) throw new ApiError(400, "Two tasks have the same id.");
     for (const t of body.tasks) if (t.reward > t.target) throw new ApiError(400, `A ₹${t.reward} reward for betting ₹${t.target} looks like a typo (more than the bet itself).`);
     res.json({ ...(await setPromotionConfig(body)), catalog: TILE_CATALOG, categories: TASK_CATEGORIES, maxTasks: MAX_TASKS });
+  })
+);
+
+// --- Weekly Deposit Bonus (panel → Promotion; weeklyBonusService.ts) ---
+
+router.get(
+  "/weekly-bonus",
+  asyncHandler(async (_req, res) => {
+    res.json(await adminWeeklyBonus());
+  })
+);
+
+const weeklyBonusSchema = z.object({
+  enabled: z.boolean(),
+  tiers: z
+    .array(z.object({ deposit: z.number().int().min(1).max(MAX_WEEKLY_DEPOSIT), bonus: z.number().min(0.01).max(1_000_000) }))
+    .min(1)
+    .max(MAX_WEEKLY_TIERS),
+});
+router.put(
+  "/weekly-bonus",
+  asyncHandler(async (req, res) => {
+    const body = weeklyBonusSchema.parse(req.body);
+    const tiers = body.tiers.map((t) => ({ deposit: t.deposit, bonus: Math.round(t.bonus * 100) / 100 })).sort((a, b) => a.deposit - b.deposit);
+    if (new Set(tiers.map((t) => t.deposit)).size !== tiers.length) throw new ApiError(400, "Two tiers have the same deposit.");
+    for (const t of tiers) if (t.bonus > t.deposit) throw new ApiError(400, `A ₹${t.bonus} bonus for a ₹${t.deposit} deposit looks like a typo (more than the deposit itself).`);
+    res.json(await setWeeklyBonusConfig({ enabled: body.enabled, tiers }));
   })
 );
 

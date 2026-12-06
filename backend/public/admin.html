@@ -901,6 +901,20 @@
           </div>
           <div class="item-meta" id="promoTasksStatus"></div>
         </div>
+
+        <div class="card" style="max-width:640px;" id="wbCard">
+          <div class="card-head"><h2>Weekly deposit bonus</h2><button class="btn small" id="wbSave" style="flex:none;">Save</button></div>
+          <div class="item-meta" style="margin:-6px 0 10px;">A player's deposits from Saturday to Friday (India time) reach the tiers below. Every tier reached pays its bonus, so all the tiers together pay the "up to" amount. The player taps <b>Receive</b> in the app on the next Saturday only; a bonus not claimed that Saturday is gone. It is paid as a bonus that has to be played once before it can be withdrawn. Switched on, the app's Promotion tab shows the Weekly Deposit Bonus banner and its page (app 1.0.150 or newer); switched off, players see nothing and nothing can be claimed.</div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer;"><input type="checkbox" id="wbEnabled" style="width:auto;flex:none;" /> <b>On: show it to players</b></label>
+          <div id="wbTiers"></div>
+          <div class="form-row">
+            <button class="btn secondary small" id="wbAdd" style="flex:none;">+ Tier</button>
+            <button class="btn secondary small" id="wbDefaults" style="flex:none;">Back to the 12 ready tiers</button>
+            <button class="btn small" id="wbSave2" style="flex:none;">Save</button>
+          </div>
+          <div class="item-meta" id="wbSummary"></div>
+          <div class="item-meta" id="wbStatus"></div>
+        </div>
       </div>
 
       <div class="panel" id="panel-promo-pages">
@@ -1659,7 +1673,7 @@
     support: loadTickets,
     messages: loadMessages,
     'deposit-offer': loadDepositOffer,
-    promotion: function () { loadPromotion(); loadPopups(); },
+    promotion: function () { loadPromotion(); loadPopups(); loadWeeklyBonus(); },
     'promo-pages': function () { loadPromoPages(); },
     popups: loadPopups,
     slider: function () { loadPopups(); loadAppDownloadUrl(); },
@@ -2632,6 +2646,70 @@
   document.getElementById('promoTilesSave').addEventListener('click', function () { savePromotion('promoTilesStatus', 'Saved. The app shows these icons now.'); });
   document.getElementById('promoTasksSave').addEventListener('click', function () { savePromotion('promoTasksStatus', 'Saved. Players see these tasks now.'); });
   document.getElementById('promoTasksSave2').addEventListener('click', function () { savePromotion('promoTasksStatus', 'Saved. Players see these tasks now.'); });
+  // --- Weekly deposit bonus (weeklyBonusService.ts) ---
+  var wb = null;
+  function inr(n) { return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
+  function renderWb() {
+    document.getElementById('wbEnabled').checked = !!wb.config.enabled;
+    var tiers = wb.config.tiers;
+    document.getElementById('wbTiers').innerHTML = tiers.map(function (t, i) {
+      var badDep = !(Number(t.deposit) >= 1), badBonus = !(Number(t.bonus) > 0);
+      return '<div data-wb="' + i + '" style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">' +
+        '<span class="item-meta" style="flex:none;width:24px;">' + (i + 1) + '.</span>' +
+        '<span class="item-meta" style="flex:none;">deposit ₹</span><input data-wb-dep inputmode="numeric" value="' + (t.deposit || '') + '" style="flex:1;min-width:80px;' + (badDep ? 'border-color:#ef4444;' : '') + '" />' +
+        '<span class="item-meta" style="flex:none;">bonus ₹</span><input data-wb-bonus inputmode="decimal" value="' + (t.bonus || '') + '" style="flex:1;min-width:60px;' + (badBonus ? 'border-color:#ef4444;' : '') + '" />' +
+        '<button class="btn secondary small" data-wb-del="' + i + '" style="flex:none;min-width:0;width:auto;">✕</button></div>';
+    }).join('') || '<div class="empty">No tiers. Add one, or go back to the 12 ready tiers.</div>';
+    document.querySelectorAll('[data-wb-del]').forEach(function (b) {
+      b.addEventListener('click', function () { readWb(); wb.config.tiers.splice(Number(b.getAttribute('data-wb-del')), 1); renderWb(); });
+    });
+    var total = tiers.reduce(function (sum, t) { return sum + (Number(t.bonus) || 0); }, 0);
+    document.getElementById('wbSummary').innerHTML = 'All tiers together: <b>up to ' + inr(total) + '</b> a week for one player (the banner says ₹11,678 for the 12 ready tiers).' +
+      '<br>Paid for last week: ' + wb.paid.lastWeek.claims + ' players, ' + inr(wb.paid.lastWeek.amount) + ' &middot; all time: ' + wb.paid.allTime.claims + ' claims, ' + inr(wb.paid.allTime.amount) + '.';
+  }
+  function readWb() {
+    wb.config.enabled = document.getElementById('wbEnabled').checked;
+    wb.config.tiers = Array.prototype.map.call(document.querySelectorAll('[data-wb]'), function (row) {
+      return { deposit: Number(row.querySelector('[data-wb-dep]').value.replace(/[,\s₹]/g, '')), bonus: Number(row.querySelector('[data-wb-bonus]').value.replace(/[,\s₹]/g, '')) };
+    });
+  }
+  function loadWeeklyBonus() {
+    document.getElementById('wbStatus').textContent = '';
+    api('/admin/weekly-bonus').then(function (r) { wb = r; wb.savedEnabled = r.config.enabled; renderWb(); })
+      .catch(function (err) { if (err.authError) doLogout(); else document.getElementById('wbStatus').textContent = 'Could not load: ' + err.message; });
+  }
+  function saveWeeklyBonus() {
+    var status = document.getElementById('wbStatus');
+    if (!wb) return;
+    readWb();
+    var bad = -1;
+    wb.config.tiers.forEach(function (t, i) { if (bad < 0 && (!(t.deposit >= 1) || !(t.bonus > 0) || Math.floor(t.deposit) !== t.deposit)) bad = i; });
+    if (bad >= 0) { renderWb(); status.textContent = 'Tier ' + (bad + 1) + ': fill in a whole deposit amount and a bonus (the boxes in red), then Save again.'; return; }
+    if (wb.config.tiers.length === 0) { status.textContent = 'Add at least one tier.'; return; }
+    var turningOn = wb.config.enabled && !wb.savedEnabled;
+    if (turningOn && !confirm('Switch the Weekly Deposit Bonus on? Players will see it and can claim real bonus money every Saturday.')) { document.getElementById('wbEnabled').checked = false; wb.config.enabled = false; return; }
+    status.textContent = 'Saving…';
+    api('/admin/weekly-bonus', { method: 'PUT', body: JSON.stringify({ enabled: wb.config.enabled, tiers: wb.config.tiers }) })
+      .then(function (r) { wb = r; wb.savedEnabled = r.config.enabled; renderWb(); status.textContent = r.config.enabled ? 'Saved. Players see the Weekly Deposit Bonus now (app 1.0.150 or newer).' : 'Saved. It is off: players don\'t see it.'; })
+      .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; });
+  }
+  document.getElementById('wbSave').addEventListener('click', saveWeeklyBonus);
+  document.getElementById('wbSave2').addEventListener('click', saveWeeklyBonus);
+  document.getElementById('wbAdd').addEventListener('click', function () {
+    if (!wb) return;
+    readWb();
+    if (wb.config.tiers.length >= wb.maxTiers) { document.getElementById('wbStatus').textContent = 'At most ' + wb.maxTiers + ' tiers.'; return; }
+    var last = wb.config.tiers[wb.config.tiers.length - 1];
+    wb.config.tiers.push({ deposit: last ? Math.min(wb.maxDeposit, last.deposit * 2) : 300, bonus: last ? last.bonus : 6 });
+    renderWb();
+  });
+  document.getElementById('wbDefaults').addEventListener('click', function () {
+    if (!wb) return;
+    readWb();
+    wb.config.tiers = wb.defaults.map(function (t) { return { deposit: t.deposit, bonus: t.bonus }; });
+    renderWb();
+    document.getElementById('wbStatus').textContent = 'The 12 ready tiers are back. Press Save to keep them.';
+  });
   function addPromoTask(period) {
     readPromoTiles(); readPromoTasks();
     if (promo.tasks.length >= promo.maxTasks) { document.getElementById('promoTasksStatus').textContent = 'You can have at most ' + promo.maxTasks + ' tasks. Delete one first.'; return; }
@@ -4038,6 +4116,7 @@
   var APP_TARGETS = [
     ['Deposit', 'Deposit'], ['BettingTasks', 'Betting tasks'], ['Vip', 'VIP rewards'], ['Earn', 'Invite & earn'],
     ['BettingRebate', 'Betting rebate'], ['SuperJackpot', 'Super jackpot'], ['GiftCode', 'Gift code'], ['Help', 'Customer service'],
+    ['WeeklyBonus', 'Weekly deposit bonus (app 1.0.150+)'],
   ];
   // In an add form: the banner gets its own big page, made from the pictures added under the picker.
   var OWN_PAGE = '__own';

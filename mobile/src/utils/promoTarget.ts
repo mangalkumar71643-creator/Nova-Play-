@@ -5,7 +5,7 @@ import { GAME_CATEGORIES } from '../components/GameTile';
  * What a banner, an app-open popup, a Promotion card, a category banner or a custom page's button / picture opens (the admin
  * picks it; customPageService.ts on the server):
  *  - a game: its screen name ("Aviator", "WinGo", ...),
- *  - one of the app's own pages: "Deposit", "BettingTasks", "Vip", "Earn", "BettingRebate", "SuperJackpot", "GiftCode", "Help",
+ *  - one of the app's own pages: "Deposit", "BettingTasks", "Vip", "Earn", "BettingRebate", "SuperJackpot", "GiftCode", "Help", "WeeklyBonus",
  *  - "page:<id>": one of the admin's own pages (Admin → Pages), shown by CustomPageScreen,
  *  - "url:https://...": a website (a Telegram channel, WhatsApp support...), opened in the phone's browser,
  *  - "DOWNLOAD": the app download link (for the website; the caller decides whether to offer it).
@@ -27,6 +27,7 @@ const APP_PAGES: Record<string, [string, object?]> = {
   SuperJackpot: ['AgentJackpot'],
   GiftCode: ['GiftCode'],
   Help: ['Help'],
+  WeeklyBonus: ['WeeklyBonus'],
 };
 
 type Nav = { navigate: (...args: any[]) => void };

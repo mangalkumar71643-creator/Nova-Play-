@@ -13,6 +13,12 @@ import { DOWNLOAD_TARGET, opener } from '../utils/promoTarget';
 
 type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
+// The Weekly Deposit Bonus card (scripts/art/weeklybonus): with "BONUS UP TO ₹11,678" while the admin's tiers add up to that, else
+// the same card without an amount.
+const WEEKLY_BANNER = require('../../assets/weeklybonus/banner.webp');
+const WEEKLY_BANNER_PLAIN = require('../../assets/weeklybonus/banner-plain.webp');
+const WEEKLY_BANNER_AMOUNT = 11678;
+
 // Each tile's colours, by its place in the grid.
 const TILE_GRADIENTS: [string, string][] = [
   ['#FF9A7A', '#F0533D'],
@@ -33,6 +39,7 @@ export default function PromotionScreen() {
   const navigation = useNavigation<any>();
   const [tiles, setTiles] = useState<PromoTile[] | null>(null);
   const [banners, setBanners] = useState<PromoBanner[]>([]);
+  const [weekly, setWeekly] = useState<{ enabled: boolean; maxBonus: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -40,6 +47,7 @@ export default function PromotionScreen() {
       const page = await fetchPromotionPage();
       setTiles(page.tiles);
       setBanners(page.banners);
+      setWeekly(page.weeklyBonus ?? null);
     } catch {
       setTiles((t) => t ?? []);
     }
@@ -114,6 +122,20 @@ export default function PromotionScreen() {
             );
           })}
         </View>
+
+        {weekly?.enabled ? (
+          <TapPressable style={styles.banner} onPress={() => navigation.navigate('WeeklyBonus')} testID="promo-weekly-bonus">
+            {/* the box sets the size: on the web a bundled picture would otherwise keep its own 1088 x 496 px height */}
+            <View style={{ width: '100%', aspectRatio: 1088 / 496 }}>
+              <Image
+                source={Math.abs(weekly.maxBonus - WEEKLY_BANNER_AMOUNT) < 0.005 ? WEEKLY_BANNER : WEEKLY_BANNER_PLAIN}
+                style={{ width: '100%', height: '100%' }}
+                resizeMode="cover"
+              />
+            </View>
+            <Text style={styles.bannerTitle}>Weekly Deposit Bonus</Text>
+          </TapPressable>
+        ) : null}
 
         {banners.map((b) => (
           <TapPressable key={b.id} style={styles.banner} onPress={() => openBanner(b)}>

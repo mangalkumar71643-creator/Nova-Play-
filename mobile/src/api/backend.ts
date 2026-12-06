@@ -4154,8 +4154,35 @@ export function fetchDepositOffer() {
 
 export type PromoTile = { key: string; label: string; icon: string; visible: boolean };
 export type PromoBanner = { id: string; title: string; width: number; height: number; imageUrl: string; buttonTarget: string | null };
+/** Server builds from 2026-12 add weeklyBonus: whether the Weekly Deposit Bonus card is shown, and what all its tiers pay together. */
 export function fetchPromotionPage() {
-  return apiFetch<{ tiles: PromoTile[]; banners: PromoBanner[] }>('/promotion');
+  return apiFetch<{ tiles: PromoTile[]; banners: PromoBanner[]; weeklyBonus?: { enabled: boolean; maxBonus: number } }>('/promotion');
+}
+
+// --- Weekly Deposit Bonus (backend weeklyBonusService.ts): Saturday-to-Friday deposits, claimed on the next Saturday ---
+
+export type WeeklyTier = { deposit: number; bonus: number };
+export type WeeklyBonusView = {
+  enabled: boolean;
+  tiers: WeeklyTier[];
+  maxBonus: number;
+  /** this week (Saturday 00:00 to the next Saturday, India time): the deposits so far */
+  week: { key: string; start: string; end: string; deposits: number };
+  /** the week before: its deposits, the bonus they earned, and whether it can be claimed now (only on the Saturday after it) */
+  lastWeek: { key: string; start: string; end: string; deposits: number; reward: number; claimed: { amount: number; at: string } | null; claimable: boolean };
+  claimDay: boolean;
+  claimEndsAt: string | null;
+  nextClaimDay: string;
+};
+export type WeeklyBonusClaim = { weekKey: string; weekStart: string; weekEnd: string; deposits: number; amount: number; claimedAt: string };
+export function fetchWeeklyBonus() {
+  return apiFetch<WeeklyBonusView>('/promotion/weekly-bonus');
+}
+export function claimWeeklyBonus() {
+  return apiFetch<{ amount: number; deposits: number; balance: number }>('/promotion/weekly-bonus/claim', { method: 'POST' });
+}
+export function fetchWeeklyBonusHistory() {
+  return apiFetch<{ claims: WeeklyBonusClaim[] }>('/promotion/weekly-bonus/history');
 }
 
 export type BettingTask = {
