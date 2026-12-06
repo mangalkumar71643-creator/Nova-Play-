@@ -3,6 +3,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/AppText';
 import { API_BASE_URL } from '../api/client';
 import PromoButton from '../components/PromoButton';
@@ -52,6 +53,7 @@ export default function CustomPageScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'CustomPage'>>();
   const id = route.params?.id;
   const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const [page, setPage] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -186,6 +188,12 @@ export default function CustomPageScreen() {
   };
 
   const tint = page?.background && page.background !== 'dark' ? BACKGROUNDS[page.background] : null;
+  // No bar at the top (no title, no empty strip): the page's background runs up behind the phone's status bar, its first
+  // part starts right under it and the back button floats over the top-left corner. Only a page that opens with words
+  // gets room under the button, so they don't sit beneath it.
+  const first = page?.blocks[0];
+  const pictureFirst = !!first && (first.type === 'image' || first.type === 'canvas' || first.type === 'hero');
+  const top = insets.top + (pictureFirst ? 0 : BACK_SIZE + spacing.md * 2);
   // the page's own background picture: full width at the top, scrolling with the page, fading into the background colour
   const bg = page?.backgroundImage ?? null;
   const bgH = bg ? (contentW * bg.height) / bg.width : 0;
@@ -194,15 +202,6 @@ export default function CustomPageScreen() {
   return (
     <ScreenContainer scroll={false} contentStyle={{ paddingHorizontal: 0 }}>
       {tint ? <LinearGradient colors={tint} style={StyleSheet.absoluteFill} pointerEvents="none" /> : null}
-      <View style={styles.header}>
-        <TapPressable onPress={() => navigation.goBack()} style={styles.headerButton} accessibilityRole="button" accessibilityLabel="Back">
-          <MaterialCommunityIcons name="chevron-left" size={28} color={colors.gold} />
-        </TapPressable>
-        <Text style={styles.headerTitle} numberOfLines={1} testID="page-title">
-          {page?.title ?? ''}
-        </Text>
-        <View style={styles.headerButton} />
-      </View>
       {page ? (
         <ScrollView
           contentContainerStyle={{ alignItems: 'center', paddingBottom: spacing.xl * 2 }}
@@ -217,11 +216,12 @@ export default function CustomPageScreen() {
                 <LinearGradient colors={['rgba(0,0,0,0)', BACKGROUND_FADE[page.background ?? 'dark'] ?? BACKGROUND_FADE.dark]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: Math.min(180, bgH * 0.3) }} />
               </View>
             ) : null}
+            <View style={{ height: top }} />
             {page.blocks.map(block)}
           </View>
         </ScrollView>
       ) : error ? (
-        <ScrollView contentContainerStyle={styles.center} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}>
+        <ScrollView contentContainerStyle={[styles.center, { paddingTop: top }]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.gold} />}>
           <MaterialCommunityIcons name="file-document-outline" size={44} color={colors.textSecondary} />
           <Text style={styles.message}>{error}</Text>
         </ScrollView>
@@ -230,21 +230,36 @@ export default function CustomPageScreen() {
           <ActivityIndicator color={colors.gold} />
         </View>
       )}
+      <TapPressable
+        onPress={() => navigation.goBack()}
+        style={[styles.back, { top: insets.top + spacing.sm }]}
+        accessibilityRole="button"
+        accessibilityLabel={page?.title ? `Back from ${page.title}` : 'Back'}
+        testID="page-back"
+      >
+        <MaterialCommunityIcons name="chevron-left" size={28} color="#FFFFFF" />
+      </TapPressable>
     </ScreenContainer>
   );
 }
 
+/** The round back button floating over the page's top-left corner. */
+const BACK_SIZE = 38;
+
 const styles = {
-  header: {
-    flexDirection: 'row' as const,
+  back: {
+    position: 'absolute' as const,
+    left: spacing.sm,
+    width: BACK_SIZE,
+    height: BACK_SIZE,
+    borderRadius: BACK_SIZE / 2,
     alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.md,
+    justifyContent: 'center' as const,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    zIndex: 10,
   },
-  headerButton: { width: 36, height: 36, alignItems: 'center' as const, justifyContent: 'center' as const },
-  headerTitle: { flex: 1, textAlign: 'center' as const, color: colors.gold, fontSize: typography.xl, fontWeight: '800' as const },
   center: { flexGrow: 1, alignItems: 'center' as const, justifyContent: 'center' as const, padding: spacing.xl },
   message: { color: colors.textSecondary, fontSize: typography.md, textAlign: 'center' as const, marginTop: spacing.md, lineHeight: 21 },
 };
