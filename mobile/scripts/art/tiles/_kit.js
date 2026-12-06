@@ -26,6 +26,8 @@ const FONTS = {
   'Alfa Slab One': ['scripts/art/bisonways/fonts/alfa-slab-one-latin-400-normal.woff2', 400],
   'Black Ops One': ['scripts/art/bullwheel/fonts/black-ops-one-latin-400-normal.woff2', 400],
   'Russo One': ['scripts/art/bullwheel/fonts/russo-one-latin-400-normal.woff2', 400],
+  'Rozha One': ['scripts/art/kismattota/fonts/rozha-one-latin-400-normal.woff2', 400],
+  'Yatra One': ['scripts/art/kismattota/fonts/yatra-one-latin-400-normal.woff2', 400],
 };
 function fontFaces(families) {
   return `<style>${[...new Set(families)]
