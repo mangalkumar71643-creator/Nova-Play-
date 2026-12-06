@@ -36,52 +36,51 @@
         document.close();
       })();
     </script>
-    <style>
-#np-boot{position:fixed;left:0;top:0;width:100%;height:100%;z-index:2147483000;overflow:hidden;box-sizing:border-box;
-  background:#16050A linear-gradient(180deg,#2A0A10 0%,#16050A 55%,#090204 100%);color:#fff;
-  font:700 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    <link rel="preload" as="image" href="/assets/assets/brand/boot-bg.79f16640ac8dfb49d5245e7cf3242512.webp" fetchpriority="high">
+<style>
+#np-boot{position:fixed;left:0;top:0;width:100%;height:100%;z-index:2147483000;overflow:hidden;box-sizing:border-box;background:#000;color:#fff;
+  font:900 14px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   -webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;transition:opacity .42s ease-in}
 #np-boot[hidden]{display:none!important}
 #np-boot.npb-out{opacity:0;pointer-events:none}
 #np-boot *{box-sizing:border-box}
-.npb-fx,.npb-rays,.npb-sw,.npb-ring,.npb-logo,.npb-tag,.npb-bar,.npb-foot{position:absolute}
-.npb-fx{left:0;top:0;width:100%;height:100%;opacity:0;animation:npb-in .9s .15s ease-out forwards}
-.npb-rays{will-change:transform;animation:npb-spin 36s linear infinite}
+.npb-pic,.npb-glow,.npb-stg,.npb-sw,.npb-ln,.npb-lbl,.npb-bar,.npb-track,.npb-more,.npb-foot{position:absolute}
+.npb-pic{opacity:0;-webkit-user-drag:none}
+.npb-pic.npb-on{animation:npb-in .5s ease-out forwards}
+.npb-glow{border-radius:50%;opacity:0;background:radial-gradient(closest-side,rgba(255,30,46,0) 55%,rgba(255,30,46,.42) 70%,rgba(255,30,46,.14) 86%,rgba(255,30,46,0) 100%);
+  animation:npb-glow 3.2s ease-in-out infinite}
+.npb-stg{border-radius:50%;opacity:0;background:radial-gradient(closest-side,rgba(255,42,42,.5),rgba(255,42,42,.22) 45%,rgba(255,42,42,0));
+  animation:npb-stage 3.2s ease-in-out infinite}
 .npb-sw{will-change:transform;animation:npb-rise linear infinite}
 .npb-sw i{position:absolute;left:0;top:0;border-radius:50%;animation:npb-dot linear infinite;animation-duration:inherit;animation-delay:inherit}
-.npb-ring{border:2px solid rgba(255,96,112,.9);border-radius:50%;opacity:0;animation:npb-ring-s 2.4s cubic-bezier(.5,1,.89,1) infinite,npb-ring-o 2.4s linear infinite}
-.npb-ring+.npb-ring{animation-delay:-1.2s,-1.2s}
-.npb-logo{opacity:0;transform:scale(.82)}
-.npb-logo.npb-on{animation:npb-enter .7s cubic-bezier(.3,1.45,.6,1) forwards}
-.npb-logo img{display:block;width:100%;height:100%;-webkit-user-drag:none;animation:npb-breathe 3.4s ease-in-out infinite}
-.npb-tag,.npb-foot{left:0;right:0;text-align:center;white-space:pre;opacity:0;animation:npb-in .6s .2s ease-out forwards}
-.npb-tag{color:rgba(255,214,130,.92);font-size:11px;letter-spacing:2.2px}
-.npb-foot{bottom:calc(16px + env(safe-area-inset-bottom,0px));color:rgba(255,255,255,.38);font-size:10.5px;font-weight:600;letter-spacing:.4px}
-.npb-bar{opacity:0;animation:npb-in .5s .1s ease-out forwards}
-.npb-row{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:8px;padding:0 2px}
-.npb-lbl{color:rgba(255,255,255,.78);font-size:13px}
-.npb-pct{color:#FFD27A;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
-.npb-track{position:relative;height:12px;border-radius:7px;border:1px solid rgba(240,185,61,.4);background:rgba(255,255,255,.07);overflow:hidden}
-.npb-fill{position:absolute;left:0;top:0;bottom:0;border-radius:6px;overflow:hidden;transform:translateX(-100%);
-  background:linear-gradient(90deg,#FFE7A3 0%,#F0B93D 35%,#FF8A2A 70%,#E8283C 100%)}
+.npb-words{opacity:0;animation:npb-in .5s .1s ease-out forwards}
+.npb-ln{border-radius:3px;box-shadow:0 0 6px rgba(255,40,40,.9)}
+.npb-ln.l{background:linear-gradient(90deg,rgba(255,40,40,0),#FF2A2A 55%,#FF6A6A)}
+.npb-ln.r{background:linear-gradient(90deg,#FF6A6A,#FF2A2A 45%,rgba(255,40,40,0))}
+.npb-lbl{left:0;right:0;text-align:center;white-space:pre;letter-spacing:.4px;transform:skewX(-10deg);text-shadow:0 0 6px rgba(255,255,255,.35)}
+.npb-bar{background:linear-gradient(180deg,#FFF 0%,#8E8E8E 45%,#F2F2F2 60%,#4E4E4E 100%);box-shadow:0 0 14px rgba(255,36,36,.55)}
+.npb-track{overflow:hidden;background:linear-gradient(180deg,#1C1C1C,#060606,#141414)}
+.npb-fill{position:absolute;left:0;top:0;height:100%;overflow:hidden;transform:translateX(-100%);
+  background:linear-gradient(180deg,#FF6E6E 0%,#FF2222 35%,#E00000 72%,#8E0000 100%)}
+.npb-gl{position:absolute;left:12px;right:12px;top:10%;height:38%;border-radius:8px;background:linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.06))}
 .npb-sh{position:absolute;left:0;top:0;bottom:0;width:100%;animation:npb-shine 1.7s infinite}
-.npb-sh i{position:absolute;left:0;top:0;bottom:0;width:70px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.6),rgba(255,255,255,0))}
-.npb-tip{position:absolute;right:1px;top:1px;width:8px;height:8px;border-radius:4px;background:#FFF6D8;box-shadow:0 0 8px 3px rgba(255,200,90,.9)}
-.npb-stage{margin-top:10px;text-align:center;color:rgba(255,255,255,.55);font-size:11.5px;font-weight:600}
-.npb-retry{display:none;margin:14px auto 0;padding:9px 22px;border:0;border-radius:20px;cursor:pointer;color:#3A1A04;
+.npb-sh i{position:absolute;left:0;top:0;bottom:0;width:60px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.45),rgba(255,255,255,0))}
+.npb-tip{position:absolute;right:6%;top:12%;bottom:12%;width:7%;min-width:12px;border-radius:6px;background:linear-gradient(90deg,rgba(255,235,235,0),rgba(255,235,235,.95))}
+.npb-more{left:0;right:0;display:none;text-align:center}
+#np-boot.npb-slow .npb-more{display:block}
+.npb-stage{color:rgba(255,255,255,.7);font-size:12px;font-weight:600}
+.npb-retry{display:block;margin:12px auto 0;padding:9px 22px;border:0;border-radius:20px;cursor:pointer;color:#fff;
   font:800 13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  background:linear-gradient(#FFE7A3,#F0B93D 55%,#C98A1E);box-shadow:0 4px 14px rgba(240,185,61,.3)}
-#np-boot.npb-slow .npb-retry{display:block}
+  background:linear-gradient(#FF5A5A,#E00000 60%,#9A0000);box-shadow:0 4px 14px rgba(255,36,36,.35)}
+.npb-foot{left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom,0px));text-align:center;white-space:pre;
+  color:rgba(255,255,255,.42);font-size:10.5px;font-weight:600;letter-spacing:.4px}
 @keyframes npb-in{to{opacity:1}}
-@keyframes npb-spin{to{transform:rotate(360deg)}}
+@keyframes npb-glow{0%,100%{opacity:.35}50%{opacity:.9}}
+@keyframes npb-stage{0%,100%{opacity:.85}50%{opacity:.4}}
 @keyframes npb-rise{to{transform:translateY(-100%)}}
 @keyframes npb-dot{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1)}75%{opacity:.55;transform:scale(.66)}100%{opacity:0;transform:scale(.5)}}
-@keyframes npb-ring-s{from{transform:scale(.92)}to{transform:scale(1.6)}}
-@keyframes npb-ring-o{0%{opacity:0}7.8%{opacity:.55}30%{opacity:.32}50%{opacity:.16}75%{opacity:.04}100%{opacity:0}}
-@keyframes npb-enter{to{opacity:1;transform:scale(1)}}
-@keyframes npb-breathe{50%{transform:scale(1.035)}}
-@keyframes npb-shine{0%{transform:translateX(-70px);animation-timing-function:cubic-bezier(.45,0,.55,1)}64.7%,100%{transform:translateX(100%)}}
-@media (prefers-reduced-motion:reduce){.npb-rays,.npb-sw,.npb-logo img,.npb-sh{animation:none}.npb-ring,.npb-sw i{animation:none;opacity:0}}
+@keyframes npb-shine{0%{transform:translateX(-60px);animation-timing-function:cubic-bezier(.45,0,.55,1)}64.7%,100%{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.npb-sw,.npb-sh{animation:none}.npb-sw i{animation:none;opacity:0}.npb-glow{animation:none;opacity:.6}.npb-stg{animation:none;opacity:.6}}
 </style>
 
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
@@ -111,11 +110,15 @@
     </noscript>
     <!-- The root element for your Expo app. -->
     <div id="np-boot" hidden role="progressbar" aria-label="Loading NovaPlay" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-<div class="npb-fx"><canvas class="npb-rays" width="320" height="320"></canvas><div class="npb-ring"></div><div class="npb-ring"></div></div>
-<div class="npb-logo"><img src="/assets/assets/brand/boot-logo.8a711e899a966fdb6d79cab1750c6d60.webp" alt="NovaPlay" fetchpriority="high" draggable="false"></div>
-<div class="npb-tag">LOTTERY  •  SLOTS  •  CRASH  •  CARDS</div>
-<div class="npb-bar"><div class="npb-row"><span class="npb-lbl">Loading…</span><span class="npb-pct">0%</span></div><div class="npb-track"><div class="npb-fill"><div class="npb-sh"><i></i></div><b class="npb-tip"></b></div></div><div class="npb-stage">Loading your games…</div><button class="npb-retry" type="button">Tap to reload</button></div>
-<div class="npb-foot">18+  ·  Play responsibly  ·  v1.0.147</div>
+<img class="npb-pic" src="/assets/assets/brand/boot-bg.79f16640ac8dfb49d5245e7cf3242512.webp" alt="NovaPlay" fetchpriority="high" draggable="false">
+<div class="npb-glow"></div><div class="npb-stg"></div>
+<div class="npb-words">
+<div class="npb-ln l"></div><div class="npb-ln r"></div>
+<div class="npb-lbl">Loading...</div>
+<div class="npb-bar"><div class="npb-track"><div class="npb-fill"><div class="npb-gl"></div><div class="npb-sh"><i></i></div><b class="npb-tip"></b></div></div></div>
+<div class="npb-more"><div class="npb-stage"></div><button class="npb-retry" type="button">Tap to reload</button></div>
+<div class="npb-foot">18+  ·  Play responsibly  ·  v1.0.148</div>
+</div>
 </div>
 <script>
 (function () {
@@ -130,93 +133,73 @@
   function q(s) { return el.querySelector(s); }
   function px(n) { return n + 'px'; }
   function box(e, l, t, w, h) { e.style.left = px(l); e.style.top = px(t); e.style.width = px(w); e.style.height = px(h); }
-  // The logo picture's height / width, and where the ring around its "N" sits (as in BootScreen.tsx).
-  var A = 0.91626, EX = 0.4986, EY = 0.393, ER = 0.369;
-  var fx = q('.npb-fx'), rays = q('.npb-rays'), rings = el.querySelectorAll('.npb-ring'), logo = q('.npb-logo'), img = logo.firstChild,
-    tag = q('.npb-tag'), bar = q('.npb-bar'), fill = q('.npb-fill'), lbl = q('.npb-lbl'), pctEl = q('.npb-pct'), stageEl = q('.npb-stage');
+  // The picture is 941 x 1672; the places are in its pixels (as in BootScreen.tsx).
+  var IW = 941, IH = 1672;
+  var pic = q('.npb-pic'), glow = q('.npb-glow'), stg = q('.npb-stg'), words = q('.npb-words'), lnL = q('.npb-ln.l'), lnR = q('.npb-ln.r'),
+    lbl = q('.npb-lbl'), bar = q('.npb-bar'), track = q('.npb-track'), fill = q('.npb-fill'), more = q('.npb-more'), stageEl = q('.npb-stage');
 
-  // The light rays, gold and red in turn: drawn once and small (soft light needs no detail), shown big.
-  var g = rays.getContext && rays.getContext('2d');
-  if (g) {
-    var r = rays.width / 2, half = 3.4 * Math.PI / 180;
-    for (var k = 0; k < 20; k++) {
-      var a = k * 18 * Math.PI / 180, c = k % 2 ? '255,59,78,' : '255,210,122,', grad = g.createRadialGradient(r, r, 0, r, r, r);
-      grad.addColorStop(0, 'rgba(' + c + '0)');
-      grad.addColorStop(0.16, 'rgba(' + c + (k % 2 ? '0.14)' : '0.16)'));
-      grad.addColorStop(0.6, 'rgba(' + c + '0.05)');
-      grad.addColorStop(1, 'rgba(' + c + '0)');
-      g.fillStyle = grad;
-      g.beginPath();
-      g.moveTo(r, r);
-      g.lineTo(r + Math.sin(a - half) * r, r - Math.cos(a - half) * r);
-      g.lineTo(r + Math.sin(a + half) * r, r - Math.cos(a + half) * r);
-      g.closePath();
-      g.fill();
-    }
-  }
-
-  // The sparks: the same ones as the app's (the same seed), each rising on its own beat.
-  var seed = 11, sparks = [], colours = ['#FFD27A', '#FFFFFF', '#FF6B7A', '#F0B93D'];
+  // The sparks rising from the smoke: the same ones as the app's (the same seed), each on its own beat.
+  var seed = 11, sparks = [], colours = ['#FF3B3B', '#FFFFFF', '#FF7A7A', '#FF1A1A'];
   function rnd() { seed = seed * 16807 % 2147483647; return seed / 2147483647; }
-  for (var i = 0; i < 22; i++) {
-    var x = 0.05 + rnd() * 0.9, y = 0.16 + rnd() * 0.76, size = 1.6 + rnd() * 2.8, d = rnd() < 0.5 ? 6 : 3, offset = rnd(), rise = 30 + rnd() * 90;
+  for (var i = 0; i < 20; i++) {
+    var x = 0.04 + rnd() * 0.92, y = 0.56 + rnd() * 0.36, size = 1.6 + rnd() * 2.6, d = rnd() < 0.5 ? 6 : 3, offset = rnd(), rise = 40 + rnd() * 110;
     var w = document.createElement('div'), dot = document.createElement('i');
     w.className = 'npb-sw';
     w.style.cssText = 'width:' + px(size) + ';height:' + px(rise) + ';animation-duration:' + d + 's;animation-delay:' + (-offset * d).toFixed(2) + 's';
     dot.style.cssText = 'width:' + px(size) + ';height:' + px(size) + ';background:' + colours[i % 4];
     w.appendChild(dot);
-    fx.insertBefore(w, rings[0]);
+    el.insertBefore(w, words);
     sparks.push([w, x, y]);
   }
 
-  // The layout from the window's size (BootScreen.tsx `boxes`).
-  var BW = 0;
+  // The layout from the window's size: the picture covers the screen, centred (BootScreen.tsx `place`).
+  var FW = 0;
   function layout() {
     var W = el.clientWidth, H = el.clientHeight;
     if (!W || !H) return;
-    var lw = Math.min(W * 0.78, 360, H * 0.42 / A), lh = lw * A, lt = H * 0.35 - lh / 2, ll = (W - lw) / 2,
-      ex = ll + EX * lw, ey = lt + EY * lh, er = ER * lw, gr = Math.max(W * 1.05, 420), R = Math.max(W, H) * 0.75;
-    BW = Math.min(W * 0.74, 340);
-    box(rays, ex - R, ey - R, 2 * R, 2 * R);
-    for (var n = 0; n < rings.length; n++) box(rings[n], ex - er, ey - er, 2 * er, 2 * er);
-    box(logo, ll, lt, lw, lh);
-    tag.style.top = px(lt + lh + 14);
-    bar.style.left = px((W - BW) / 2);
-    bar.style.width = px(BW);
-    bar.style.bottom = 'calc(' + px(H * 0.12) + ' + env(safe-area-inset-bottom, 0px))';
-    fill.style.width = px(BW);
-    for (n = 0; n < sparks.length; n++) {
+    var s = Math.max(W / IW, H / IH), ox = (W - IW * s) / 2, oy = (H - IH * s) / 2;
+    function X(v) { return ox + v * s; }
+    function Y(v) { return oy + v * s; }
+    box(pic, ox, oy, IW * s, IH * s);
+    var rr = 300 * s, sr = 400 * s;
+    box(glow, X(470) - rr, Y(585) - rr, 2 * rr, 2 * rr);
+    box(stg, X(470) - sr, Y(1425) - sr * 0.28, 2 * sr, 2 * sr * 0.28);
+    var lh = Math.max(1.5, 3 * s);
+    box(lnL, X(160), Y(1052) - lh / 2, 172 * s, lh);
+    box(lnR, X(618), Y(1052) - lh / 2, 172 * s, lh);
+    lbl.style.top = px(Y(1047) - 44 * s * 0.68);
+    lbl.style.fontSize = px(44 * s);
+    lbl.style.lineHeight = px(44 * s * 1.3);
+    var bw = 640 * s, bh = 54 * s, rim = Math.max(1.5, 4 * s), ih = bh - 2 * rim;
+    FW = bw - 2 * rim;
+    box(bar, X(150), Y(1088), bw, bh);
+    bar.style.borderRadius = px(bh / 2);
+    box(track, rim, rim, FW, ih);
+    track.style.borderRadius = px(ih / 2);
+    fill.style.width = px(FW);
+    fill.style.borderRadius = px(ih / 2);
+    more.style.top = px(Y(1088) + bh + 14);
+    for (var n = 0; n < sparks.length; n++) {
       sparks[n][0].style.left = px(sparks[n][1] * W);
       sparks[n][0].style.top = px(sparks[n][2] * H);
     }
-    // the red light behind the logo, a warm one at the foot of the bar, on the dark red to near black
-    var wy = bar.offsetTop + bar.offsetHeight;
-    el.style.backgroundImage =
-      'radial-gradient(circle ' + px(W * 0.6) + ' at ' + px(W / 2) + ' ' + px(wy) + ',rgba(240,185,61,.1),rgba(240,185,61,0)),' +
-      'radial-gradient(circle ' + px(gr) + ' at ' + px(ex) + ' ' + px(ey) + ',rgba(224,32,58,.55) 0,rgba(163,18,42,.3) ' + px(gr * 0.35) +
-      ',rgba(90,8,20,.12) ' + px(gr * 0.7) + ',rgba(90,8,20,0) ' + px(gr) + '),' +
-      'linear-gradient(180deg,#2A0A10 0%,#16050A 55%,#090204 100%)';
     render(true);
   }
 
-  // The logo comes in once its picture is here.
-  function showLogo() { logo.className = 'npb-logo npb-on'; }
-  if (img.complete && img.naturalWidth) showLogo();
-  else img.onload = showLogo;
+  // The picture fades in once it is here.
+  function showPic() { pic.className = 'npb-pic npb-on'; }
+  if (pic.complete && pic.naturalWidth) showPic();
+  else pic.onload = showPic;
 
   // The bar: on towards 70 % while the app's code downloads, towards 92 % once the app runs, to 100 % when it is ready.
   var t0 = Date.now(), p = 0, stage = 0, t1 = 0, p1 = 0, shown = -1, leaving = false, whenGone = null;
   function render(force) {
-    fill.style.transform = 'translateX(' + px(-(1 - p / 100) * BW) + ')';
+    fill.style.transform = 'translateX(' + px(-(1 - p / 100) * FW) + ')';
     var whole = Math.floor(p);
     if (whole === shown && !force) return;
     shown = whole;
-    pctEl.textContent = whole + '%';
     el.setAttribute('aria-valuenow', whole);
-    if (whole >= 100) {
-      lbl.textContent = 'Ready';
-      stageEl.textContent = 'Welcome to NovaPlay';
-    }
+    if (whole >= 100) lbl.textContent = 'Ready';
   }
   function leave() {
     leaving = true;
@@ -263,6 +246,6 @@
 })();
 </script>
     <div id="root"></div>
-  <script>(function(){if(window.self===window.top&&window.innerWidth>700&&!/[?&]plain=1/.test(location.search))return;var s=document.createElement('script');s.src='/_expo/static/js/web/index-fd0841cc542acc3d7d3a664813609117.js';s.defer=true;s.onerror=function(){var b=window.__novaBoot;if(b)b.fail();};document.body.appendChild(s);})();</script>
+  <script>(function(){if(window.self===window.top&&window.innerWidth>700&&!/[?&]plain=1/.test(location.search))return;var s=document.createElement('script');s.src='/_expo/static/js/web/index-1bb06f530d8185c84477c70d4844b4e8.js';s.defer=true;s.onerror=function(){var b=window.__novaBoot;if(b)b.fail();};document.body.appendChild(s);})();</script>
 </body>
 </html>

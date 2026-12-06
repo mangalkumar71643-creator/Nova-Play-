@@ -66,17 +66,14 @@ Image.open(MOBILE / "assets" / "brand" / "icon-maskable-512.png").convert("RGBA"
 #    runs inside it (the frame's page is this same index.html, opened inside the iframe, where it is not "top");
 #  - on a phone: the app runs full screen, with phone-friendly meta tags and no scrollbars or text selection;
 #  - the loading screen (web-boot.html), up at once while the app's code downloads: its style in the head, the screen
-#    just before the app's root element. Its logo is the app's own (the same file the app's loading screen shows).
+#    just before the app's root element. Its picture is the app's own (the same file the app's loading screen shows).
 html = (TMP / "index.html").read_text()
-boot_logo = sorted((TMP / "assets").rglob("boot-logo*.webp"))
-assert len(boot_logo) == 1, f"the loading screen's logo should be in the export once: {boot_logo}"
-with Image.open(boot_logo[0]) as im:
-    boot_aspect = im.height / im.width
+boot_bg = sorted((TMP / "assets").rglob("boot-bg*.webp"))
+assert len(boot_bg) == 1, f"the loading screen's picture should be in the export once: {boot_bg}"
 app_version = json.loads((MOBILE / "app.json").read_text())["expo"]["version"]
 boot = (
     (MOBILE / "scripts" / "web-boot.html").read_text()
-    .replace("__LOGO__", "/" + boot_logo[0].relative_to(TMP).as_posix())
-    .replace("__ASPECT__", f"{boot_aspect:.5f}")
+    .replace("__BG__", "/" + boot_bg[0].relative_to(TMP).as_posix())
     .replace("__VERSION__", app_version)
 )
 assert not re.search(r"__(LOGO|ASPECT|VERSION)__", boot)

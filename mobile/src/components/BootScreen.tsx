@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useAuth } from '../state/AuthContext';
 import { fonts } from '../theme';
@@ -11,136 +11,97 @@ import { Text } from './AppText';
 
 /*
  * The screen the app opens on, over everything, until it is ready (the fonts are loaded and the saved session is restored):
- * the NovaPlay logo big in the upper part on a dark red glow, slow light rays and rising sparks behind it, and a loading bar
- * with its percentage under it. Then it fades into the app (the Home screen, or the login screen).
+ * the owner's NovaPlay picture (assets/brand/boot-bg.webp: the "N" in its red ring, the NOVA PLAY name, red neon lines, smoke
+ * and a glowing stage) filling the screen, and on it, where the picture had them, "Loading..." between two red lines and a
+ * chrome loading bar with a glossy red fill. The ring and the stage glow softly, red sparks rise from the smoke. Then it
+ * fades into the app (the Home screen, or the login screen).
  *
  * The bar follows the real start-up: it creeps on while the app starts and signs in (never past 92 %), and runs to 100 % once
- * everything is ready. It stays up at least MIN_MS, so a fast start shows the logo for a moment instead of flashing it.
+ * everything is ready. It stays up at least MIN_MS, so a fast start shows the screen for a moment instead of flashing it.
  *
  * The website has the same screen in its page (scripts/web-boot.html, built in by scripts/build-web.py), so it is up at once
  * while the app's code downloads; there the app only tells that one when it has started and when it is ready (BootGate).
  */
 
-const LOGO = require('../../assets/brand/boot-logo.webp');
-/** The logo picture is 812 x 744 (scripts/brand/make-logo-assets.py, build_boot). */
-const LOGO_ASPECT = 744 / 812;
-/** Where the ring around the "N" sits in the picture: its centre (fractions of the picture) and radius (of its width). */
-const EMBLEM = { x: 0.4986, y: 0.393, r: 0.369 };
+const BG = require('../../assets/brand/boot-bg.webp');
+/** The picture is 941 x 1672; the places below are in its pixels (the website's copy, scripts/web-boot.html, has the same). */
+const IMG = { w: 941, h: 1672 };
+/** The red ring around the "N", "Loading..." and its lines, the bar, and the glowing stage at the foot. */
+const RING = { x: 470, y: 585, r: 300 };
+const LABEL = { x: 478, y: 1047, size: 44 };
+const LINES = { y: 1052, left: [160, 332], right: [618, 790], h: 3 };
+const BAR = { x: 150, y: 1088, w: 640, h: 54 };
+const STAGE = { x: 470, y: 1425, r: 400, squash: 0.28 };
 /** The least time the screen is up (ms), and how long it takes to fade into the app. */
 const MIN_MS = 1000;
 const FADE_MS = 420;
 const VERSION = Constants.expoConfig?.version ?? '';
-const TAGLINE = 'LOTTERY  •  SLOTS  •  CRASH  •  CARDS';
-const RAYS = 20;
 /**
- * The glow and the rays are soft, so they are drawn at a quarter of their size and shown 4x bigger: Android keeps a picture
- * of every drawing as big as its box (the rays' box is 1.5 screens across), which would cost tens of MB at full size.
+ * The glows are soft, so they are drawn at a quarter of their size and shown 4x bigger: Android keeps a picture of every
+ * drawing as big as its box, which would cost many MB at full size.
  */
 const SOFT = 4;
 
-/** The layout, from the window's size (the website's copy, scripts/web-boot.html, computes the same). */
-function boxes(W: number, H: number, bottomInset: number) {
-  const logoW = Math.min(W * 0.78, 360, (H * 0.42) / LOGO_ASPECT);
-  const logoH = logoW * LOGO_ASPECT;
-  const logoTop = H * 0.35 - logoH / 2;
-  const logoLeft = (W - logoW) / 2;
-  const barW = Math.min(W * 0.74, 340);
-  return {
-    logoW,
-    logoH,
-    logoTop,
-    logoLeft,
-    ex: logoLeft + EMBLEM.x * logoW,
-    ey: logoTop + EMBLEM.y * logoH,
-    er: EMBLEM.r * logoW,
-    glowR: Math.max(W * 1.05, 420),
-    barW,
-    barBottom: H * 0.12 + bottomInset,
-  };
+/** Where the picture lies on the screen: it covers the screen, centred (cut at the sides of a tall phone). */
+function place(W: number, H: number) {
+  const s = Math.max(W / IMG.w, H / IMG.h);
+  const ox = (W - IMG.w * s) / 2;
+  const oy = (H - IMG.h * s) / 2;
+  return { s, ox, oy, X: (x: number) => ox + x * s, Y: (y: number) => oy + y * s };
 }
 
-/** The sparks rising behind the logo: fixed places (the same every time), two speeds, each at its own point of the cycle. */
+/** The sparks rising from the smoke: fixed places (the same every time), two speeds, each at its own point of the cycle. */
 type Spark = { x: number; y: number; size: number; color: string; speed: number; offset: number; rise: number };
 const SPARKS: Spark[] = (() => {
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const palette = ['#FFD27A', '#FFFFFF', '#FF6B7A', '#F0B93D'];
-  return Array.from({ length: 22 }, (_, i) => ({
-    x: 0.05 + rnd() * 0.9,
-    y: 0.16 + rnd() * 0.76,
-    size: 1.6 + rnd() * 2.8,
+  const palette = ['#FF3B3B', '#FFFFFF', '#FF7A7A', '#FF1A1A'];
+  return Array.from({ length: 20 }, (_, i) => ({
+    x: 0.04 + rnd() * 0.92,
+    y: 0.56 + rnd() * 0.36,
+    size: 1.6 + rnd() * 2.6,
     color: palette[i % palette.length],
     speed: rnd() < 0.5 ? 1 : 2,
     offset: rnd(),
-    rise: 30 + rnd() * 90,
+    rise: 40 + rnd() * 110,
   }));
 })();
 
-/** One light ray, `deg` degrees clockwise from the top, from the centre of a 2R square to its edge. */
-function ray(deg: number, R: number, half = 3.4) {
-  const p = (a: number) => {
-    const rad = (a * Math.PI) / 180;
-    return `${(R + Math.sin(rad) * R).toFixed(1)} ${(R - Math.cos(rad) * R).toFixed(1)}`;
-  };
-  return `M${R} ${R} L${p(deg - half)} L${p(deg + half)} Z`;
-}
-
-/** The background: dark red to near black, a red light behind the logo and a warm one behind the bar. */
-const Backdrop = memo(function Backdrop({ W, H, ex, ey, glowR, warmY }: { W: number; H: number; ex: number; ey: number; glowR: number; warmY: number }) {
-  const w = W / SOFT;
-  const h = H / SOFT;
-  return (
-    <>
-      <LinearGradient colors={['#2A0A10', '#16050A', '#090204']} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-      <View pointerEvents="none" style={{ position: 'absolute', left: (W - w) / 2, top: (H - h) / 2, width: w, height: h, transform: [{ scale: SOFT }] }}>
-        <Svg width={w} height={h}>
-          <Defs>
-            <RadialGradient id="bootGlow" cx={ex / SOFT} cy={ey / SOFT} r={glowR / SOFT} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor="#E0203A" stopOpacity={0.55} />
-              <Stop offset="0.35" stopColor="#A3122A" stopOpacity={0.3} />
-              <Stop offset="0.7" stopColor="#5A0814" stopOpacity={0.12} />
-              <Stop offset="1" stopColor="#5A0814" stopOpacity={0} />
-            </RadialGradient>
-            <RadialGradient id="bootWarm" cx={W / 2 / SOFT} cy={warmY / SOFT} r={(W * 0.6) / SOFT} gradientUnits="userSpaceOnUse">
-              <Stop offset="0" stopColor="#F0B93D" stopOpacity={0.1} />
-              <Stop offset="1" stopColor="#F0B93D" stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect x={0} y={0} width={w} height={h} fill="url(#bootGlow)" />
-          <Rect x={0} y={0} width={w} height={h} fill="url(#bootWarm)" />
-        </Svg>
-      </View>
-    </>
-  );
-});
-
-/** Slow light rays from the emblem, gold and red in turn. */
-const Rays = memo(function Rays({ ex, ey, R, opacity, spin }: { ex: number; ey: number; R: number; opacity: Animated.Value; spin: Animated.Value }) {
-  const r = R / SOFT;
-  const rotate = useMemo(() => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }), [spin]);
+/** A soft round (or, squashed, oval) light: `stops` are [offset, opacity] of `color` from the middle out. */
+const Glow = memo(function Glow({
+  id,
+  cx,
+  cy,
+  r,
+  color,
+  stops,
+  squash = 1,
+  opacity,
+}: {
+  id: string;
+  cx: number;
+  cy: number;
+  r: number;
+  color: string;
+  stops: [number, number][];
+  squash?: number;
+  opacity: Animated.Value | Animated.AnimatedInterpolation<number>;
+}) {
+  const q = r / SOFT;
   return (
     <Animated.View
       pointerEvents="none"
-      style={{ position: 'absolute', left: ex - r, top: ey - r, width: 2 * r, height: 2 * r, opacity, transform: [{ rotate }, { scale: SOFT }] }}
+      style={{ position: 'absolute', left: cx - q, top: cy - q, width: 2 * q, height: 2 * q, opacity, transform: [{ scaleX: SOFT }, { scaleY: SOFT * squash }] }}
     >
-      <Svg width={2 * r} height={2 * r}>
+      <Svg width={2 * q} height={2 * q}>
         <Defs>
-          <RadialGradient id="rayGold" cx={r} cy={r} r={r} gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#FFD27A" stopOpacity={0} />
-            <Stop offset="0.16" stopColor="#FFD27A" stopOpacity={0.16} />
-            <Stop offset="0.6" stopColor="#FFD27A" stopOpacity={0.05} />
-            <Stop offset="1" stopColor="#FFD27A" stopOpacity={0} />
-          </RadialGradient>
-          <RadialGradient id="rayRed" cx={r} cy={r} r={r} gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor="#FF3B4E" stopOpacity={0} />
-            <Stop offset="0.16" stopColor="#FF3B4E" stopOpacity={0.14} />
-            <Stop offset="0.6" stopColor="#FF3B4E" stopOpacity={0.05} />
-            <Stop offset="1" stopColor="#FF3B4E" stopOpacity={0} />
+          <RadialGradient id={id} cx={q} cy={q} r={q} gradientUnits="userSpaceOnUse">
+            {stops.map(([o, a]) => (
+              <Stop key={o} offset={o} stopColor={color} stopOpacity={a} />
+            ))}
           </RadialGradient>
         </Defs>
-        {Array.from({ length: RAYS }, (_, i) => (
-          <Path key={i} d={ray((i * 360) / RAYS, r)} fill={i % 2 ? 'url(#rayRed)' : 'url(#rayGold)'} />
-        ))}
+        <Rect x={0} y={0} width={2 * q} height={2 * q} fill={`url(#${id})`} />
       </Svg>
     </Animated.View>
   );
@@ -174,44 +135,23 @@ const Sparks = memo(function Sparks({ W, H, clock, opacity }: { W: number; H: nu
   );
 });
 
-/** Two rings pulsing out of the emblem's ring, half a beat apart. */
-const Rings = memo(function Rings({ ex, ey, er, pulse, opacity }: { ex: number; ey: number; er: number; pulse: Animated.Value; opacity: Animated.Value }) {
-  const looks = useMemo(
-    () =>
-      [0, 0.5].map((shift) => {
-        const phase = Animated.modulo(Animated.add(pulse, shift), 1);
-        return {
-          opacity: phase.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.55, 0] }),
-          transform: [{ scale: phase.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.6] }) }],
-        };
-      }),
-    [pulse]
-  );
-  return (
-    <Animated.View pointerEvents="none" style={{ position: 'absolute', left: ex - er, top: ey - er, width: 2 * er, height: 2 * er, opacity }}>
-      {looks.map((look, i) => (
-        <Animated.View key={i} style={[StyleSheet.absoluteFill, { borderRadius: er, borderWidth: 2, borderColor: 'rgba(255,96,112,0.9)' }, look]} />
-      ))}
-    </Animated.View>
-  );
-});
-
 /** The loading screen over the app until it is ready; `onDone` once it has faded out. */
 export default function BootScreen({ ready, fontsReady, onDone }: { ready: boolean; fontsReady: boolean; onDone: () => void }) {
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const b = boxes(W, H, insets.bottom);
-  const R = Math.max(W, H) * 0.75;
+  const p = place(W, H);
+  const barW = BAR.w * p.s;
+  const barH = BAR.h * p.s;
+  const rim = Math.max(1.5, 4 * p.s);
+  const innerW = barW - 2 * rim;
+  const innerH = barH - 2 * rim;
 
   const enter = useRef(new Animated.Value(0)).current;
-  const extras = useRef(new Animated.Value(0)).current;
   // the words and the bar come in once the app's typeface is there, so they never show in the phone's own font first
   const words = useRef(new Animated.Value(fontsReady ? 1 : 0)).current;
   const exit = useRef(new Animated.Value(0)).current;
   const clock = useRef(new Animated.Value(0)).current;
-  const spin = useRef(new Animated.Value(0)).current;
   const breathe = useRef(new Animated.Value(0)).current;
-  const pulse = useRef(new Animated.Value(0)).current;
   const shine = useRef(new Animated.Value(0)).current;
   const bar = useRef(new Animated.Value(0)).current;
   const [pct, setPct] = useState(0);
@@ -228,14 +168,12 @@ export default function BootScreen({ ready, fontsReady, onDone }: { ready: boole
   useEffect(() => {
     const loops = [
       Animated.loop(Animated.timing(clock, { toValue: 1, duration: 6000, easing: Easing.linear, useNativeDriver: true })),
-      Animated.loop(Animated.timing(spin, { toValue: 1, duration: 36000, easing: Easing.linear, useNativeDriver: true })),
       Animated.loop(
         Animated.sequence([
-          Animated.timing(breathe, { toValue: 1, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-          Animated.timing(breathe, { toValue: 0, duration: 1700, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          Animated.timing(breathe, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+          Animated.timing(breathe, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
         ])
       ),
-      Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 2400, easing: Easing.out(Easing.quad), useNativeDriver: true })),
       Animated.loop(
         Animated.sequence([
           Animated.timing(shine, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
@@ -245,10 +183,9 @@ export default function BootScreen({ ready, fontsReady, onDone }: { ready: boole
       ),
     ];
     loops.forEach((l) => l.start());
-    Animated.timing(enter, { toValue: 1, duration: 700, easing: Easing.out(Easing.back(1.4)), useNativeDriver: true }).start();
-    Animated.timing(extras, { toValue: 1, duration: 900, delay: 150, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    Animated.timing(enter, { toValue: 1, duration: 500, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
     return () => loops.forEach((l) => l.stop());
-  }, [breathe, clock, enter, extras, pulse, shine, spin]);
+  }, [breathe, clock, enter, shine]);
 
   useEffect(() => {
     if (fontsReady) Animated.timing(words, { toValue: 1, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
@@ -257,7 +194,7 @@ export default function BootScreen({ ready, fontsReady, onDone }: { ready: boole
   // the bar: creeps on while the app starts, runs to 100 % once it is ready, then the screen fades out
   useEffect(() => {
     const started = Date.now();
-    let p = 0;
+    let v = 0;
     let shown = -1;
     let frame = 0;
     let finished = false;
@@ -271,16 +208,16 @@ export default function BootScreen({ ready, fontsReady, onDone }: { ready: boole
       const done = readyRef.current;
       // not ready yet: on towards 92 % (45 % until the typeface is in), slower and slower; never backwards
       const creep = Math.min(fontsRef.current ? 92 : 45, 92 * (1 - Math.exp(-t / 1.6)));
-      const target = done ? 100 : Math.max(p, creep);
-      p += (target - p) * (done ? 0.14 : 0.2);
-      if (done && p > 99.6) p = 100;
-      bar.setValue(p / 100);
-      const whole = Math.floor(p);
+      const target = done ? 100 : Math.max(v, creep);
+      v += (target - v) * (done ? 0.14 : 0.2);
+      if (done && v > 99.6) v = 100;
+      bar.setValue(v / 100);
+      const whole = Math.floor(v);
       if (whole !== shown) {
         shown = whole;
         setPct(whole);
       }
-      if (p >= 100 && Date.now() - started >= MIN_MS) {
+      if (v >= 100 && Date.now() - started >= MIN_MS) {
         finish();
         return;
       }
@@ -297,23 +234,38 @@ export default function BootScreen({ ready, fontsReady, onDone }: { ready: boole
   const looks = useMemo(
     () => ({
       root: { opacity: exit.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) },
-      logo: {
+      picture: {
         opacity: enter,
         transform: [
-          { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) },
-          { scale: breathe.interpolate({ inputRange: [0, 1], outputRange: [1, 1.035] }) },
-          { scale: exit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) },
+          { scale: enter.interpolate({ inputRange: [0, 1], outputRange: [1.05, 1] }) },
+          { scale: exit.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
         ],
       },
-      lines: { opacity: Animated.multiply(enter, words) },
-      bar: { opacity: words },
+      ring: Animated.multiply(enter, breathe.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.9] })),
+      stage: Animated.multiply(enter, breathe.interpolate({ inputRange: [0, 1], outputRange: [0.85, 0.4] })),
+      words: { opacity: Animated.multiply(enter, words) },
     }),
     [breathe, enter, exit, words]
   );
-  const fill = useMemo(() => ({ width: b.barW, transform: [{ translateX: bar.interpolate({ inputRange: [0, 1], outputRange: [-b.barW, 0] }) }] }), [bar, b.barW]);
-  const gleam = useMemo(() => ({ transform: [{ translateX: shine.interpolate({ inputRange: [0, 1], outputRange: [-70, b.barW] }) }] }), [shine, b.barW]);
+  const fill = useMemo(() => ({ width: innerW, transform: [{ translateX: bar.interpolate({ inputRange: [0, 1], outputRange: [-innerW, 0] }) }] }), [bar, innerW]);
+  const gleam = useMemo(() => ({ transform: [{ translateX: shine.interpolate({ inputRange: [0, 1], outputRange: [-60, innerW] }) }] }), [shine, innerW]);
 
-  const text = (family: string) => (fontsReady ? { fontFamily: family } : { fontWeight: '700' as const });
+  const text = (family: string) => (fontsReady ? { fontFamily: family } : { fontWeight: '900' as const });
+  const line = (from: number, to: number, toward: 'left' | 'right') => (
+    <View
+      style={[
+        styles.line,
+        { left: p.X(from), top: p.Y(LINES.y) - (LINES.h * p.s) / 2, width: (to - from) * p.s, height: Math.max(1.5, LINES.h * p.s), borderRadius: LINES.h * p.s },
+      ]}
+    >
+      <LinearGradient
+        colors={toward === 'right' ? ['rgba(255,40,40,0)', '#FF2A2A', '#FF6A6A'] : ['#FF6A6A', '#FF2A2A', 'rgba(255,40,40,0)']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={StyleSheet.absoluteFill}
+      />
+    </View>
+  );
 
   return (
     <Animated.View
@@ -323,41 +275,60 @@ export default function BootScreen({ ready, fontsReady, onDone }: { ready: boole
       accessibilityRole="progressbar"
       accessibilityLabel={`Loading NovaPlay ${pct}%`}
     >
-      <Backdrop W={W} H={H} ex={b.ex} ey={b.ey} glowR={b.glowR} warmY={H - b.barBottom} />
-      <Rays ex={b.ex} ey={b.ey} R={R} opacity={extras} spin={spin} />
-      <Sparks W={W} H={H} clock={clock} opacity={extras} />
-      <Rings ex={b.ex} ey={b.ey} er={b.er} pulse={pulse} opacity={extras} />
-
-      {/* the logo */}
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: b.logoLeft, top: b.logoTop, width: b.logoW, height: b.logoH }, looks.logo]}>
-        <Image source={LOGO} style={{ width: b.logoW, height: b.logoH }} resizeMode="contain" fadeDuration={0} />
+      {/* the owner's picture, covering the screen */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, looks.picture]}>
+        <Image source={BG} style={{ position: 'absolute', left: p.ox, top: p.oy, width: IMG.w * p.s, height: IMG.h * p.s }} resizeMode="cover" fadeDuration={0} />
+        <Glow id="bootRing" cx={p.X(RING.x)} cy={p.Y(RING.y)} r={RING.r * p.s} color="#FF1E2E" stops={[[0, 0], [0.55, 0], [0.7, 0.42], [0.86, 0.14], [1, 0]]} opacity={looks.ring} />
+        <Glow
+          id="bootStage"
+          cx={p.X(STAGE.x)}
+          cy={p.Y(STAGE.y)}
+          r={STAGE.r * p.s}
+          squash={STAGE.squash}
+          color="#FF2A2A"
+          stops={[[0, 0.5], [0.45, 0.22], [1, 0]]}
+          opacity={looks.stage}
+        />
       </Animated.View>
+      <Sparks W={W} H={H} clock={clock} opacity={enter} />
 
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, top: b.logoTop + b.logoH + 14 }, looks.lines]}>
-        <Text style={[styles.tagline, text(fonts.bold)]}>{TAGLINE}</Text>
-      </Animated.View>
+      {/* "Loading..." between its two red lines */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, looks.words]}>
+        {line(LINES.left[0], LINES.left[1], 'right')}
+        {line(LINES.right[0], LINES.right[1], 'left')}
+        <Text
+          style={[styles.label, text(fonts.black), { left: 0, right: 0, top: p.Y(LABEL.y) - LABEL.size * p.s * 0.68, fontSize: LABEL.size * p.s, lineHeight: LABEL.size * p.s * 1.3 }]}
+          testID="boot-label"
+        >
+          {pct >= 100 ? 'Ready' : 'Loading...'}
+        </Text>
 
-      {/* the loading bar */}
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: (W - b.barW) / 2, width: b.barW, bottom: b.barBottom }, looks.bar]}>
-        <View style={styles.barRow}>
-          <Text style={[styles.loading, text(fonts.bold)]}>{pct >= 100 ? 'Ready' : 'Loading…'}</Text>
-          <Text style={[styles.pct, text(fonts.black)]} testID="boot-pct">
-            {pct}%
-          </Text>
-        </View>
-        <View style={[styles.track, { width: b.barW }]}>
-          <Animated.View style={[styles.fill, fill]}>
-            <LinearGradient colors={['#FFE7A3', '#F0B93D', '#FF8A2A', '#E8283C']} locations={[0, 0.35, 0.7, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
-            <Animated.View style={[styles.shine, gleam]}>
-              <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.6)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+        {/* the bar: a chrome rim, a dark track, the red fill with its gloss, bright tip and a passing shine */}
+        <View style={[styles.barGlow, { left: p.X(BAR.x), top: p.Y(BAR.y), width: barW, height: barH, borderRadius: barH / 2 }]} testID="boot-bar">
+          <LinearGradient colors={['#FFFFFF', '#8E8E8E', '#F2F2F2', '#4E4E4E']} locations={[0, 0.45, 0.6, 1]} style={[StyleSheet.absoluteFill, { borderRadius: barH / 2 }]} />
+          <View style={{ position: 'absolute', left: rim, top: rim, width: innerW, height: innerH, borderRadius: innerH / 2, overflow: 'hidden' }}>
+            <LinearGradient colors={['#1C1C1C', '#060606', '#141414']} style={StyleSheet.absoluteFill} />
+            <Animated.View style={[{ position: 'absolute', left: 0, top: 0, height: innerH, borderRadius: innerH / 2, overflow: 'hidden' }, fill]}>
+              <LinearGradient colors={['#FF6E6E', '#FF2222', '#E00000', '#8E0000']} locations={[0, 0.35, 0.72, 1]} style={StyleSheet.absoluteFill} />
+              <LinearGradient
+                colors={['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.06)']}
+                style={{ position: 'absolute', left: innerH * 0.3, right: innerH * 0.3, top: innerH * 0.1, height: innerH * 0.38, borderRadius: innerH * 0.2 }}
+              />
+              <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, width: 60 }, gleam]}>
+                <LinearGradient colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+              </Animated.View>
+              <LinearGradient
+                colors={['rgba(255,235,235,0)', 'rgba(255,235,235,0.95)']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={{ position: 'absolute', right: innerH * 0.18, top: innerH * 0.12, bottom: innerH * 0.12, width: innerH * 0.9, borderRadius: innerH * 0.3 }}
+              />
             </Animated.View>
-            <View style={styles.tip} />
-          </Animated.View>
+          </View>
         </View>
-        <Text style={[styles.stage, text(fonts.semi)]}>{pct >= 100 ? 'Welcome to NovaPlay' : 'Loading your games…'}</Text>
       </Animated.View>
 
-      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 16 }, looks.lines]}>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, right: 0, bottom: insets.bottom + 12 }, looks.words]}>
         <Text style={[styles.foot, text(fonts.semi)]}>{`18+  ·  Play responsibly${VERSION ? `  ·  v${VERSION}` : ''}`}</Text>
       </Animated.View>
     </Animated.View>
@@ -387,15 +358,17 @@ export function BootGate({ fontsReady, onDone }: { fontsReady: boolean; onDone: 
 }
 
 const styles = StyleSheet.create({
-  root: { zIndex: 1000, elevation: 1000, backgroundColor: '#16050A', overflow: 'hidden' },
-  tagline: { textAlign: 'center', color: 'rgba(255,214,130,0.92)', fontSize: 11, letterSpacing: 2.2 },
-  barRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 8, paddingHorizontal: 2 },
-  loading: { color: 'rgba(255,255,255,0.78)', fontSize: 13 },
-  pct: { color: '#FFD27A', fontSize: 14 },
-  track: { height: 12, borderRadius: 7, borderWidth: 1, borderColor: 'rgba(240,185,61,0.4)', backgroundColor: 'rgba(255,255,255,0.07)', overflow: 'hidden' },
-  fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6, overflow: 'hidden' },
-  shine: { position: 'absolute', top: 0, bottom: 0, width: 70 },
-  tip: { position: 'absolute', right: 1, top: 1, width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFF6D8', boxShadow: '0 0 8px 3px rgba(255,200,90,0.9)' },
-  stage: { marginTop: 10, textAlign: 'center', color: 'rgba(255,255,255,0.55)', fontSize: 11.5 },
-  foot: { textAlign: 'center', color: 'rgba(255,255,255,0.38)', fontSize: 10.5, letterSpacing: 0.4 },
+  root: { zIndex: 1000, elevation: 1000, backgroundColor: '#000000', overflow: 'hidden' },
+  line: { position: 'absolute', overflow: 'hidden', boxShadow: '0 0 6px rgba(255,40,40,0.9)' },
+  label: {
+    position: 'absolute',
+    textAlign: 'center',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+    transform: [{ skewX: '-10deg' }],
+    textShadowColor: 'rgba(255,255,255,0.35)',
+    textShadowRadius: 6,
+  },
+  barGlow: { position: 'absolute', boxShadow: '0 0 14px rgba(255,36,36,0.55)' },
+  foot: { textAlign: 'center', color: 'rgba(255,255,255,0.42)', fontSize: 10.5, letterSpacing: 0.4 },
 });
