@@ -132,7 +132,7 @@ export default function PromotionScreen() {
         </View>
 
         {weekly?.enabled ? (
-          <TapPressable style={styles.banner} onPress={() => navigation.navigate('WeeklyBonus')} testID="promo-weekly-bonus">
+          <TapPressable style={styles.banner} onPress={() => navigation.navigate('WeeklyBonus')} accessibilityRole="button" accessibilityLabel="Weekly Deposit Bonus" testID="promo-weekly-bonus">
             {/* the box sets the size: on the web a bundled picture would otherwise keep its own 1088 x 496 px height */}
             <View style={{ width: '100%', aspectRatio: 1088 / 496 }}>
               <Image
@@ -141,12 +141,11 @@ export default function PromotionScreen() {
                 resizeMode="cover"
               />
             </View>
-            <Text style={styles.bannerTitle}>Weekly Deposit Bonus</Text>
           </TapPressable>
         ) : null}
 
         {invite?.enabled ? (
-          <TapPressable style={styles.banner} onPress={() => navigation.navigate('InviteBonus')} testID="promo-invite-bonus">
+          <TapPressable style={styles.banner} onPress={() => navigation.navigate('InviteBonus')} accessibilityRole="button" accessibilityLabel="New Invitation bonus" testID="promo-invite-bonus">
             <View style={{ width: '100%', aspectRatio: 1088 / 496 }}>
               <Image
                 source={Math.abs(invite.maxBonus - INVITE_BANNER_AMOUNT) < 0.005 ? INVITE_BANNER : INVITE_BANNER_PLAIN}
@@ -154,14 +153,12 @@ export default function PromotionScreen() {
                 resizeMode="cover"
               />
             </View>
-            <Text style={styles.bannerTitle}>New Invitation bonus</Text>
           </TapPressable>
         ) : null}
 
         {banners.map((b) => (
-          <TapPressable key={b.id} style={styles.banner} onPress={() => openBanner(b)}>
+          <TapPressable key={b.id} style={styles.banner} onPress={() => openBanner(b)} accessibilityRole="button" accessibilityLabel={b.title}>
             <Image source={{ uri: `${API_BASE_URL}${b.imageUrl}` }} style={{ width: '100%', aspectRatio: b.width / b.height }} resizeMode="cover" />
-            <Text style={styles.bannerTitle}>{b.title}</Text>
           </TapPressable>
         ))}
       </ScrollView>
@@ -179,5 +176,4 @@ const styles = StyleSheet.create({
   tileLabel: { color: colors.textSecondary, fontSize: typography.xs, textAlign: 'center', marginTop: 6, paddingHorizontal: 2 },
   // nearly the full width (the owner found the cards small with wider margins)
   banner: { marginHorizontal: spacing.sm, marginTop: spacing.md, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  bannerTitle: { color: colors.textPrimary, fontSize: typography.md, fontWeight: '800', padding: spacing.md },
 });
