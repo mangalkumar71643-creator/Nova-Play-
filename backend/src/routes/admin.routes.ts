@@ -23,6 +23,7 @@ import {
 } from "../services/depositBonusService";
 import { getAutoPayoutSettings, MAX_AUTO_PAYOUT_MAX, setAutoPayoutSettings } from "../services/autoPayoutService";
 import { getPromotionConfig, MAX_TASKS, setPromotionConfig, TASK_CATEGORIES, TILE_CATALOG, type TileKey } from "../services/promotionService";
+import { adminInviteBonus, MAX_INVITE_PEOPLE, MAX_INVITE_TIERS, setInviteBonusConfig } from "../services/inviteBonusService";
 import { adminWeeklyBonus, MAX_WEEKLY_DEPOSIT, MAX_WEEKLY_TIERS, setWeeklyBonusConfig } from "../services/weeklyBonusService";
 import { adminSetPlayerPassword, adminIssueResetCode, listPasswordResetRequests } from "../services/authService";
 import { claimSmsForGateway, reportSmsResult, smsGatewayStatus } from "../services/smsGatewayService";
@@ -1060,6 +1061,46 @@ router.put(
     if (new Set(tiers.map((t) => t.deposit)).size !== tiers.length) throw new ApiError(400, "Two tiers have the same deposit.");
     for (const t of tiers) if (t.bonus > t.deposit) throw new ApiError(400, `A ₹${t.bonus} bonus for a ₹${t.deposit} deposit looks like a typo (more than the deposit itself).`);
     res.json(await setWeeklyBonusConfig({ enabled: body.enabled, tiers }));
+  })
+);
+
+// --- New Invitation Bonus (panel → Promotion; inviteBonusService.ts) ---
+
+router.get(
+  "/invite-bonus",
+  asyncHandler(async (_req, res) => {
+    res.json(await adminInviteBonus());
+  })
+);
+
+const inviteBonusSchema = z.object({
+  enabled: z.boolean(),
+  minDeposit: z.number().min(0).max(1_000_000),
+  minBets: z.number().min(0).max(10_000_000),
+  days: z.number().int().min(1).max(365),
+  since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "The start day must look like 2026-12-07.").nullable(),
+  tiers: z
+    .array(z.object({ people: z.number().int().min(1).max(MAX_INVITE_PEOPLE), bonus: z.number().min(0.01).max(10_000_000) }))
+    .min(1)
+    .max(MAX_INVITE_TIERS),
+});
+router.put(
+  "/invite-bonus",
+  asyncHandler(async (req, res) => {
+    const body = inviteBonusSchema.parse(req.body);
+    const tiers = body.tiers.map((t) => ({ people: t.people, bonus: Math.round(t.bonus * 100) / 100 })).sort((a, b) => a.people - b.people);
+    if (new Set(tiers.map((t) => t.people)).size !== tiers.length) throw new ApiError(400, "Two chests need the same number of people.");
+    if (body.since && Number.isNaN(Date.parse(`${body.since}T00:00:00Z`))) throw new ApiError(400, "The start day is not a real date.");
+    res.json(
+      await setInviteBonusConfig({
+        enabled: body.enabled,
+        minDeposit: Math.round(body.minDeposit * 100) / 100,
+        minBets: Math.round(body.minBets * 100) / 100,
+        days: body.days,
+        since: body.since,
+        tiers,
+      })
+    );
   })
 );
 

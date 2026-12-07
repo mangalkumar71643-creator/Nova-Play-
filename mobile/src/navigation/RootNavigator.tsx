@@ -42,6 +42,7 @@ import MoneyComingScreen from '../screens/MoneyComingScreen';
 import GiftCodeScreen from '../screens/GiftCodeScreen';
 import CustomPageScreen from '../screens/CustomPageScreen';
 import WeeklyBonusScreen from '../screens/WeeklyBonusScreen';
+import InviteBonusScreen from '../screens/InviteBonusScreen';
 import JhandiMundaScreen from '../screens/JhandiMundaScreen';
 import RouletteScreen from '../screens/RouletteScreen';
 import K3LotteryScreen from '../screens/K3LotteryScreen';
@@ -198,6 +199,7 @@ function MainNavigator() {
       <Stack.Screen name="SupportProgress" component={SupportProgressScreen} />
       <Stack.Screen name="BettingTasks" component={BettingTasksScreen} />
       <Stack.Screen name="WeeklyBonus" component={WeeklyBonusScreen} />
+      <Stack.Screen name="InviteBonus" component={InviteBonusScreen} />
       <Stack.Screen name="Notifications" component={NotificationsScreen} />
       <Stack.Screen name="BalanceRecords" component={BalanceRecordsScreen} />
       <Stack.Screen name="History" component={HistoryScreen} />

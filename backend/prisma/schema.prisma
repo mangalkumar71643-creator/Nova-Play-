@@ -2532,6 +2532,19 @@ model WeeklyBonusClaim {
   @@index([userId, createdAt])
 }
 
+// The New Invitation Bonus (inviteBonusService.ts): one row per treasure chest a player has opened.
+model InviteBonusClaim {
+  id        String   @id @default(uuid())
+  userId    String
+  people    Int      // the chest: how many valid invitees it needs
+  valid     Int      // the player's valid invitees when they opened it
+  amount    Decimal  @db.Decimal(12, 2)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, people])
+  @@index([createdAt])
+}
+
 // ---------------------------------------------------------------------------
 // Teen Patti Club: real Teen Patti for 2 or 3 players (teenPattiClubService.ts,
 // rules in teenPattiClubEngine.ts). The house takes a rake of at least 5% of

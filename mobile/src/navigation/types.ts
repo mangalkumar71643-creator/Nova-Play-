@@ -27,6 +27,7 @@ export type RootStackParamList = {
   SupportProgress: undefined;
   BettingTasks: undefined;
   WeeklyBonus: undefined;
+  InviteBonus: undefined;
   /** One of the admin's own pages (Admin → Pages), opened from a banner, a popup or another page. */
   CustomPage: { id: string };
   Notifications: undefined;

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import QRCode from "qrcode";
 import { asyncHandler } from "../middleware/errorHandler";
 import { AGENT } from "../services/agentService";
 import { getAppDownloadUrl } from "../services/settingsService";
@@ -18,6 +19,24 @@ const HOT_GAMES = [
 ];
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * The QR code of an invite link (the Invitation bonus page shows it; ?download=1 saves it as a file).
+ * It points at this server's own /invite/<code> page, like the link the app shows.
+ */
+router.get(
+  "/qr/:file",
+  asyncHandler(async (req, res) => {
+    const m = /^(\d{1,12})\.png$/.exec(req.params.file);
+    if (!m) return res.status(404).end();
+    const proto = req.get("x-forwarded-proto") ?? req.protocol;
+    const base = `${proto}://${req.get("host")}${req.originalUrl.startsWith("/api/") ? "/api" : ""}`;
+    const png = await QRCode.toBuffer(`${base}/invite/${m[1]}`, { type: "png", errorCorrectionLevel: "M", margin: 2, width: 480, color: { dark: "#111111", light: "#ffffff" } });
+    res.set("Cache-Control", "public, max-age=86400");
+    if (req.query.download) res.set("Content-Disposition", `attachment; filename="NovaPlay-invite-${m[1]}.png"`);
+    res.type("png").send(png);
+  })
+);
 
 /**
  * The page an invite link opens: a big Download button pinned to the bottom

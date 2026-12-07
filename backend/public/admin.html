@@ -915,6 +915,28 @@
           <div class="item-meta" id="wbSummary"></div>
           <div class="item-meta" id="wbStatus"></div>
         </div>
+
+        <div class="card" style="max-width:640px;" id="ibCard">
+          <div class="card-head"><h2>New invitation bonus</h2><button class="btn small" id="ibSave" style="flex:none;">Save</button></div>
+          <div class="item-meta" style="margin:-6px 0 10px;">A friend who signs up with a player's invite link, QR code or code becomes a <b>valid subordinate</b> when, within the days below from signing up, their deposits and their bets reach the amounts below (test money and banned accounts don't count). Each treasure chest opens when the player's valid subordinates reach its number of people; the player taps it in the app and gets its bonus once. Every chest reached pays, so all the chests together pay the "up to" amount. Friends who signed up before the start day don't count (switching it on the first time sets the start day to today). It is paid as a bonus that has to be played once before it can be withdrawn. Switched on, the app's Promotion tab shows the New Invitation Bonus banner and its page, and the Invitation bonus icon opens it (app 1.0.151 or newer); switched off, players see nothing and nothing can be claimed.<br><b>Careful:</b> someone could sign up extra accounts of their own to fill chests. The deposits and bets below are what each such account costs them, so don't set them too low.</div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;cursor:pointer;"><input type="checkbox" id="ibEnabled" style="width:auto;flex:none;" /> <b>On: show it to players</b></label>
+          <div class="form-row" style="flex-wrap:wrap;">
+            <label class="item-meta" style="flex:1;min-width:130px;">Deposits at least ₹<input id="ibMinDep" inputmode="decimal" /></label>
+            <label class="item-meta" style="flex:1;min-width:130px;">Bets at least ₹<input id="ibMinBets" inputmode="decimal" /></label>
+          </div>
+          <div class="form-row" style="flex-wrap:wrap;">
+            <label class="item-meta" style="flex:1;min-width:130px;">Within days of signing up<input id="ibDays" inputmode="numeric" /></label>
+            <label class="item-meta" style="flex:1;min-width:130px;">Count friends who signed up from<input id="ibSince" type="date" /></label>
+          </div>
+          <div id="ibTiers"></div>
+          <div class="form-row">
+            <button class="btn secondary small" id="ibAdd" style="flex:none;">+ Chest</button>
+            <button class="btn secondary small" id="ibDefaults" style="flex:none;">Back to the 16 ready chests</button>
+            <button class="btn small" id="ibSave2" style="flex:none;">Save</button>
+          </div>
+          <div class="item-meta" id="ibSummary"></div>
+          <div class="item-meta" id="ibStatus"></div>
+        </div>
       </div>
 
       <div class="panel" id="panel-promo-pages">
@@ -1673,7 +1695,7 @@
     support: loadTickets,
     messages: loadMessages,
     'deposit-offer': loadDepositOffer,
-    promotion: function () { loadPromotion(); loadPopups(); loadWeeklyBonus(); },
+    promotion: function () { loadPromotion(); loadPopups(); loadWeeklyBonus(); loadInviteBonus(); },
     'promo-pages': function () { loadPromoPages(); },
     popups: loadPopups,
     slider: function () { loadPopups(); loadAppDownloadUrl(); },
@@ -2709,6 +2731,85 @@
     wb.config.tiers = wb.defaults.map(function (t) { return { deposit: t.deposit, bonus: t.bonus }; });
     renderWb();
     document.getElementById('wbStatus').textContent = 'The 12 ready tiers are back. Press Save to keep them.';
+  });
+  // --- New invitation bonus (inviteBonusService.ts) ---
+  var ib = null;
+  // an empty box reads as "not filled in", not as 0
+  function num(v) { var t = String(v == null ? '' : v).replace(/[,\s₹]/g, ''); return t === '' ? NaN : Number(t); }
+  function renderIb() {
+    var c = ib.config;
+    document.getElementById('ibEnabled').checked = !!c.enabled;
+    document.getElementById('ibMinDep').value = isNaN(c.minDeposit) ? '' : c.minDeposit;
+    document.getElementById('ibMinBets').value = isNaN(c.minBets) ? '' : c.minBets;
+    document.getElementById('ibDays').value = isNaN(c.days) ? '' : c.days;
+    document.getElementById('ibSince').value = c.since || '';
+    document.getElementById('ibTiers').innerHTML = c.tiers.map(function (t, i) {
+      var badPeople = !(Number(t.people) >= 1) || Math.floor(Number(t.people)) !== Number(t.people), badBonus = !(Number(t.bonus) > 0);
+      return '<div data-ib="' + i + '" style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">' +
+        '<span class="item-meta" style="flex:none;width:24px;">' + (i + 1) + '.</span>' +
+        '<input data-ib-people inputmode="numeric" value="' + (t.people || '') + '" style="flex:1;min-width:60px;' + (badPeople ? 'border-color:#ef4444;' : '') + '" />' +
+        '<span class="item-meta" style="flex:none;">people &rarr; bonus ₹</span><input data-ib-bonus inputmode="decimal" value="' + (t.bonus || '') + '" style="flex:1;min-width:70px;' + (badBonus ? 'border-color:#ef4444;' : '') + '" />' +
+        '<button class="btn secondary small" data-ib-del="' + i + '" style="flex:none;min-width:0;width:auto;">✕</button></div>';
+    }).join('') || '<div class="empty">No chests. Add one, or go back to the 16 ready chests.</div>';
+    document.querySelectorAll('[data-ib-del]').forEach(function (b) {
+      b.addEventListener('click', function () { readIb(); ib.config.tiers.splice(Number(b.getAttribute('data-ib-del')), 1); renderIb(); });
+    });
+    var total = c.tiers.reduce(function (sum, t) { return sum + (Number(t.bonus) || 0); }, 0);
+    document.getElementById('ibSummary').innerHTML = 'All chests together: <b>up to ' + inr(total) + '</b> for one player (the app’s banner says “UP TO ₹352,632” — that is ₹3,52,632 — for the 16 ready chests; with other chests it shows no amount).' +
+      (c.since ? '<br>Counting friends who signed up from <b>' + c.since + '</b> (India time).' : '<br>The start day becomes today when you switch it on.') +
+      '<br>Paid today: ' + ib.paid.today.chests + ' chests, ' + inr(ib.paid.today.amount) + ' &middot; all time: ' + ib.paid.allTime.chests + ' chests, ' + inr(ib.paid.allTime.amount) + ' to ' + ib.paid.allTime.players + (ib.paid.allTime.players === 1 ? ' player.' : ' players.');
+  }
+  function readIb() {
+    var c = ib.config;
+    c.enabled = document.getElementById('ibEnabled').checked;
+    c.minDeposit = num(document.getElementById('ibMinDep').value);
+    c.minBets = num(document.getElementById('ibMinBets').value);
+    c.days = num(document.getElementById('ibDays').value);
+    c.since = document.getElementById('ibSince').value || null;
+    c.tiers = Array.prototype.map.call(document.querySelectorAll('[data-ib]'), function (row) {
+      return { people: num(row.querySelector('[data-ib-people]').value), bonus: num(row.querySelector('[data-ib-bonus]').value) };
+    });
+  }
+  function loadInviteBonus() {
+    document.getElementById('ibStatus').textContent = '';
+    api('/admin/invite-bonus').then(function (r) { ib = r; ib.savedEnabled = r.config.enabled; renderIb(); })
+      .catch(function (err) { if (err.authError) doLogout(); else document.getElementById('ibStatus').textContent = 'Could not load: ' + err.message; });
+  }
+  function saveInviteBonus() {
+    var status = document.getElementById('ibStatus');
+    if (!ib) return;
+    readIb();
+    var c = ib.config;
+    if (!(c.minDeposit >= 0) || !(c.minBets >= 0)) { status.textContent = 'Fill in the deposit and bet amounts (0 or more).'; return; }
+    if (!(c.days >= 1 && c.days <= 365) || Math.floor(c.days) !== c.days) { status.textContent = 'Days: a whole number from 1 to 365.'; return; }
+    var bad = -1, seen = {};
+    c.tiers.forEach(function (t, i) { if (bad < 0 && (!(t.people >= 1) || Math.floor(t.people) !== t.people || !(t.bonus > 0) || seen[t.people])) bad = i; seen[t.people] = true; });
+    if (bad >= 0) { renderIb(); status.textContent = 'Chest ' + (bad + 1) + ': fill in a whole number of people (not the same as another chest) and a bonus, then Save again.'; return; }
+    if (c.tiers.length === 0) { status.textContent = 'Add at least one chest.'; return; }
+    var turningOn = c.enabled && !ib.savedEnabled;
+    if (turningOn && !confirm('Switch the New Invitation Bonus on? Players will see it and can open chests for real bonus money.')) { document.getElementById('ibEnabled').checked = false; c.enabled = false; return; }
+    status.textContent = 'Saving…';
+    api('/admin/invite-bonus', { method: 'PUT', body: JSON.stringify({ enabled: c.enabled, minDeposit: c.minDeposit, minBets: c.minBets, days: c.days, since: c.since, tiers: c.tiers }) })
+      .then(function (r) { ib = r; ib.savedEnabled = r.config.enabled; renderIb(); status.textContent = r.config.enabled ? 'Saved. Players see the New Invitation Bonus now (app 1.0.151 or newer).' : 'Saved. It is off: players don\'t see it.'; })
+      .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; });
+  }
+  document.getElementById('ibSave').addEventListener('click', saveInviteBonus);
+  document.getElementById('ibSave2').addEventListener('click', saveInviteBonus);
+  document.getElementById('ibAdd').addEventListener('click', function () {
+    if (!ib) return;
+    readIb();
+    if (ib.config.tiers.length >= ib.maxTiers) { document.getElementById('ibStatus').textContent = 'At most ' + ib.maxTiers + ' chests.'; return; }
+    var last = ib.config.tiers[ib.config.tiers.length - 1];
+    ib.config.tiers.push({ people: last ? Math.min(ib.maxPeople, (last.people || 1) * 2) : 1, bonus: last ? last.bonus : 50 });
+    renderIb();
+  });
+  document.getElementById('ibDefaults').addEventListener('click', function () {
+    if (!ib) return;
+    readIb();
+    ib.config.tiers = ib.defaults.tiers.map(function (t) { return { people: t.people, bonus: t.bonus }; });
+    ib.config.minDeposit = ib.defaults.minDeposit; ib.config.minBets = ib.defaults.minBets; ib.config.days = ib.defaults.days;
+    renderIb();
+    document.getElementById('ibStatus').textContent = 'The 16 ready chests (and deposits ₹' + ib.defaults.minDeposit + ', bets ₹' + ib.defaults.minBets + ', ' + ib.defaults.days + ' days) are back. Press Save to keep them.';
   });
   function addPromoTask(period) {
     readPromoTiles(); readPromoTasks();
@@ -4116,7 +4217,7 @@
   var APP_TARGETS = [
     ['Deposit', 'Deposit'], ['BettingTasks', 'Betting tasks'], ['Vip', 'VIP rewards'], ['Earn', 'Invite & earn'],
     ['BettingRebate', 'Betting rebate'], ['SuperJackpot', 'Super jackpot'], ['GiftCode', 'Gift code'], ['Help', 'Customer service'],
-    ['WeeklyBonus', 'Weekly deposit bonus (app 1.0.150+)'],
+    ['WeeklyBonus', 'Weekly deposit bonus (app 1.0.150+)'], ['InviteBonus', 'New invitation bonus (app 1.0.151+)'],
   ];
   // In an add form: the banner gets its own big page, made from the pictures added under the picker.
   var OWN_PAGE = '__own';

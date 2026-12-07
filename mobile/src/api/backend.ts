@@ -4156,7 +4156,13 @@ export type PromoTile = { key: string; label: string; icon: string; visible: boo
 export type PromoBanner = { id: string; title: string; width: number; height: number; imageUrl: string; buttonTarget: string | null };
 /** Server builds from 2026-12 add weeklyBonus: whether the Weekly Deposit Bonus card is shown, and what all its tiers pay together. */
 export function fetchPromotionPage() {
-  return apiFetch<{ tiles: PromoTile[]; banners: PromoBanner[]; weeklyBonus?: { enabled: boolean; maxBonus: number } }>('/promotion');
+  return apiFetch<{
+    tiles: PromoTile[];
+    banners: PromoBanner[];
+    weeklyBonus?: { enabled: boolean; maxBonus: number };
+    // server builds from 2026-12-07: the New Invitation Bonus card
+    inviteBonus?: { enabled: boolean; maxBonus: number };
+  }>('/promotion');
 }
 
 // --- Weekly Deposit Bonus (backend weeklyBonusService.ts): Saturday-to-Friday deposits, claimed on the next Saturday ---
@@ -4183,6 +4189,38 @@ export function claimWeeklyBonus() {
 }
 export function fetchWeeklyBonusHistory() {
   return apiFetch<{ claims: WeeklyBonusClaim[] }>('/promotion/weekly-bonus/history');
+}
+
+// --- New Invitation Bonus (backend inviteBonusService.ts): treasure chests for valid invitees ---
+
+export type InviteChest = { people: number; bonus: number; reached: boolean; claimed: { amount: number; at: string } | null };
+export type InviteBonusView = {
+  enabled: boolean;
+  inviteCode: string;
+  inviteUrl: string;
+  qrUrl: string;
+  rules: { minDeposit: number; minBets: number; days: number; since: string | null };
+  invited: number;
+  valid: number;
+  maxBonus: number;
+  tiers: InviteChest[];
+};
+export type InviteRecordRow = {
+  name: string;
+  joinedAt: string;
+  endsAt: string;
+  deposits: number;
+  bets: number;
+  status: 'valid' | 'pending' | 'expired' | 'not-counted';
+};
+export function fetchInviteBonus() {
+  return apiFetch<InviteBonusView>('/promotion/invite-bonus');
+}
+export function claimInviteChest(people: number) {
+  return apiFetch<{ people: number; amount: number; valid: number; balance: number }>('/promotion/invite-bonus/claim', { method: 'POST', body: JSON.stringify({ people }) });
+}
+export function fetchInviteRecord() {
+  return apiFetch<{ rules: { minDeposit: number; minBets: number; days: number }; invitees: InviteRecordRow[] }>('/promotion/invite-bonus/record');
 }
 
 export type BettingTask = {

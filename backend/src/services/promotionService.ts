@@ -6,6 +6,7 @@ import { SOURCES } from "./gameReportService";
 import { listLivePopups } from "./popupService";
 import { istDayStart } from "./vipService";
 import { weeklyBonusCard } from "./weeklyBonusService";
+import { inviteBonusCard } from "./inviteBonusService";
 
 /**
  * The app's Promotion page (Setting "promotion", panel → Promotion):
@@ -126,12 +127,14 @@ async function progressFor(userId: string, tasks: PromoTask[], db: Prisma.Transa
 
 /** The page: visible tiles in order and the banner cards. */
 export async function playerPromotionPage() {
-  const [config, banners, weeklyBonus] = await Promise.all([getPromotionConfig(), listLivePopups("PROMOTION"), weeklyBonusCard()]);
+  const [config, banners, weeklyBonus, inviteBonus] = await Promise.all([getPromotionConfig(), listLivePopups("PROMOTION"), weeklyBonusCard(), inviteBonusCard()]);
   return {
     tiles: config.tiles.filter((t) => t.visible).map((t) => ({ ...t, icon: TILE_CATALOG.find((c) => c.key === t.key)!.icon })),
     banners,
     // app 1.0.150+: its own Weekly Deposit Bonus card on top of the banners while the admin has it switched on
     weeklyBonus,
+    // app 1.0.151+: the New Invitation Bonus card (shown only while the admin has it on)
+    inviteBonus,
   };
 }
 

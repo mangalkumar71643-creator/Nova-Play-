@@ -18,6 +18,11 @@ type IconName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 const WEEKLY_BANNER = require('../../assets/weeklybonus/banner.webp');
 const WEEKLY_BANNER_PLAIN = require('../../assets/weeklybonus/banner-plain.webp');
 const WEEKLY_BANNER_AMOUNT = 11678;
+// The New Invitation Bonus card (scripts/art/invitebonus): "CLAIM UP TO ₹352,632 BONUS" (all 16 ready chests together) while the
+// admin's chests add up to that, else the same card without an amount.
+const INVITE_BANNER = require('../../assets/invitebonus/banner.webp');
+const INVITE_BANNER_PLAIN = require('../../assets/invitebonus/banner-plain.webp');
+const INVITE_BANNER_AMOUNT = 352632;
 
 // Each tile's colours, by its place in the grid.
 const TILE_GRADIENTS: [string, string][] = [
@@ -40,6 +45,7 @@ export default function PromotionScreen() {
   const [tiles, setTiles] = useState<PromoTile[] | null>(null);
   const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [weekly, setWeekly] = useState<{ enabled: boolean; maxBonus: number } | null>(null);
+  const [invite, setInvite] = useState<{ enabled: boolean; maxBonus: number } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -48,6 +54,7 @@ export default function PromotionScreen() {
       setTiles(page.tiles);
       setBanners(page.banners);
       setWeekly(page.weeklyBonus ?? null);
+      setInvite(page.inviteBonus ?? null);
     } catch {
       setTiles((t) => t ?? []);
     }
@@ -65,7 +72,8 @@ export default function PromotionScreen() {
       case 'deposit-bonus':
         return navigation.navigate('Deposit');
       case 'invite':
-        return navigation.navigate('MainTabs', { screen: 'Earn' });
+        // the Invitation bonus page while the admin runs it, else the invite (Earn) page as before
+        return invite?.enabled ? navigation.navigate('InviteBonus') : navigation.navigate('MainTabs', { screen: 'Earn' });
       case 'betting-rebate':
         return navigation.navigate('AgentRewards', { kind: 'BET' });
       case 'super-jackpot':
@@ -134,6 +142,19 @@ export default function PromotionScreen() {
               />
             </View>
             <Text style={styles.bannerTitle}>Weekly Deposit Bonus</Text>
+          </TapPressable>
+        ) : null}
+
+        {invite?.enabled ? (
+          <TapPressable style={styles.banner} onPress={() => navigation.navigate('InviteBonus')} testID="promo-invite-bonus">
+            <View style={{ width: '100%', aspectRatio: 1088 / 496 }}>
+              <Image
+                source={Math.abs(invite.maxBonus - INVITE_BANNER_AMOUNT) < 0.005 ? INVITE_BANNER : INVITE_BANNER_PLAIN}
+                style={{ width: '100%', height: '100%' }}
+                resizeMode="cover"
+              />
+            </View>
+            <Text style={styles.bannerTitle}>New Invitation bonus</Text>
           </TapPressable>
         ) : null}
 
