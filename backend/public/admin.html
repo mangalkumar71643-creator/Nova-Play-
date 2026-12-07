@@ -1155,6 +1155,11 @@
           <div class="item-meta" style="margin:-6px 0 0;">Pages are built in the page builder (the same one as Promotion Pages, with every tool and a phone preview). For a Promotion banner with its page, use <b>Promotion Pages</b>.</div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Ready pages (made by NovaPlay)</h2></div>
+          <div class="item-meta" style="margin:-6px 0 10px;">Finished app pages with real working rewards. They stay hidden until you press <b>Show</b>; <b>Settings</b> opens their rules and amounts.</div>
+          <div id="rpList"></div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Your pages</h2></div>
           <div id="pgList"></div>
         </div>
@@ -4719,7 +4724,59 @@
       return rows;
     });
   }
+  // The ready pages made by NovaPlay (weekly deposit bonus, new invitation bonus): listed here with a Show / Hide switch;
+  // Settings opens their card in Promotion.
+  var READY_PAGES = [
+    { key: 'weekly', title: 'Weekly Deposit Bonus', img: '/ready-pages/weekly-bonus.webp', api: '/admin/weekly-bonus', card: 'wbCard', app: '1.0.150',
+      info: 'Players\u2019 deposits Saturday to Friday reach tiers; they receive the bonus on Saturday.', body: function (c) { return { enabled: c.enabled, tiers: c.tiers }; } },
+    { key: 'invite', title: 'New Invitation Bonus', img: '/ready-pages/invite-bonus.webp', api: '/admin/invite-bonus', card: 'ibCard', app: '1.0.151',
+      info: 'Valid invited friends open treasure chests (1, 3, 5 \u2026 10000 people); QR code, link and share buttons.', body: function (c) { return c; } },
+  ];
+  var readyState = {};
+  function loadReadyPages() {
+    Promise.all(READY_PAGES.map(function (r) {
+      return api(r.api).then(function (v) { readyState[r.key] = v; }).catch(function (err) { if (err.authError) throw err; readyState[r.key] = null; });
+    })).then(renderReadyPages).catch(function (err) { if (err.authError) doLogout(); });
+  }
+  function renderReadyPages() {
+    var el = document.getElementById('rpList');
+    el.innerHTML = READY_PAGES.map(function (r) {
+      var v = readyState[r.key], on = !!(v && v.config.enabled);
+      return '<div class="item popup-item"><img class="popup-thumb" src="' + r.img + '" alt="" />' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div class="item-top"><div class="item-title">' + r.title + '</div>' +
+            (v ? '<span class="pill ' + (on ? 'active' : 'banned') + '">' + (on ? 'Showing' : 'Hidden') + '</span>' : '<span class="pill banned">Could not load</span>') + '</div>' +
+          '<div class="item-meta">' + r.info + ' Needs app ' + r.app + ' or newer.</div>' +
+          '<div class="item-actions">' +
+            '<button class="btn secondary small" data-rp-settings="' + r.key + '">Settings</button>' +
+            (v ? '<button class="btn ' + (on ? 'secondary' : '') + ' small" data-rp-toggle="' + r.key + '">' + (on ? 'Hide' : 'Show') + '</button>' : '') +
+          '</div></div></div>';
+    }).join('');
+    el.querySelectorAll('[data-rp-settings]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var r = READY_PAGES.find(function (x) { return x.key === b.getAttribute('data-rp-settings'); });
+        switchTab('promotion');
+        setTimeout(function () { var c = document.getElementById(r.card); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 400);
+      });
+    });
+    el.querySelectorAll('[data-rp-toggle]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var r = READY_PAGES.find(function (x) { return x.key === b.getAttribute('data-rp-toggle'); });
+        var v = readyState[r.key], turningOn = !v.config.enabled;
+        var go = function () {
+          b.disabled = true;
+          var cfg = Object.assign({}, v.config, { enabled: turningOn });
+          api(r.api, { method: 'PUT', body: JSON.stringify(r.body(cfg)) })
+            .then(function (nv) { readyState[r.key] = nv; renderReadyPages(); })
+            .catch(function (err) { if (err.authError) doLogout(); else { b.disabled = false; showAlert(err.message); } });
+        };
+        if (turningOn) askConfirm('Show "' + r.title + '" to players? They can receive real bonus money from it.').then(function (ok) { if (ok) go(); });
+        else go();
+      });
+    });
+  }
   function loadPages() {
+    loadReadyPages();
     loadPagesCache()
       .then(function () { return api('/admin/popups'); })
       .then(function (rows) { popupsCache = rows; renderPageList(); })
