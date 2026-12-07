@@ -23,6 +23,8 @@ const WEEKLY_BANNER_AMOUNT = 11678;
 const INVITE_BANNER = require('../../assets/invitebonus/banner.webp');
 const INVITE_BANNER_PLAIN = require('../../assets/invitebonus/banner-plain.webp');
 const INVITE_BANNER_AMOUNT = 352632;
+// The Deposit Bonus card (scripts/art/depositbonus): names no amount; a tap opens what the admin picked (the Deposit screen by default).
+const DEPOSIT_BANNER = require('../../assets/depositbonus/banner.webp');
 
 // Each tile's colours, by its place in the grid.
 const TILE_GRADIENTS: [string, string][] = [
@@ -46,6 +48,7 @@ export default function PromotionScreen() {
   const [banners, setBanners] = useState<PromoBanner[]>([]);
   const [weekly, setWeekly] = useState<{ enabled: boolean; maxBonus: number } | null>(null);
   const [invite, setInvite] = useState<{ enabled: boolean; maxBonus: number } | null>(null);
+  const [depositBanner, setDepositBanner] = useState<{ enabled: boolean; target: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -55,6 +58,7 @@ export default function PromotionScreen() {
       setBanners(page.banners);
       setWeekly(page.weeklyBonus ?? null);
       setInvite(page.inviteBonus ?? null);
+      setDepositBanner(page.depositBanner ?? null);
     } catch {
       setTiles((t) => t ?? []);
     }
@@ -152,6 +156,20 @@ export default function PromotionScreen() {
                 style={{ width: '100%', height: '100%' }}
                 resizeMode="cover"
               />
+            </View>
+          </TapPressable>
+        ) : null}
+
+        {depositBanner?.enabled ? (
+          <TapPressable
+            style={styles.banner}
+            onPress={() => (opener(navigation, depositBanner.target) ?? (() => navigation.navigate('Deposit')))()}
+            accessibilityRole="button"
+            accessibilityLabel="Deposit Bonus"
+            testID="promo-deposit-banner"
+          >
+            <View style={{ width: '100%', aspectRatio: 1088 / 496 }}>
+              <Image source={DEPOSIT_BANNER} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
             </View>
           </TapPressable>
         ) : null}

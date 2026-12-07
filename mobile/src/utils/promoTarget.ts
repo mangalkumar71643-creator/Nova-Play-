@@ -6,7 +6,7 @@ import { GAME_CATEGORIES } from '../components/GameTile';
  * picks it; customPageService.ts on the server):
  *  - a game: its screen name ("Aviator", "WinGo", ...),
  *  - one of the app's own pages: "Deposit", "BettingTasks", "Vip", "Earn", "BettingRebate", "SuperJackpot", "GiftCode", "Help", "WeeklyBonus",
- *    "InviteBonus",
+ *    "InviteBonus", "Wallet", "Withdraw", "Home", "Ranking", "Profile",
  *  - "page:<id>": one of the admin's own pages (Admin → Pages), shown by CustomPageScreen,
  *  - "url:https://...": a website (a Telegram channel, WhatsApp support...), opened in the phone's browser,
  *  - "DOWNLOAD": the app download link (for the website; the caller decides whether to offer it).
@@ -30,6 +30,11 @@ const APP_PAGES: Record<string, [string, object?]> = {
   Help: ['Help'],
   WeeklyBonus: ['WeeklyBonus'],
   InviteBonus: ['InviteBonus'],
+  Wallet: ['MainTabs', { screen: 'Wallet' }],
+  Withdraw: ['Withdraw'],
+  Home: ['MainTabs', { screen: 'Home' }],
+  Ranking: ['MainTabs', { screen: 'Ranking' }],
+  Profile: ['Profile'],
 };
 
 type Nav = { navigate: (...args: any[]) => void };

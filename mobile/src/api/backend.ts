@@ -4162,6 +4162,8 @@ export function fetchPromotionPage() {
     weeklyBonus?: { enabled: boolean; maxBonus: number };
     // server builds from 2026-12-07: the New Invitation Bonus card
     inviteBonus?: { enabled: boolean; maxBonus: number };
+    /** Server builds from 2026-12 add depositBanner: the Deposit Bonus card, and what a tap on it opens ("Deposit" unless the admin picked something else). */
+    depositBanner?: { enabled: boolean; target: string };
   }>('/promotion');
 }
 

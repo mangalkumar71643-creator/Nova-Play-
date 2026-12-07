@@ -24,6 +24,7 @@ import {
 import { getAutoPayoutSettings, MAX_AUTO_PAYOUT_MAX, setAutoPayoutSettings } from "../services/autoPayoutService";
 import { getPromotionConfig, MAX_TASKS, setPromotionConfig, TASK_CATEGORIES, TILE_CATALOG, type TileKey } from "../services/promotionService";
 import { adminInviteBonus, MAX_INVITE_PEOPLE, MAX_INVITE_TIERS, setInviteBonusConfig } from "../services/inviteBonusService";
+import { adminDepositBanner, setDepositBannerConfig } from "../services/depositBannerService";
 import { adminWeeklyBonus, MAX_WEEKLY_DEPOSIT, MAX_WEEKLY_TIERS, setWeeklyBonusConfig } from "../services/weeklyBonusService";
 import { adminSetPlayerPassword, adminIssueResetCode, listPasswordResetRequests } from "../services/authService";
 import { claimSmsForGateway, reportSmsResult, smsGatewayStatus } from "../services/smsGatewayService";
@@ -1101,6 +1102,26 @@ router.put(
         tiers,
       })
     );
+  })
+);
+
+// --- Deposit Bonus banner (Promotion tab; depositBannerService.ts): on / off and where a tap on it goes ---
+
+router.get(
+  "/deposit-banner",
+  asyncHandler(async (_req, res) => {
+    res.json(await adminDepositBanner());
+  })
+);
+
+const depositBannerSchema = z.object({ enabled: z.boolean(), target: customPageService.targetSchema });
+router.put(
+  "/deposit-banner",
+  asyncHandler(async (req, res) => {
+    const body = depositBannerSchema.parse(req.body);
+    if (body.target === "DOWNLOAD") throw new ApiError(400, "The app download link can't be opened from inside the app. Pick another place.");
+    await customPageService.checkTarget(body.target);
+    res.json(await setDepositBannerConfig({ enabled: body.enabled, target: body.target }));
   })
 );
 

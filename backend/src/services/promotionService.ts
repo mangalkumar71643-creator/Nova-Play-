@@ -7,6 +7,7 @@ import { listLivePopups } from "./popupService";
 import { istDayStart } from "./vipService";
 import { weeklyBonusCard } from "./weeklyBonusService";
 import { inviteBonusCard } from "./inviteBonusService";
+import { depositBannerCard } from "./depositBannerService";
 
 /**
  * The app's Promotion page (Setting "promotion", panel → Promotion):
@@ -127,7 +128,7 @@ async function progressFor(userId: string, tasks: PromoTask[], db: Prisma.Transa
 
 /** The page: visible tiles in order and the banner cards. */
 export async function playerPromotionPage() {
-  const [config, banners, weeklyBonus, inviteBonus] = await Promise.all([getPromotionConfig(), listLivePopups("PROMOTION"), weeklyBonusCard(), inviteBonusCard()]);
+  const [config, banners, weeklyBonus, inviteBonus, depositBanner] = await Promise.all([getPromotionConfig(), listLivePopups("PROMOTION"), weeklyBonusCard(), inviteBonusCard(), depositBannerCard()]);
   return {
     tiles: config.tiles.filter((t) => t.visible).map((t) => ({ ...t, icon: TILE_CATALOG.find((c) => c.key === t.key)!.icon })),
     banners,
@@ -135,6 +136,8 @@ export async function playerPromotionPage() {
     weeklyBonus,
     // app 1.0.151+: the New Invitation Bonus card (shown only while the admin has it on)
     inviteBonus,
+    // app 1.0.153+: the Deposit Bonus card; a tap opens `target` (the Deposit screen unless the admin picked something else)
+    depositBanner,
   };
 }
 
