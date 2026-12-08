@@ -56,6 +56,11 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   panel the slide's button text must be short (**PLAY**; "PLAY NOW" is cut off) and the game **Chicken Road**. The panel's "Remove background" box
   (on by default) clears white / light-grey and near-black pixels that touch the outside of a slide, so every white part of the slide sits inside a
   maroon or gold outline and there are no black shadows; checked through the real panel: nothing is lost.
+* `hot-slides/teenpatti-1.js`, `andarbahar-1.js`, `plinko-1.js`, `dice-1.js` are Home Slider slides (900 x 640, transparent, on the red stage) for the hot games
+  that had none: Teen Patti (three aces, A or B pays 1.96x), Andar Bahar (joker card, Andar 1.90x / Bahar 2.02x, card-count bets up to 36.44x), Plinko
+  (HIGH risk, 16 rows, 1004x at the edges, 0.2x in the middle) and Dice (Roll Over 50.00, 10% chance pays 9x). Every number is read from the game's
+  own service at the shared 98% / dice 90% return. `_cards.js` draws the cards. Build: `node scripts/art/build.js hot-slides/teenpatti-1 ...`; the
+  `.png` next to each `.webp` in `assets/promo/` is the file to upload in Admin -> Home Slider (game: the game itself, button text **PLAY**).
 * `gemwheel/` draws the gem-wheel slot (working name Ratna Chakra): the palace at night with the golden peacock (`scene.js`), the
   symbols (`symbols.js`: a diamond, a heart amethyst and a pear topaz in gold bezels, cut by `facetGem` in `_lib.js`; the royal letters in
   jewel colours; the peacock WILD), the multiplier coins and the WHEEL coin (`coins.js`), the two-ring Lucky Wheel in layers the screen
