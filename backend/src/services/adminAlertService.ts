@@ -1,6 +1,6 @@
 import webpush from "web-push";
 import { prisma } from "../db/prismaClient";
-import * as rupayex from "./rupayexService";
+import { UPI_PROVIDERS } from "./gatewayService";
 
 /**
  * Alerts on the admin's phone (Web Push), like a calendar reminder: a new
@@ -141,7 +141,7 @@ export async function checkStuckDeposits() {
   const before = new Date(Date.now() - STUCK_ALERT_MINUTES * 60 * 1000);
   const since = new Date(Date.now() - 24 * 3600 * 1000);
   const rows = await prisma.transaction.findMany({
-    where: { type: "DEPOSIT", status: "PENDING", provider: rupayex.PROVIDER, reversedAt: null, adminAlertedAt: null, createdAt: { lt: before, gt: since } },
+    where: { type: "DEPOSIT", status: "PENDING", provider: { in: UPI_PROVIDERS }, reversedAt: null, adminAlertedAt: null, createdAt: { lt: before, gt: since } },
     select: { id: true, amount: true, user: { select: { uid: true, firstName: true, phone: true } } },
     take: 20,
   });

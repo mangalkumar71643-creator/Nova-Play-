@@ -35,6 +35,8 @@ import { getPlayerReport } from "../services/playerReportService";
 import { countSubscriptions, getVapidPublicKey, notifyAdmins, recentAlerts, removeSubscription, saveSubscription } from "../services/adminAlertService";
 import { PROVIDER as STOCKPAY_PROVIDER, STOCKPAY_PROVIDERS } from "../services/stockpayService";
 import * as rupayex from "../services/rupayexService";
+import * as gateways from "../services/gatewayService";
+import { GATEWAY_KEYS, type GatewayKey } from "../services/gatewayChoice";
 import { LOTTERY_RTP } from "../services/lotteryHouse";
 import { FAST2SMS_ROUTES, fast2SmsFromEnv } from "../services/smsService";
 import { INTEGRATION_FIELDS, integration, integrationView, saveIntegrationSettings } from "../services/integrationSettings";
@@ -581,15 +583,15 @@ router.get(
   })
 );
 
-/** UPI deposits (RupayEx, and StockPay before it), newest first — read-only status view for the panel. */
+/** UPI deposits (RupayEx and QO Pay, and StockPay before them), newest first — read-only status view for the panel. */
 const upiDepositStatusQuery = z.enum(["PENDING", "COMPLETED", "FAILED"]).optional();
 router.get(
   "/upi-deposits",
   asyncHandler(async (req, res) => {
     const status = upiDepositStatusQuery.parse(req.query.status);
     const rows = await prisma.transaction.findMany({
-      // RupayEx, StockPay test (play money) and live-pilot (real money) deposits; `provider` tells them apart.
-      where: { provider: { in: [rupayex.PROVIDER, ...STOCKPAY_PROVIDERS] }, type: "DEPOSIT", status },
+      // RupayEx, QO Pay, StockPay test (play money) and live-pilot (real money) deposits; `provider` tells them apart.
+      where: { provider: { in: [...gateways.UPI_PROVIDERS, ...STOCKPAY_PROVIDERS] }, type: "DEPOSIT", status },
       orderBy: { createdAt: "desc" },
       take: 200,
       select: { id: true, amount: true, status: true, provider: true, providerReferenceId: true, createdAt: true, reversedAt: true, user: { select: { id: true, ...userSummarySelect } } },
@@ -643,12 +645,14 @@ router.get(
   })
 );
 
-/** Asks RupayEx about one deposit now; credits it if RupayEx says it was paid and it wasn't credited (rupayexService.adminRecheckDeposit). */
+/** Asks the payment company that holds one deposit about it now; credits it if the company says it was paid and it wasn't credited (upiGateway adminRecheckDeposit). */
 router.post(
   "/deposits/:id/recheck",
   asyncHandler(async (req, res) => {
-    const before = await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.id }, select: { status: true, userId: true, amount: true } });
-    const result = await rupayex.adminRecheckDeposit(req.params.id);
+    const before = await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.id }, select: { status: true, userId: true, amount: true, provider: true } });
+    const gateway = gateways.gatewayOf(before.provider);
+    if (!gateway) throw new ApiError(400, "Only RupayEx or QO Pay deposits can be checked with the payment company.");
+    const result = await gateway.adminRecheckDeposit(req.params.id);
     // Credited just now (not already before): tell the player.
     if (before.status !== "COMPLETED" && result.status === "COMPLETED") {
       const bonus = await prisma.transaction.findFirst({ where: { userId: before.userId, type: "DEPOSIT_BONUS" }, orderBy: { createdAt: "desc" }, select: { amount: true, createdAt: true } });
@@ -1297,9 +1301,9 @@ router.get(
   "/withdrawals",
   asyncHandler(async (req, res) => {
     const status = withdrawalStatusQuery.parse(req.query.status);
-    // Payouts sent with RupayEx move on as RupayEx reports them (throttled,
-    // in the background so a RupayEx outage never holds up this list).
-    rupayex.sweepRupayex().catch((err) => console.error("RupayEx sweep failed", err));
+    // Payouts sent with a payment company move on as it reports them (throttled,
+    // in the background so an outage there never holds up this list).
+    gateways.sweepAll().catch((err) => console.error("Payment gateway sweep failed", err));
     const withdrawals = await prisma.transaction.findMany({
       where: { type: "WITHDRAWAL", status },
       orderBy: { createdAt: "desc" },
@@ -1361,42 +1365,63 @@ router.post(
   })
 );
 
-// RupayEx bank payouts (rupayexService.ts): sent only from here, by the
-// admin's button; the status check moves it on (SUCCESS -> paid, REJECTED ->
-// refunded) and the list above runs the same check for every open one.
-const rupayexPayoutSchema = z.object({ account: z.string().trim().min(1).max(40) });
-router.post(
-  "/withdrawals/:transactionId/rupayex",
+// Bank payouts through a payment company (upiGateway.ts), one set of routes per company (rupayex, qopay):
+// sent only from here (or by the auto payout, through the live company), by the admin's button; the status
+// check moves it on (SUCCESS -> paid, REJECTED -> refunded) and the list above runs the same check for
+// every open one. A NEW payout needs the company to be live for payouts (Admin -> Payment gateways); one
+// already sent keeps being followed whatever the switch says.
+const payoutSchema = z.object({ account: z.string().trim().min(1).max(40) });
+const settleSchema = z.object({ outcome: z.enum(["paid", "refund"]) });
+for (const key of GATEWAY_KEYS as readonly GatewayKey[]) {
+  const gw = gateways.GATEWAYS[key];
+  router.post(
+    `/withdrawals/:transactionId/${key}`,
+    asyncHandler(async (req, res) => {
+      // The account number the admin was shown: refused if the player has changed it since.
+      const { account } = payoutSchema.parse(req.body ?? {});
+      gateways.assertPayoutLive(key);
+      const result = await gw.sendPayout(req.params.transactionId, account);
+      res.json({ ...result, transaction: await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.transactionId } }) });
+    })
+  );
+  router.post(
+    `/withdrawals/:transactionId/${key}-status`,
+    asyncHandler(async (req, res) => {
+      const result = await gw.syncPayout(req.params.transactionId);
+      res.json({ ...result, transaction: await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.transactionId } }) });
+    })
+  );
+  // After checking the company's own dashboard: settle a payout it won't
+  // settle itself - paid, or failed with the amount refunded to the player.
+  router.post(
+    `/withdrawals/:transactionId/${key}-settle`,
+    asyncHandler(async (req, res) => {
+      const { outcome } = settleSchema.parse(req.body ?? {});
+      const tx = await gw.settlePayoutByHand(req.params.transactionId, outcome);
+      if (outcome === "refund") await notifyWithdrawalRefund(tx.userId, Number(tx.amount));
+      res.json(tx);
+    })
+  );
+  router.get(
+    `/${key}/balance`,
+    asyncHandler(async (_req, res) => {
+      res.json(await gw.walletBalance());
+    })
+  );
+}
+
+// --- Payment gateways: which company is live for deposits and payouts ---
+router.get("/payment-gateways", (_req, res) => {
+  res.json(gateways.gatewaysView());
+});
+const gatewayChoiceSchema = z
+  .object({ deposit: z.enum(["rupayex", "qopay", "off"]).optional(), payout: z.enum(["rupayex", "qopay", "off"]).optional() })
+  .strict()
+  .refine((v) => v.deposit !== undefined || v.payout !== undefined, "Nothing to change.");
+router.put(
+  "/payment-gateways",
   asyncHandler(async (req, res) => {
-    // The account number the admin was shown: refused if the player has changed it since.
-    const { account } = rupayexPayoutSchema.parse(req.body ?? {});
-    const result = await rupayex.sendPayout(req.params.transactionId, account);
-    res.json({ ...result, transaction: await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.transactionId } }) });
-  })
-);
-router.post(
-  "/withdrawals/:transactionId/rupayex-status",
-  asyncHandler(async (req, res) => {
-    const result = await rupayex.syncPayout(req.params.transactionId);
-    res.json({ ...result, transaction: await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.transactionId } }) });
-  })
-);
-// After checking RupayEx's own dashboard: settle a payout RupayEx won't
-// settle itself — paid, or failed with the amount refunded to the player.
-const rupayexSettleSchema = z.object({ outcome: z.enum(["paid", "refund"]) });
-router.post(
-  "/withdrawals/:transactionId/rupayex-settle",
-  asyncHandler(async (req, res) => {
-    const { outcome } = rupayexSettleSchema.parse(req.body ?? {});
-    const tx = await rupayex.settlePayoutByHand(req.params.transactionId, outcome);
-    if (outcome === "refund") await notifyWithdrawalRefund(tx.userId, Number(tx.amount));
-    res.json(tx);
-  })
-);
-router.get(
-  "/rupayex/balance",
-  asyncHandler(async (_req, res) => {
-    res.json(await rupayex.walletBalance());
+    res.json(await gateways.saveGatewayChoice(gatewayChoiceSchema.parse(req.body ?? {})));
   })
 );
 

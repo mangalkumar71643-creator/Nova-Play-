@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QO Pay API गाइड (हिंदी)</title>
+<style>
+  :root { --bg:#f4f7fb; --card:#fff; --line:#e6ebf2; --ink:#1c2836; --mute:#5d6b7c; --code:#0f1b2d; --cyan:#a5f3fc; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Noto Sans Devanagari","Segoe UI",Roboto,sans-serif; }
+  .guide { max-width:960px; margin:0 auto; padding:24px 16px 56px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; }
+  h2 { font-size:1.1rem; margin:0 0 10px; }
+  h3 { font-size:1rem; margin:18px 0 8px; }
+  .muted { color:var(--mute); font-size:.9rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; margin:0 0 18px; }
+  code { background:#eef2f7; padding:1px 6px; border-radius:5px; font-size:.88em; word-break:break-word; }
+  pre { background:var(--code); color:var(--cyan); padding:14px; border-radius:10px; overflow-x:auto; white-space:pre-wrap; word-break:break-word; font-size:13px; margin:8px 0 0; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; margin-top:10px; display:block; overflow-x:auto; }
+  th, td { border:1px solid var(--line); padding:7px 9px; text-align:left; vertical-align:top; }
+  th { background:#f1f5fa; }
+  .badge { display:inline-block; padding:1px 9px; border-radius:6px; color:#fff; font-size:.8rem; font-weight:700; }
+  .post { background:#198754; } .get { background:#0aa2c0; }
+  .note { background:#e8f4fd; border:1px solid #bfe1f6; border-radius:8px; padding:10px 12px; font-size:.9rem; margin-top:12px; }
+  .warn { background:#fff6dc; border:1px solid #f1dc9a; }
+  .req { color:#c62828; font-weight:700; }
+  .st-warning { background:#ffc107; color:#000; } .st-info { background:#0dcaf0; color:#000; } .st-primary { background:#0d6efd; } .st-success { background:#198754; } .st-danger { background:#dc3545; }
+  hr { border:0; border-top:1px solid var(--line); margin:26px 0; }
+  ul, ol { padding-left: 1.3em; }
+</style>
+</head>
+<body>
+<div class="guide">
+  <h1>QO Pay API गाइड</h1>
+  <p class="muted">उदाहरणों में <code>YOUR_TOKEN</code> सिर्फ़ जगह भरने के लिए लिखा है। असली टोकन मर्चेंट पैनल से कॉपी करें। उस टोकन को किसी से साझा न करें।</p>
+
+  <div class="card">
+    <h2>यहाँ से शुरू करें</h2>
+    <p class="muted">टोकन कॉपी करें, बेस URL सेट करें, फिर ऑर्डर बनाएँ।</p>
+    <ol>
+      <li>मर्चेंट पैनल से अपना API टोकन कॉपी करें। इस फ़ाइल में <code>YOUR_TOKEN</code> ही लिखा रखा है।</li>
+      <li>बेस URL सेट करें: <code>https://qo-pay.com/api</code></li>
+      <li><code>POST /api/create-order</code> से पेमेंट बनाएँ।</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>आपके API क्रेडेंशियल</h2>
+    <table>
+      <tr><th>API टोकन</th><td><code>YOUR_TOKEN</code></td></tr>
+      <tr><th>इंस्टेंस ID (API की जाँच में इस्तेमाल नहीं होता)</th><td><code>Iqxlbfdt381796705622</code></td></tr>
+    </table>
+    <div class="note warn">इंटरफ़ेस सिर्फ़ API टोकन को पहचानता है। इंस्टेंस ID को <code>user_token</code> की जगह न डालें। टोकन सिर्फ़ सर्वर (बैकएंड) में रखें, किसी वेबपेज या ऐप में न लिखें।</div>
+  </div>
+
+  <div class="card">
+    <h2>API बेस URL</h2>
+    <pre>https://qo-pay.com/api</pre>
+    <p class="muted">हर रिक्वेस्ट के साथ टोकन भेजना ज़रूरी है। दो में से कोई एक तरीका चुनें:</p>
+    <ul>
+      <li>रिक्वेस्ट हेडर <code>X-Api-Token: आपका टोकन</code></li>
+      <li>पैरामीटर <code>user_token</code> (POST फ़ॉर्म या GET क्वेरी में)</li>
+    </ul>
+    <p class="muted">रिक्वेस्ट पर कोई सिग्नेचर नहीं लगता। अकाउंट का स्टेटस active होना चाहिए। अगर आपने IP व्हाइटलिस्ट लगाई है, तो कॉल करने वाला IP उसमें होना चाहिए। अगर रिक्वेस्ट में Origin या Referer है और आपने डोमेन व्हाइटलिस्ट लगाई है, तो वह डोमेन उसमें होना चाहिए।</p>
+  </div>
+
+  <div class="card">
+    <h2 style="color:#198754">पेमेंट ऑर्डर बनाना (पे-इन / जमा)</h2>
+    <span class="badge post">POST</span> <code>/api/create-order</code>
+    <table>
+      <thead><tr><th>पैरामीटर</th><th>टाइप</th><th>ज़रूरी</th><th>विवरण</th></tr></thead>
+      <tbody>
+        <tr><td><code>amount</code></td><td>number</td><td class="req">हाँ</td><td>INR में। कम से कम 100, ज़्यादा से ज़्यादा 50000</td></tr>
+        <tr><td><code>order_id</code></td><td>string</td><td class="req">हाँ</td><td>आपके अकाउंट में यूनिक ऑर्डर नंबर, अधिकतम 100 अक्षर</td></tr>
+        <tr><td><code>redirect_url</code></td><td>string</td><td class="req">हाँ</td><td>सही URL। ग्राहक का ब्राउज़र वापस यहीं आएगा, और सर्वर भी इसी पते पर JSON POST करेगा</td></tr>
+        <tr><td><code>customer_mobile</code></td><td>string</td><td>नहीं</td><td>भरें तो 10 अंकों का नंबर हो, देश का कोड (+91) न लगाएँ</td></tr>
+        <tr><td><code>remark1</code></td><td>string</td><td>नहीं</td><td>अपना नोट, अधिकतम 255 अक्षर</td></tr>
+        <tr><td><code>remark2</code></td><td>string</td><td>नहीं</td><td>दूसरा नोट, अधिकतम 255 अक्षर</td></tr>
+        <tr><td><code>description</code></td><td>string</td><td>नहीं</td><td>पेमेंट का नोट, अधिकतम 255 अक्षर। न दें तो पेमेंट पेज पर “Payment” दिखता है</td></tr>
+      </tbody>
+    </table>
+    <h3>उदाहरण (cURL)</h3>
+    <pre>curl -X POST https://qo-pay.com/api/create-order \
+  -H "X-Api-Token: YOUR_TOKEN" \
+  -d "amount=1500" \
+  -d "order_id=ORD12345" \
+  -d "redirect_url=https://yoursite.com/callback"</pre>
+    <h3>सफल जवाब</h3>
+    <pre>{
+  "status": true,
+  "message": "Order created successfully.",
+  "payment_url": "https://example-pay-domain/pay/TOKEN",
+  "order_id": "ORD12345",
+  "amount": 1500
+}</pre>
+    <div class="note">ग्राहक को जवाब में मिले <code>payment_url</code> पर भेजें। यह पता अलग पेमेंट-पेज डोमेन भी हो सकता है, या ऊपर वाले (upstream) पेमेंट पेज का भी। <code>/pay/</code> वाला रास्ता ख़ुद से न बनाएँ।</div>
+  </div>
+
+  <div class="card">
+    <h2 style="color:#0aa2c0">ऑर्डर का स्टेटस देखना</h2>
+    <span class="badge get">GET</span> <code>/api/order-status?order_id=ORD12345</code>
+    <p class="muted">साथ में <code>X-Api-Token</code> या क्वेरी पैरामीटर <code>user_token</code> देना ज़रूरी है। <code>order_id</code> भी ज़रूरी है।</p>
+    <h3>जवाब</h3>
+    <pre>{
+  "status": true,
+  "order_id": "ORD12345",
+  "amount": 1500,
+  "payment_status": "SUCCESS",
+  "utr": "123456789012",
+  "method": "UPI",
+  "created_at": "2026-03-05T10:00:00+05:30"
+}</pre>
+    <p class="muted"><code>payment_status</code> के मान: <code>PENDING</code> (इंतज़ार में), <code>SUCCESS</code> (सफल), <code>FAILURE</code> (असफल), <code>EXPIRED</code> (समय खत्म)। असली जवाब इसी इंटरफ़ेस का मानें।</p>
+  </div>
+
+  <div class="card">
+    <h2 style="color:#b8860b">पेमेंट पूरा होने पर: ब्राउज़र रीडायरेक्ट और Webhook</h2>
+    <p>ये दो अलग बातें हैं, और दोनों में <code>redirect_url</code> इस्तेमाल होता है।</p>
+    <p><strong>1. ग्राहक के ब्राउज़र की वापसी</strong> (यह JSON नहीं होती)</p>
+    <pre>GET {redirect_url}?status=SUCCESS&amp;order_id=ORD12345&amp;payment_id=...&amp;utr=...&amp;amount=1500</pre>
+    <p class="muted">अगर ग्राहक ने सिर्फ़ UTR डाला है और पैसा अभी कन्फ़र्म नहीं हुआ, तो वापसी के पैरामीटर में <code>status=UTR_SUBMITTED</code> आता है। इस पर माल/बैलेंस न दें।</p>
+    <p><strong>2. सर्वर से JSON POST</strong> आपके <code>redirect_url</code> पर, और उन पतों पर भी जो आपने पैनल के “Webhooks” में सेव किए हैं और जिनमें यह इवेंट चुना है।</p>
+    <pre>{
+  "event": "payment.success",
+  "order_id": "ORD12345",
+  "payment_id": "TXN123",
+  "amount": 1500,
+  "fee": 90,
+  "net_amount": 1410,
+  "status": "SUCCESS",
+  "customer_mobile": "",
+  "remark1": "",
+  "remark2": "",
+  "utr": "123456789012",
+  "currency": "INR",
+  "timestamp": 1741141800
+}</pre>
+    <p class="muted" style="margin-top:10px">असफल इवेंट <code>payment.failed</code> होता है, और <code>status</code> में ऑर्डर की मौजूदा हालत होती है (जैसे <code>FAILURE</code>)। <code>amount</code> संख्या है, string नहीं। मैसेज में <code>payment_token</code> नहीं होता। <code>fee</code> और <code>net_amount</code> तब तय होते हैं जब पेमेंट सफल होकर जमा होता है: यह उस मर्चेंट की पे-इन फ़ीस दर से बनते हैं (अलग से सेट न हो तो ग्लोबल दर लगती है, जो अभी <strong>6%</strong> है)। ऊपर का उदाहरण 1500 के 6% का है।</p>
+    <p>पैनल में सेव किए गए Webhook के साथ ये हेडर आते हैं:</p>
+    <ul>
+      <li><code>X-Payindia-Event</code>: इवेंट का नाम</li>
+      <li><code>X-Payindia-Signature</code>: <code>hash_hmac('sha256', कच्ची JSON बॉडी, webhook secret)</code>, छोटे अक्षरों वाला hex</li>
+    </ul>
+    <pre>$raw = file_get_contents('php://input');
+$expected = hash_hmac('sha256', $raw, $webhookSecret);
+$sent = $_SERVER['HTTP_X_PAYINDIA_SIGNATURE'] ?? '';
+$valid = hash_equals($expected, $sent);</pre>
+    <div class="note"><code>redirect_url</code> पर अपने आप होने वाले POST पर <strong>कोई सिग्नेचर नहीं</strong> होता। इसलिए माल/बैलेंस देने से पहले एक बार <code>GET /api/order-status</code> से दोबारा जाँचें।</div>
+  </div>
+
+  <hr>
+  <h2 style="color:#0d6efd">पेआउट API (निकासी / भुगतान भेजना)</h2>
+
+  <div class="card">
+    <h2 style="color:#198754">पेआउट रिक्वेस्ट बनाना</h2>
+    <span class="badge post">POST</span> <code>/api/create-payout</code>
+    <p class="muted">सिर्फ़ <code>method=bank</code> या <code>method=crypto</code> चलता है। <strong>UPI पेआउट नहीं है।</strong> <code>amount</code> हमेशा INR में होता है और यही रकम वॉलेट से कटती है। फ़ीस <strong>3% + ₹6</strong> है। पाने वाले को मिलने वाली शुद्ध रकम जवाब के <code>net_amount</code> में दिखती है।</p>
+    <table>
+      <thead><tr><th>पैरामीटर</th><th>टाइप</th><th>ज़रूरी</th><th>विवरण</th></tr></thead>
+      <tbody>
+        <tr><td><code>amount</code></td><td>number</td><td class="req">हाँ</td><td>INR में। बैंक के लिए कम से कम ₹200। USDT के लिए कम से कम 200 USDT (दर 107 के हिसाब से, यानी कम से कम ₹21400)</td></tr>
+        <tr><td><code>method</code></td><td>string</td><td class="req">हाँ</td><td><code>bank</code> या <code>crypto</code></td></tr>
+        <tr><td><code>account_holder</code></td><td>string</td><td>बैंक में ज़रूरी</td><td>पाने वाले का नाम</td></tr>
+        <tr><td><code>account_number</code></td><td>string</td><td>बैंक में ज़रूरी</td><td>9 से 18 अंक</td></tr>
+        <tr><td><code>ifsc_code</code></td><td>string</td><td>बैंक में ज़रूरी</td><td>11 अक्षर का IFSC, जैसे SBIN0001234</td></tr>
+        <tr><td><code>bank_name</code></td><td>string</td><td>बैंक में ज़रूरी</td><td>बैंक का नाम</td></tr>
+        <tr><td><code>crypto_address</code></td><td>string</td><td>USDT में ज़रूरी</td><td>TRC20 पता</td></tr>
+        <tr><td><code>crypto_network</code></td><td>string</td><td>USDT में ज़रूरी</td><td>सिर्फ़ <code>TRC20</code></td></tr>
+        <tr><td><code>payout_id</code></td><td>string</td><td>नहीं</td><td>आपका अपना पेआउट नंबर, अधिकतम 100 अक्षर। न दें तो <code>PO-</code> से शुरू होने वाला नंबर अपने आप बनता है</td></tr>
+      </tbody>
+    </table>
+    <h3>उदाहरण: बैंक ट्रांसफ़र</h3>
+    <pre>curl -X POST https://qo-pay.com/api/create-payout \
+  -H "X-Api-Token: YOUR_TOKEN" \
+  -d "amount=5000" \
+  -d "method=bank" \
+  -d "account_holder=Raushan Kumar" \
+  -d "account_number=1234567890" \
+  -d "ifsc_code=SBIN0001234" \
+  -d "bank_name=State Bank of India"</pre>
+    <h3>उदाहरण: USDT (TRC20)</h3>
+    <pre>curl -X POST https://qo-pay.com/api/create-payout \
+  -H "X-Api-Token: YOUR_TOKEN" \
+  -d "amount=21400" \
+  -d "method=crypto" \
+  -d "crypto_address=TXyz1234abcd5678efgh9012ijkl3456mn" \
+  -d "crypto_network=TRC20"</pre>
+    <h3>सफल जवाब</h3>
+    <pre>{
+  "status": true,
+  "message": "Payout request created successfully.",
+  "data": {
+    "payout_id": "PO-ABCD1234EF",
+    "amount": 5000,
+    "fee": 156,
+    "net_amount": 4844,
+    "method": "bank",
+    "status": "PENDING",
+    "crypto_address": null,
+    "crypto_network": null,
+    "usdt_rate": null,
+    "estimated_usdt": null
+  }
+}</pre>
+    <p class="muted" style="margin-top:10px">पेआउट की <code>fee</code> = round(रकम × 3 / 100, 2) + ₹6। अभी दर 3% + ₹6 है, इसलिए ऊपर 5000 की फ़ीस 156 है। USDT सफल होने पर <code>usdt_rate</code> 107 और <code>estimated_usdt</code> = रकम / 107 होता है। रिक्वेस्ट बनाने वाला इंटरफ़ेस खुद Webhook नहीं भेजता। बाद में अगर पैनल के Webhook में <code>payout.approved</code>, <code>payout.success</code> या <code>payout.failed</code> चुना हो, तो स्टेटस बदलने पर POST आता है। सिग्नेचर का तरीका पे-इन वाला ही है।</p>
+  </div>
+
+  <div class="card">
+    <h2 style="color:#0aa2c0">पेआउट का स्टेटस देखना</h2>
+    <span class="badge get">GET</span> <code>/api/payout-status?payout_id=PO-ABCD1234EF</code>
+    <p class="muted">इसमें भी <code>X-Api-Token</code> या <code>user_token</code> चाहिए।</p>
+    <h3>जवाब</h3>
+    <pre>{
+  "status": true,
+  "data": {
+    "payout_id": "PO-ABCD1234EF",
+    "amount": 5000,
+    "fee": 156,
+    "net_amount": 4844,
+    "method": "bank",
+    "status": "SUCCESS",
+    "processed_at": "2026-03-05T10:30:00.000000Z",
+    "created_at": "2026-03-05T10:00:00.000000Z"
+  }
+}</pre>
+  </div>
+
+  <div class="card">
+    <h2>पेआउट के स्टेटस कोड</h2>
+    <table>
+      <thead><tr><th>स्टेटस</th><th>मतलब</th></tr></thead>
+      <tbody>
+        <tr><td><span class="badge st-warning">PENDING</span></td><td>पेआउट रिक्वेस्ट मिल गई, प्रोसेस होने का इंतज़ार है</td></tr>
+        <tr><td><span class="badge st-info">APPROVED</span></td><td>मंज़ूर हो गई, पैसा भेजने का इंतज़ार है</td></tr>
+        <tr><td><span class="badge st-primary">PROCESSING</span></td><td>पैसा भेजा जा रहा है। इस हालत में स्टेटस पूछने पर चैनल से मिलान होकर यह SUCCESS में बदल सकता है</td></tr>
+        <tr><td><span class="badge st-success">SUCCESS</span></td><td>पेआउट पूरा हो गया</td></tr>
+        <tr><td><span class="badge st-danger">REJECTED</span></td><td>ठुकरा दी गई, रकम वॉलेट में वापस आ जाती है</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>आम गलतियाँ (Errors)</h2>
+    <table>
+      <thead><tr><th>HTTP</th><th>मतलब</th></tr></thead>
+      <tbody>
+        <tr><td>401</td><td><code>API token required</code> (टोकन चाहिए) या <code>Invalid API token</code> (टोकन गलत है)</td></tr>
+        <tr><td>403</td><td><code>IP not whitelisted</code> या <code>Domain not whitelisted</code>। कस्टम लिंक चालू न हो तब भी लिंक वाला ऑर्डर बनाने पर 403 आता है</td></tr>
+        <tr><td>404</td><td>ऑर्डर या पेआउट मौजूद नहीं है</td></tr>
+        <tr><td>409</td><td>पेआउट नंबर दोहराया गया है</td></tr>
+        <tr><td>400</td><td>ऑर्डर नंबर दोहराया गया, कोई चालू चैनल नहीं है, या वॉलेट में बैलेंस कम है (पेआउट में <code>available_balance</code> भी आता है)</td></tr>
+        <tr><td>422</td><td>किसी फ़ील्ड की जाँच फेल हुई (रकम की सीमा, मोबाइल नंबर, IFSC, method का bank/crypto न होना आदि)। जवाब में <code>message</code> और <code>errors</code> होते हैं</td></tr>
+        <tr><td>502</td><td><code>Payment gateway currently unavailable. Channel inactive.</code> (पेमेंट गेटवे अभी उपलब्ध नहीं, चैनल बंद है)</td></tr>
+      </tbody>
+    </table>
+    <p class="muted" style="margin-top:10px"><code>/api/wallet-balance</code> नाम का कोई इंटरफ़ेस नहीं है। बैलेंस मर्चेंट पैनल में देखें।</p>
+  </div>
+
+  <div class="card">
+    <h2>NovaPlay के लिए ज़रूरी बातें (सार)</h2>
+    <ul>
+      <li><strong>पे-इन फ़ीस 6%</strong> है। 1000 जमा हों तो हमें 940 मिलते हैं।</li>
+      <li><strong>पेआउट सिर्फ़ बैंक में</strong> होता है (UPI में नहीं), कम से कम ₹200, फ़ीस <strong>3% + ₹6</strong>।</li>
+      <li>जमा की रकम ₹100 से ₹50,000 तक।</li>
+      <li>वापसी का पता (<code>redirect_url</code>) पर आने वाली कॉल पर भरोसा नहीं किया जाता। हर बार <code>order-status</code> से पूछकर ही पैसा जमा होता है।</li>
+      <li>वॉलेट बैलेंस देखने का API नहीं है, इसलिए एडमिन में बैलेंस QO Pay के मर्चेंट पैनल में देखना होगा।</li>
+      <li>टोकन सिर्फ़ सर्वर में रहता है। एडमिन पैनल में डालने पर वह एन्क्रिप्ट होकर सेव होता है।</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

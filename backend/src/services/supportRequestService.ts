@@ -2,7 +2,8 @@ import { prisma } from "../db/prismaClient";
 import { alertAdmins } from "./adminAlertService";
 import { ApiError } from "../middleware/errorHandler";
 import { depositNumberOf } from "./depositService";
-import * as rupayex from "./rupayexService";
+import { payoutIdFor } from "./rupayexService";
+import { gatewayOf } from "./gatewayService";
 
 /**
  * The app's Customer Service page: self-service checks a player can run on
@@ -22,7 +23,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 /** A withdrawal's own number, shown to the player: the payout id it is (or would be) sent to RupayEx under. */
-export const withdrawalNumberOf = (id: string) => rupayex.payoutIdFor(id);
+export const withdrawalNumberOf = (id: string) => payoutIdFor(id);
 
 const normalize = (ref: string) => ref.trim().toUpperCase().replace(/\s+/g, "");
 
@@ -63,14 +64,15 @@ export async function verifyDeposit(userId: string, ref: string) {
   const inr = `₹${amount.toLocaleString("en-IN")}`;
   if (tx.reversedAt) return { status: "REVERSED", amount, message: "This deposit was cancelled. Contact customer service if you were charged." };
   if (tx.status === "COMPLETED") return { status: "COMPLETED", amount, message: `This deposit was already added to your wallet (${inr}).` };
-  if (tx.provider === rupayex.PROVIDER && tx.providerReferenceId) {
+  const depositGateway = gatewayOf(tx.provider);
+  if (depositGateway && tx.providerReferenceId) {
     // Each player can ask the payment company at most this often.
     const last = lastVerify.get(userId) ?? 0;
     if (Date.now() - last < VERIFY_EVERY_MS) throw new ApiError(429, "Please wait a few seconds before checking again.");
     lastVerify.set(userId, Date.now());
-    const live = await rupayex.peekDeposit(tx).catch(() => null);
+    const live = await depositGateway.peekDeposit(tx).catch(() => null);
     if (live?.state === "SUCCESS" && live.matches) {
-      await alertVerified(userId, tx.providerReferenceId, amount, live.utr);
+      await alertVerified(userId, tx.providerReferenceId, amount, live.utr, depositGateway.label);
       return { status: "VERIFIED", amount, message: `Payment confirmed ✅ — the payment company shows ${inr} paid for this order. Our team has been told and will add it to your wallet shortly.` };
     }
     if (live?.state === "SUCCESS")
@@ -83,13 +85,13 @@ export async function verifyDeposit(userId: string, ref: string) {
 
 /** Tells the admin's phones that the bot found a deposit paid at RupayEx, once per order. */
 const alertedVerified = new Set<string>();
-async function alertVerified(userId: string, orderId: string, amount: number, utr: string | null) {
+async function alertVerified(userId: string, orderId: string, amount: number, utr: string | null, via: string) {
   if (alertedVerified.has(orderId)) return;
   alertedVerified.add(orderId);
   const who = await prisma.user.findUnique({ where: { id: userId }, select: { uid: true, phone: true } });
   await alertAdmins({
     title: `✅ Paid deposit to add: ₹${amount.toLocaleString("en-IN")}`,
-    body: `UID ${who?.uid ?? "—"} · ${who?.phone ?? ""} — RupayEx shows order ${orderId} paid${utr ? ` (UTR ${utr})` : ""}. Deposits page → Check with RupayEx to add it.`,
+    body: `UID ${who?.uid ?? "—"} · ${who?.phone ?? ""} — ${via} shows order ${orderId} paid${utr ? ` (UTR ${utr})` : ""}. Deposits page → Check with ${via} to add it.`,
     tag: `deposit-verified-${orderId}`,
     page: "deposits",
   });
@@ -103,11 +105,12 @@ async function alertVerified(userId: string, orderId: string, amount: number, ut
 export async function checkWithdrawal(userId: string, ref: string) {
   let tx = await findWithdrawal(userId, ref);
   if (!tx) throw new ApiError(404, "No withdrawal with this number on your account.");
-  if (tx.status === "PENDING" && tx.provider === rupayex.PROVIDER) {
+  const payoutGateway = tx.status === "PENDING" ? gatewayOf(tx.provider) : null;
+  if (payoutGateway) {
     const last = lastVerify.get(userId) ?? 0;
     if (Date.now() - last < VERIFY_EVERY_MS) throw new ApiError(429, "Please wait a few seconds before checking again.");
     lastVerify.set(userId, Date.now());
-    await rupayex.syncPayout(tx.id).catch(() => {});
+    await payoutGateway.syncPayout(tx.id).catch(() => {});
     tx = await prisma.transaction.findUniqueOrThrow({ where: { id: tx.id } });
   }
   const amount = Number(tx.amount);
@@ -121,7 +124,7 @@ export async function checkWithdrawal(userId: string, ref: string) {
     };
   if (tx.status === "FAILED")
     return { status: "FAILED", amount, message: `This withdrawal did not go through, and ${inr(amount)} was returned to your game wallet. Check your bank details (IFSC and name) and withdraw again.` };
-  if (tx.provider === rupayex.PROVIDER)
+  if (gatewayOf(tx.provider))
     return { status: "PENDING", amount, message: `Your withdrawal of ${inr(amount)} is being transferred to your bank right now. It usually arrives within minutes; please check again a little later.` };
   return { status: "PENDING", amount, message: `Your withdrawal of ${inr(amount)} is waiting for a quick check by our team and is usually paid within 2 hours.` };
 }

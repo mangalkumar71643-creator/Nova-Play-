@@ -6,6 +6,8 @@ import { requireAuth } from "../middleware/auth";
 import { prisma } from "../db/prismaClient";
 import { assertCanTransact, assertWithinDepositLimits } from "../services/responsibleGamblingService";
 import * as rupayex from "../services/rupayexService";
+import qopay from "../services/qopayService";
+import * as gateways from "../services/gatewayService";
 import { env } from "../config/env";
 import { depositNumberOf, depositUtrOf, withdrawableOf } from "../services/depositService";
 import { playerDepositBonus, playerDepositOffer } from "../services/depositBonusService";
@@ -74,7 +76,7 @@ router.get(
     // A Teen Patti Club hand left running (the app was closed) is settled before the balance is read,
     // and so is a UPI deposit paid in the last few minutes whose callback was missed (rupayexService.ts).
     await settleMyClubTable(req.user!.userId).catch(() => {});
-    await rupayex.settleRecentDeposit(req.user!.userId).catch(() => {});
+    await gateways.settleRecentDeposit(req.user!.userId);
     res.json(await buildWalletView(req.user!.userId));
   })
 );
@@ -83,10 +85,10 @@ const amountSchema = z.object({ amount: z.number().positive() });
 
 // The old direct deposit (a stand-in "payment provider" that approved every
 // deposit without any money) is gone for good: money comes in only through
-// RupayEx below, or the admin's manual deposit. Older app builds still call
+// the live payment company below (RupayEx or QO Pay), or the admin's manual deposit. Older app builds still call
 // this, so it answers with a clear refusal.
 router.post("/deposit", requireAuth, (_req, _res) => {
-  throw new ApiError(403, "Deposits are only taken by UPI (RupayEx). Please update the app.");
+  throw new ApiError(403, "Deposits are only taken by UPI. Please update the app.");
 });
 
 // --- UPI deposits through RupayEx (see rupayexService.ts), the only payment
@@ -97,7 +99,7 @@ router.get(
   requireAuth,
   asyncHandler(async (req, res) => {
     // RupayEx deposits are re-checked by the player's own confirm and by the sweep (rupayexService.ts).
-    res.json(await rupayex.upiDepositStatus(req.user!.userId));
+    res.json(await gateways.upiDepositStatus(req.user!.userId));
   })
 );
 
@@ -131,7 +133,7 @@ router.post(
     // keeping the /api prefix when served under one (Replit).
     const proto = req.get("x-forwarded-proto") ?? req.protocol;
     const apiPrefix = req.originalUrl.startsWith("/api/") ? "/api" : "";
-    res.json(await rupayex.createUpiCheckout(userId, amount, `${proto}://${req.get("host")}${apiPrefix}`));
+    res.json(await gateways.createUpiCheckout(userId, amount, `${proto}://${req.get("host")}${apiPrefix}`));
   })
 );
 
@@ -142,29 +144,31 @@ router.post(
   asyncHandler(async (req, res) => {
     const { sessionId } = confirmSchema.parse(req.body ?? {});
     const userId = req.user!.userId;
-    // RupayEx only: a StockPay order is never settled (or credited) again.
-    const { results } = await rupayex.confirmUpiDeposits(userId, sessionId);
+    // RupayEx and QO Pay orders only: a StockPay order is never settled (or credited) again.
+    const { results } = await gateways.confirmUpiDeposits(userId, sessionId);
     res.json({ results, wallet: await buildWalletView(userId) });
   })
 );
 
-/** RupayEx's redirect_url: its JSON callback (POST) and the player's browser (GET). */
-router.post(
-  "/rupayex/return",
-  asyncHandler(async (req, res) => {
-    const orderId = typeof req.body?.order_id === "string" ? req.body.order_id : typeof req.query.order_id === "string" ? req.query.order_id : undefined;
-    await rupayex.handleReturn(orderId);
-    res.json({ received: true });
-  })
-);
-router.get(
-  "/rupayex/return",
-  asyncHandler(async (req, res) => {
-    const orderId = typeof req.query.order_id === "string" ? req.query.order_id : undefined;
-    const { status } = await rupayex.handleReturn(orderId);
-    upiReturnPage(res, status === "COMPLETED");
-  })
-);
+/** A payment company's redirect_url: its JSON callback (POST) and the player's browser (GET). One pair of routes per company. */
+for (const [path, gw] of [["/rupayex/return", rupayex.default], ["/qopay/return", qopay]] as const) {
+  router.post(
+    path,
+    asyncHandler(async (req, res) => {
+      const orderId = typeof req.body?.order_id === "string" ? req.body.order_id : typeof req.query.order_id === "string" ? req.query.order_id : undefined;
+      await gw.handleReturn(orderId);
+      res.json({ received: true });
+    })
+  );
+  router.get(
+    path,
+    asyncHandler(async (req, res) => {
+      const orderId = typeof req.query.order_id === "string" ? req.query.order_id : undefined;
+      const { status } = await gw.handleReturn(orderId);
+      upiReturnPage(res, status === "COMPLETED");
+    })
+  );
+}
 
 /** Where StockPay's UPI page sends the player after checkout. */
 router.get("/upi/return", (req, res) => upiReturnPage(res, req.query.status === "paid"));
@@ -287,7 +291,7 @@ router.post(
       body:
         auto.status === "MANUAL"
           ? `${player} — waiting for you (${auto.reason}). Tap to open.`
-          : `${player} — ${auto.status === "COMPLETED" ? "paid by RupayEx" : auto.status === "SENT" ? "sent to RupayEx" : "RupayEx refused it, refunded to the wallet"}.`,
+          : `${player} — ${auto.status === "COMPLETED" ? `paid by ${auto.via}` : auto.status === "SENT" ? `sent to ${auto.via}` : `${auto.via} refused it, refunded to the wallet`}.`,
       tag: "withdrawal",
       page: "transactions",
     });
@@ -319,7 +323,7 @@ router.get(
     const userId = req.user!.userId;
     const type = kind === "deposit" ? "DEPOSIT" : "WITHDRAWAL";
     // A withdrawal sent to RupayEx shows as paid (or refunded) as soon as RupayEx says so (rupayexService.ts).
-    if (type === "WITHDRAWAL") await rupayex.settleMyPayouts(userId).catch((err) => console.error("[rupayex] payout check failed:", (err as Error).message));
+    if (type === "WITHDRAWAL") await gateways.settleMyPayouts(userId).catch((err) => console.error("[gateway] payout check failed:", (err as Error).message));
     const [items, completed, pending] = await Promise.all([
       prisma.transaction.findMany({
         where: { userId, type },

@@ -87,7 +87,7 @@ import mangoMelaRoutes from "./routes/mangoMela.routes";
 import kismatTotaRoutes from "./routes/kismatTota.routes";
 import { closeOutRetiredGames } from "./services/retiredGamesCloseout";
 import { refreshSettingsIfStale } from "./services/settingsService";
-import { sweepRupayex } from "./services/rupayexService";
+import { sweepAll } from "./services/gatewayService";
 import { checkStuckDeposits } from "./services/adminAlertService";
 
 export const app = express();
@@ -235,4 +235,4 @@ app.use(errorHandler);
 closeOutRetiredGames().catch((err) => console.error("Retired games close-out failed", err));
 
 // Missed RupayEx callbacks and payout updates, the same way.
-sweepRupayex(true).catch((err) => console.error("RupayEx sweep failed", err));
+sweepAll(true).catch((err) => console.error("Payment gateway sweep failed", err));

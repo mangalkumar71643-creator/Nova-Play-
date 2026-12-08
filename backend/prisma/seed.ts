@@ -128,6 +128,12 @@ async function ensureStockpayOrderIndex() {
       ON "Transaction" (type, "providerReferenceId")
       WHERE provider = 'rupayex';
     `);
+    // QO Pay (qopayService.ts): the same rule.
+    await prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS novaplay_qopay_order
+      ON "Transaction" (type, "providerReferenceId")
+      WHERE provider = 'qopay';
+    `);
   } catch (err) {
     console.error("Could not create the StockPay order index (duplicate rows?):", err);
   }

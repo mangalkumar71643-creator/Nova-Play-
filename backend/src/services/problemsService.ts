@@ -1,7 +1,7 @@
 import { prisma } from "../db/prismaClient";
 import { ApiError } from "../middleware/errorHandler";
 import { depositNumberOf } from "./depositService";
-import * as rupayex from "./rupayexService";
+import { UPI_PROVIDERS, gatewayOf } from "./gatewayService";
 import { STOCKPAY_PROVIDERS } from "./stockpayService";
 
 /**
@@ -95,7 +95,7 @@ export async function getProblems(uid?: number) {
   const stuckBefore = new Date(Date.now() - STUCK_DEPOSIT_MINUTES * 60 * 1000);
   const [deposits, withdrawals, tickets, mismatches] = await Promise.all([
     prisma.transaction.findMany({
-      where: { type: "DEPOSIT", status: "PENDING", reversedAt: null, createdAt: { lt: stuckBefore }, provider: { in: [rupayex.PROVIDER, ...STOCKPAY_PROVIDERS] }, userId },
+      where: { type: "DEPOSIT", status: "PENDING", reversedAt: null, createdAt: { lt: stuckBefore }, provider: { in: [...UPI_PROVIDERS, ...STOCKPAY_PROVIDERS] }, userId },
       orderBy: { createdAt: "asc" },
       take: 200,
       select: { id: true, amount: true, provider: true, providerReferenceId: true, createdAt: true, user: { select: userSelect } },
@@ -146,8 +146,8 @@ export async function getProblems(uid?: number) {
 }
 
 /**
- * Settles one stuck UPI deposit: asks RupayEx and credits it if it was paid
- * (rupayexService.adminRecheckDeposit); if RupayEx answers that it was not
+ * Settles one stuck UPI deposit: asks the payment company that holds it and credits it if it was paid
+ * (upiGateway adminRecheckDeposit); if the company answers that it was not
  * paid, it is closed (FAILED) so it leaves the list. A closed order paid
  * late is still credited by the sweep, so nothing is lost. A StockPay order
  * (switched off for good) is just closed.
@@ -160,14 +160,15 @@ export async function resolveStuckDeposit(id: string) {
     const closed = await prisma.transaction.updateMany({ where: { id, status: "PENDING" }, data: { status: "FAILED" } });
     return { id, status: closed.count ? "FAILED" : "PENDING", result: closed.count ? why : "It changed while checking — refresh." };
   };
-  if (tx.provider !== rupayex.PROVIDER) return close("StockPay is switched off for good: closed.");
-  const check = await rupayex.adminRecheckDeposit(id);
+  const gw = gatewayOf(tx.provider);
+  if (!gw) return close("StockPay is switched off for good: closed.");
+  const check = await gw.adminRecheckDeposit(id);
   if (check.status !== "PENDING") return { id, status: check.status, result: check.note };
-  if (!check.live.answered) return { id, status: "PENDING", result: "RupayEx did not answer — try again in a minute." };
-  if (check.live.notFound) return close("RupayEx has no such order: the player never paid. Closed.");
-  // Paid at RupayEx but not credited (e.g. a different amount): money did arrive, so never close it as unpaid.
+  if (!check.live.answered) return { id, status: "PENDING", result: `${gw.label} did not answer — try again in a minute.` };
+  if (check.live.notFound) return close(`${gw.label} has no such order: the player never paid. Closed.`);
+  // Paid at the company but not credited (e.g. a different amount): money did arrive, so never close it as unpaid.
   if (check.live.state === "SUCCESS") return { id, status: "PENDING", result: `Needs your check: ${check.note} Left open.` };
-  return close(`RupayEx says ${check.live.state ?? "not paid"}: the player did not pay. Closed (if they pay late it is still credited).`);
+  return close(`${gw.label} says ${check.live.state ?? "not paid"}: the player did not pay. Closed (if they pay late it is still credited).`);
 }
 
 /** Sets a player's balance to what their transactions add up to (after the admin has looked at the difference). */

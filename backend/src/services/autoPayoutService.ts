@@ -1,12 +1,12 @@
 import { prisma } from "../db/prismaClient";
 import { getPlayerReport } from "./playerReportService";
-import * as rupayex from "./rupayexService";
+import { livePayoutGateway } from "./gatewayService";
 import { PROVIDER as STOCKPAY_TEST_PROVIDER } from "./stockpayService";
 
 /**
  * Automatic withdrawals (owner's request, 2026-10-27): right after a player
- * asks for a withdrawal, it is sent to their bank through RupayEx with no one
- * pressing "Pay with RupayEx" — the same sendPayout the admin's button uses,
+ * asks for a withdrawal, it is sent to their bank through the live payment company
+ * (RupayEx or QO Pay) with no one pressing "Pay with ..." — the same sendPayout the admin's button uses,
  * so it is claimed first and can never be paid twice.
  *
  * Only when nothing about the account needs a look; otherwise it stays
@@ -61,12 +61,12 @@ async function holdReason(withdrawalId: string): Promise<string | null> {
 }
 
 export type AutoPayoutResult =
-  /** RupayEx confirmed it: the money is in the bank. */
-  | { status: "COMPLETED" }
-  /** With RupayEx, on its way: the sweep marks it paid (or refunds it) when RupayEx answers. */
-  | { status: "SENT" }
-  /** RupayEx refused it at once: the amount is back in the player's wallet. */
-  | { status: "REFUNDED" }
+  /** The payment company confirmed it: the money is in the bank. `via` is its name. */
+  | { status: "COMPLETED"; via: string }
+  /** With the company, on its way: the sweep marks it paid (or refunds it) when it answers. */
+  | { status: "SENT"; via: string }
+  /** The company refused it at once: the amount is back in the player's wallet. */
+  | { status: "REFUNDED"; via: string }
   /** Left for the admin, as before. */
   | { status: "MANUAL"; reason: string };
 
@@ -75,12 +75,15 @@ export async function tryAutoPayout(withdrawalId: string): Promise<AutoPayoutRes
   try {
     const reason = await holdReason(withdrawalId);
     if (reason) return { status: "MANUAL", reason };
+    // The company the admin made live for payouts (Admin -> Payment gateways); none: it waits for the admin.
+    const gateway = livePayoutGateway();
+    if (!gateway) return { status: "MANUAL", reason: "payouts are switched off in Payment gateways" };
     const user = await prisma.transaction.findUniqueOrThrow({ where: { id: withdrawalId }, select: { user: { select: { payoutAccountNumber: true } } } });
-    await rupayex.sendPayout(withdrawalId, user.user.payoutAccountNumber ?? "");
+    await gateway.sendPayout(withdrawalId, user.user.payoutAccountNumber ?? "");
     const after = await prisma.transaction.findUniqueOrThrow({ where: { id: withdrawalId }, select: { status: true } });
-    if (after.status === "COMPLETED") return { status: "COMPLETED" };
-    if (after.status === "FAILED") return { status: "REFUNDED" };
-    return { status: "SENT" };
+    if (after.status === "COMPLETED") return { status: "COMPLETED", via: gateway.label };
+    if (after.status === "FAILED") return { status: "REFUNDED", via: gateway.label };
+    return { status: "SENT", via: gateway.label };
   } catch (err) {
     return { status: "MANUAL", reason: `auto payout failed: ${(err as Error).message}` };
   }

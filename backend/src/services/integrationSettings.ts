@@ -20,6 +20,7 @@ export const INTEGRATION_FIELDS = {
   smsWaPhoneNumberId: { env: "SMS_WA_PHONE_NUMBER_ID", secret: false },
   smsFallbackRoute: { env: "SMS_FALLBACK_ROUTE", secret: false },
   rupayexToken: { env: "RUPAYEX_TOKEN", secret: true },
+  qopayToken: { env: "QOPAY_TOKEN", secret: true },
 } as const;
 export type IntegrationField = keyof typeof INTEGRATION_FIELDS;
 const FIELD_NAMES = Object.keys(INTEGRATION_FIELDS) as IntegrationField[];
