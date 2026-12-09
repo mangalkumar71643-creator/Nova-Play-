@@ -94,6 +94,10 @@ export async function saveIntegrationSettings(patch: Partial<Record<IntegrationF
       await prisma.setting.deleteMany({ where: { key } });
       continue;
     }
+    // A key / secret / token is plain visible ASCII. One with "…", "•", spaces or a letter from another script was copied from a shortened or masked display (it would also crash every call to the company), so it is refused instead of saved.
+    if (INTEGRATION_FIELDS[name].secret && (!/^[\x21-\x7e]+$/.test(value) || /\.\.\.|\*\*\*/.test(value))) {
+      throw new ApiError(400, `${name}: this does not look like a full key (it has a "…", dots, stars, spaces or odd letters, which means it was copied from a shortened display). Use the Copy button next to the key in the company's panel and paste again.`);
+    }
     const stored = INTEGRATION_FIELDS[name].secret ? encrypt(value) : value;
     await prisma.setting.upsert({ where: { key }, update: { value: stored }, create: { key, value: stored } });
   }
