@@ -2,7 +2,9 @@ import { prisma } from "../db/prismaClient";
 import { ApiError } from "../middleware/errorHandler";
 import rupayex from "./rupayexService";
 import qopay from "./qopayService";
+import sunpay from "./sunpayService";
 import type { Gateway } from "./upiGateway";
+import { integration, type IntegrationField } from "./integrationSettings";
 import { MIN_UPI_DEPOSIT, MAX_UPI_DEPOSIT } from "./upiGateway";
 import { GATEWAY_KEYS, GATEWAY_SETTING_KEY, gatewayChoice, setLoadedGatewayChoice, type GatewayChoice, type GatewayKey, type GatewayPick } from "./gatewayChoice";
 
@@ -18,17 +20,23 @@ import { GATEWAY_KEYS, GATEWAY_SETTING_KEY, gatewayChoice, setLoadedGatewayChoic
  *    still followed (paid / refunded) by it.
  *  - A company with no API token can't be made live.
  */
-export const GATEWAYS: Record<GatewayKey, Gateway> = { rupayex, qopay };
+/** What every payment company offers; SunPay (its own API shape) has the same members as the shared engine's two. */
+export type PaymentGateway = Pick<
+  Gateway,
+  | "PROVIDER" | "label" | "upiDepositStatus" | "createUpiCheckout" | "confirmUpiDeposits" | "settleRecentDeposit" | "handleReturn" | "peekDeposit"
+  | "adminRecheckDeposit" | "sendPayout" | "syncPayout" | "settleMyPayouts" | "settlePayoutByHand" | "walletBalance" | "sweep" | "hasToken" | "canDeposit" | "canPayout" | "credentialFields"
+>;
+export const GATEWAYS: Record<GatewayKey, PaymentGateway> = { rupayex, qopay, sunpay };
 const ALL = GATEWAY_KEYS.map((k) => GATEWAYS[k]);
 /** Transaction.provider values of every UPI payment company (for lists and filters). */
 export const UPI_PROVIDERS: string[] = ALL.map((g) => g.PROVIDER);
 
 /** The company that holds a deposit or a payout row, or null for any other provider (admin-manual, old StockPay...). */
-export function gatewayOf(provider: string | null | undefined): Gateway | null {
+export function gatewayOf(provider: string | null | undefined): PaymentGateway | null {
   return ALL.find((g) => g.PROVIDER === provider) ?? null;
 }
 
-const live = (pick: GatewayPick): Gateway | null => (pick === "off" ? null : GATEWAYS[pick]);
+const live = (pick: GatewayPick): PaymentGateway | null => (pick === "off" ? null : GATEWAYS[pick]);
 /** The company new deposits go through right now, or null when deposits are switched off. */
 export const liveDepositGateway = () => live(gatewayChoice().deposit);
 /** The company new payouts go through right now, or null when payouts are switched off. */
@@ -92,6 +100,9 @@ export function gatewaysView() {
       key,
       label: GATEWAYS[key].label,
       tokenSet: GATEWAYS[key].hasToken(),
+      depositReady: GATEWAYS[key].canDeposit(),
+      payoutReady: GATEWAYS[key].canPayout(),
+      fields: GATEWAYS[key].credentialFields.map((f) => ({ field: f.field, label: f.label, set: Boolean(integration(f.field as IntegrationField)) })),
       depositLive: choice.deposit === key,
       payoutLive: choice.payout === key,
     })),
@@ -103,8 +114,9 @@ export async function saveGatewayChoice(patch: Partial<GatewayChoice>) {
   const next: GatewayChoice = { ...gatewayChoice(), ...patch };
   for (const [what, pick] of Object.entries(next) as [keyof GatewayChoice, GatewayPick][]) {
     if (pick === "off") continue;
-    if (!GATEWAYS[pick].hasToken()) {
-      throw new ApiError(400, `${GATEWAYS[pick].label} has no API token yet - save it in Admin -> Integrations first, then make it live for ${what}s.`);
+    const ready = what === "deposit" ? GATEWAYS[pick].canDeposit() : GATEWAYS[pick].canPayout();
+    if (!ready) {
+      throw new ApiError(400, `${GATEWAYS[pick].label} has no API key for ${what}s yet - paste it on its card first, then make it live for ${what}s.`);
     }
   }
   const value = JSON.stringify(next);

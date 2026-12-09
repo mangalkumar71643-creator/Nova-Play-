@@ -7,6 +7,7 @@ import { prisma } from "../db/prismaClient";
 import { assertCanTransact, assertWithinDepositLimits } from "../services/responsibleGamblingService";
 import * as rupayex from "../services/rupayexService";
 import qopay from "../services/qopayService";
+import sunpay from "../services/sunpayService";
 import * as gateways from "../services/gatewayService";
 import { env } from "../config/env";
 import { depositNumberOf, depositUtrOf, withdrawableOf } from "../services/depositService";
@@ -147,6 +148,19 @@ router.post(
     // RupayEx and QO Pay orders only: a StockPay order is never settled (or credited) again.
     const { results } = await gateways.confirmUpiDeposits(userId, sessionId);
     res.json({ results, wallet: await buildWalletView(userId) });
+  })
+);
+
+/**
+ * SunPay's webhook (it has no return URL and no pay-in status call): the body is signed (x-signature, HMAC-SHA256 of the raw
+ * bytes), and nothing is read from it until the signature checks out (sunpayService.ts).
+ */
+router.post(
+  "/sunpay/webhook",
+  asyncHandler(async (req, res) => {
+    const rawBody = (req as unknown as { rawBody?: Buffer }).rawBody;
+    const out = await sunpay.handleWebhook(rawBody ? rawBody.toString("utf8") : "", String(req.header("x-signature") ?? ""));
+    res.status(out.status).type("text/plain").send(out.body);
   })
 );
 

@@ -24,6 +24,7 @@ const gateway = createGateway({
   returnPath: "/wallet/qopay/return",
   payoutNeedsPhone: false,
   minPayout: 200,
+  credentialFields: [{ field: "qopayToken", label: "API token" }],
   hasBalanceApi: false,
 });
 

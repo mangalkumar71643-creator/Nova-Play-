@@ -104,7 +104,15 @@ app.use((req, _res, next) => {
 });
 
 // Room for popup images uploaded from the admin panel (base64, already shrunk by the panel).
-app.use(express.json({ limit: "4mb" }));
+// SunPay signs the exact bytes of its webhook body, so that route's raw body is kept beside the parsed one.
+app.use(
+  express.json({
+    limit: "4mb",
+    verify: (req, _res, buf) => {
+      if ((req as { url?: string }).url?.includes("/sunpay/webhook")) (req as { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 // RupayEx may post its payment callback as a form.
 app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 app.use(express.static(resolve(__dirname, "../public")));

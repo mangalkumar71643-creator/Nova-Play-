@@ -5,11 +5,11 @@
  * gateways, which import the settings loader.
  *
  * Stored in the Setting table under "paymentGateways" as
- * {"deposit": "rupayex" | "qopay" | "off", "payout": "rupayex" | "qopay" | "off"}.
+ * {"deposit": "rupayex" | "qopay" | "sunpay" | "off", "payout": "rupayex" | "qopay" | "sunpay" | "off"}.
  * Not set (or unreadable): RupayEx for both, as before QO Pay existed.
  */
 export const GATEWAY_SETTING_KEY = "paymentGateways";
-export const GATEWAY_KEYS = ["rupayex", "qopay"] as const;
+export const GATEWAY_KEYS = ["rupayex", "qopay", "sunpay"] as const;
 export type GatewayKey = (typeof GATEWAY_KEYS)[number];
 export type GatewayPick = GatewayKey | "off";
 export interface GatewayChoice {

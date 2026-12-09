@@ -26,7 +26,7 @@ import { bonusFor, getDepositBonusConfig, getDepositOffer } from "./depositBonus
  * StockPay "ord_…"), else "NP-" and the start of the row's id.
  */
 export function depositNumberOf(t: { id: string; provider: string | null; providerReferenceId: string | null }): string {
-  if ((t.provider === "rupayex" || t.provider === "qopay" || t.provider === "stockpay" || t.provider === "stockpay_live") && t.providerReferenceId) return t.providerReferenceId;
+  if ((t.provider === "rupayex" || t.provider === "qopay" || t.provider === "sunpay" || t.provider === "stockpay" || t.provider === "stockpay_live") && t.providerReferenceId) return t.providerReferenceId;
   return `NP-${t.id.replace(/-/g, "").slice(0, 10).toUpperCase()}`;
 }
 

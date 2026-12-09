@@ -21,6 +21,10 @@ export const INTEGRATION_FIELDS = {
   smsFallbackRoute: { env: "SMS_FALLBACK_ROUTE", secret: false },
   rupayexToken: { env: "RUPAYEX_TOKEN", secret: true },
   qopayToken: { env: "QOPAY_TOKEN", secret: true },
+  sunpayPayinKey: { env: "SUNPAY_PAYIN_API_KEY", secret: true },
+  sunpayPayinSecret: { env: "SUNPAY_PAYIN_API_SECRET", secret: true },
+  sunpayPayoutKey: { env: "SUNPAY_PAYOUT_API_KEY", secret: true },
+  sunpayPayoutSecret: { env: "SUNPAY_PAYOUT_API_SECRET", secret: true },
 } as const;
 export type IntegrationField = keyof typeof INTEGRATION_FIELDS;
 const FIELD_NAMES = Object.keys(INTEGRATION_FIELDS) as IntegrationField[];

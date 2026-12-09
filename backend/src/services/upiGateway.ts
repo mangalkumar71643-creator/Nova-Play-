@@ -47,9 +47,9 @@ export const MIN_UPI_DEPOSIT = 100;
 export const MAX_UPI_DEPOSIT = 50_000;
 
 /** RUPAYEX_PILOT_PHONES="*" opens deposits to every player - for the owner's own testing only, set back to the numbers after. */
-const openToAll = () => (process.env.RUPAYEX_PILOT_PHONES ?? "").trim() === "*";
+export const openToAll = () => (process.env.RUPAYEX_PILOT_PHONES ?? "").trim() === "*";
 
-function allowedPhones(): string[] {
+export function allowedPhones(): string[] {
   return `${process.env.RUPAYEX_PILOT_PHONES ?? ""},${process.env.STOCKPAY_TEST_PHONES ?? ""}`
     .split(/[\s,]+/)
     .map((p) => p.replace(/\D/g, "").slice(-10))
@@ -58,7 +58,7 @@ function allowedPhones(): string[] {
 
 // Bank names for the commonest IFSC prefixes; the company wants a bank name with
 // every bank payout. Anything else is sent as its IFSC bank code.
-const BANKS: Record<string, string> = {
+export const BANKS: Record<string, string> = {
   SBIN: "State Bank of India", HDFC: "HDFC Bank", ICIC: "ICICI Bank", UTIB: "Axis Bank", PUNB: "Punjab National Bank",
   BARB: "Bank of Baroda", CNRB: "Canara Bank", UBIN: "Union Bank of India", KKBK: "Kotak Mahindra Bank", IDIB: "Indian Bank",
   BKID: "Bank of India", IOBA: "Indian Overseas Bank", CBIN: "Central Bank of India", MAHB: "Bank of Maharashtra", UCBA: "UCO Bank",
@@ -93,6 +93,8 @@ export interface GatewayConfig {
   minPayout: number;
   /** Whether the company has a wallet-balance endpoint (RupayEx yes, QO Pay no). */
   hasBalanceApi: boolean;
+  /** Integration field(s) holding the credential, shown as boxes on the Payment Gateways card. */
+  credentialFields: { field: string; label: string }[];
 }
 
 export function createGateway(cfg: GatewayConfig) {
@@ -653,6 +655,11 @@ return {
   walletBalance,
   sweep,
   hasToken: () => Boolean(token()),
+  /** Whether new deposits / new payouts can be made live: one token serves both for these companies. */
+  canDeposit: () => Boolean(token()),
+  canPayout: () => Boolean(token()),
+  /** The admin-panel boxes that hold this company's credentials (Integrations field names). */
+  credentialFields: cfg.credentialFields,
 };
 }
 

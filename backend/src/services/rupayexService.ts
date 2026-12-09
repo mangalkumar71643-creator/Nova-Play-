@@ -21,6 +21,7 @@ const gateway = createGateway({
   returnPath: "/wallet/rupayex/return",
   payoutNeedsPhone: true,
   minPayout: 1,
+  credentialFields: [{ field: "rupayexToken", label: "API token" }],
   hasBalanceApi: true,
 });
 

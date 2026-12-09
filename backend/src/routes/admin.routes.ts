@@ -651,7 +651,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const before = await prisma.transaction.findUniqueOrThrow({ where: { id: req.params.id }, select: { status: true, userId: true, amount: true, provider: true } });
     const gateway = gateways.gatewayOf(before.provider);
-    if (!gateway) throw new ApiError(400, "Only RupayEx or QO Pay deposits can be checked with the payment company.");
+    if (!gateway) throw new ApiError(400, "Only RupayEx, QO Pay or SunPay deposits can be checked.");
     const result = await gateway.adminRecheckDeposit(req.params.id);
     // Credited just now (not already before): tell the player.
     if (before.status !== "COMPLETED" && result.status === "COMPLETED") {
@@ -1415,7 +1415,7 @@ router.get("/payment-gateways", (_req, res) => {
   res.json(gateways.gatewaysView());
 });
 const gatewayChoiceSchema = z
-  .object({ deposit: z.enum(["rupayex", "qopay", "off"]).optional(), payout: z.enum(["rupayex", "qopay", "off"]).optional() })
+  .object({ deposit: z.enum(["rupayex", "qopay", "sunpay", "off"]).optional(), payout: z.enum(["rupayex", "qopay", "sunpay", "off"]).optional() })
   .strict()
   .refine((v) => v.deposit !== undefined || v.payout !== undefined, "Nothing to change.");
 router.put(

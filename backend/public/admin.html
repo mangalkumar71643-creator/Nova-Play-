@@ -1276,6 +1276,7 @@
           <div class="item-meta" style="line-height:1.7;">
             <b>RupayEx</b> — UPI deposits and bank payouts; it takes its own fee out of each payout.<br/>
             <b>QO Pay</b> — UPI deposits (fee 6%, ₹100 to ₹50,000), bank payouts only (3% + ₹6, at least ₹200; no UPI payout). It has no balance API: see its merchant panel.<br/>
+            <b>SunPay</b> — UPI deposits and bank payouts, with a pay-in key/secret and a separate payout key/secret. A pay-in is credited only when SunPay's signed webhook arrives (SunPay has no pay-in status check): if a player paid and it did not arrive, look the order up in SunPay's panel and credit it by hand. Every order already carries its webhook address; you may also save <b>https://novaplay-server.vercel.app/api/wallet/sunpay/webhook</b> as the default webhook in SunPay's Merchant info.<br/>
             The fee is the company's, shown on each withdrawal after it is sent.
           </div>
         </div>
@@ -1363,6 +1364,15 @@
           <div class="item-title" style="margin:14px 0 6px;">QO Pay (UPI deposits &amp; bank payouts)</div>
           <div id="intStatus_qopayToken" class="item-meta"></div>
           <div class="form-row"><input id="int_qopayToken" type="password" autocomplete="off" placeholder="QO Pay API token (from its merchant panel)" /></div>
+          <div class="item-title" style="margin:14px 0 6px;">SunPay (UPI deposits &amp; bank payouts)</div>
+          <div id="intStatus_sunpayPayinKey" class="item-meta"></div>
+          <div class="form-row"><input id="int_sunpayPayinKey" type="password" autocomplete="off" placeholder="SunPay pay-in API key" /></div>
+          <div id="intStatus_sunpayPayinSecret" class="item-meta"></div>
+          <div class="form-row"><input id="int_sunpayPayinSecret" type="password" autocomplete="off" placeholder="SunPay pay-in API secret" /></div>
+          <div id="intStatus_sunpayPayoutKey" class="item-meta"></div>
+          <div class="form-row"><input id="int_sunpayPayoutKey" type="password" autocomplete="off" placeholder="SunPay payout API key" /></div>
+          <div id="intStatus_sunpayPayoutSecret" class="item-meta"></div>
+          <div class="form-row"><input id="int_sunpayPayoutSecret" type="password" autocomplete="off" placeholder="SunPay payout API secret" /></div>
           <div class="form-row"><button class="btn" id="intSaveBtn">Save keys</button></div>
           <div class="item-meta" id="intResult"></div>
         </div>
@@ -1506,7 +1516,8 @@
   function setToken(t) { localStorage.setItem(TOKEN_KEY, t); token = t; }
   function clearToken() { localStorage.removeItem(TOKEN_KEY); token = null; }
 
-  function gwName(p) { return p === 'qopay' ? 'QO Pay' : p === 'rupayex' ? 'RupayEx' : '—'; }
+  var GW_NAMES = { rupayex: 'RupayEx', qopay: 'QO Pay', sunpay: 'SunPay' };
+  function gwName(p) { return GW_NAMES[p] || '—'; }
   function escapeHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -2046,11 +2057,11 @@
     var fee = Number(w.fee || 0);
     var payout = Math.round((Number(w.amount) - fee) * 100) / 100;
     // Sent with RupayEx: it pays and reports back, so only a status check is offered.
-    var gwKey = (w.provider === 'rupayex' || w.provider === 'qopay') ? w.provider : null;
-    var gwLabel = gwKey === 'qopay' ? 'QO Pay' : 'RupayEx';
+    var gwKey = GW_NAMES[w.provider] ? w.provider : null;
+    var gwLabel = gwKey ? GW_NAMES[gwKey] : 'RupayEx';
     var viaRupayex = !!gwKey;
     var liveGw = gwView && gwView.choice ? gwView.choice.payout : 'rupayex';
-    var liveGwLabel = liveGw === 'qopay' ? 'QO Pay' : 'RupayEx';
+    var liveGwLabel = GW_NAMES[liveGw] || 'RupayEx';
     var providerFee = w.providerFee != null ? Number(w.providerFee) : null;
     var actions = w.status !== 'PENDING' ? ''
       : viaRupayex
@@ -2124,7 +2135,7 @@
     var balEl = document.getElementById('rupayexBalance');
     if (liveP === 'off') balEl.innerHTML = 'Withdrawals are switched off in Payment Gateways: they wait for you (Paid by hand).';
     else api('/admin/' + liveP + '/balance').then(function (b) {
-      var nm = liveP === 'qopay' ? 'QO Pay' : 'RupayEx';
+      var nm = GW_NAMES[liveP] || 'RupayEx';
       balEl.innerHTML = 'Live for withdrawals: <b>' + nm + '</b>. ' + (!b.configured
         ? nm + ': no API token yet (Settings → keys).'
         : b.balance != null ? nm + ' wallet balance: <b>' + fmtMoney(b.balance) + '</b>' : nm + ' balance unavailable: ' + escapeHtml(b.error || ''));
@@ -2156,7 +2167,7 @@
                 .catch(function (err) { showAlert(err.message); loadWithdrawals(); });
             });
           } else if (action === 'gw-status') {
-            var gwS = btn.getAttribute('data-gw'), gwSL = gwS === 'qopay' ? 'QO Pay' : 'RupayEx';
+            var gwS = btn.getAttribute('data-gw'), gwSL = GW_NAMES[gwS] || 'RupayEx';
             btn.disabled = true;
             api('/admin/withdrawals/' + id + '/' + gwS + '-status', { method: 'POST' })
               .then(function (r) {
@@ -2166,7 +2177,7 @@
               })
               .catch(function (err) { showAlert(err.message); loadWithdrawals(); });
           } else if (action === 'gw-paid' || action === 'gw-refund') {
-            var paid = action === 'gw-paid', gwP = btn.getAttribute('data-gw'), gwPL = gwP === 'qopay' ? 'QO Pay' : 'RupayEx';
+            var paid = action === 'gw-paid', gwP = btn.getAttribute('data-gw'), gwPL = GW_NAMES[gwP] || 'RupayEx';
             askConfirm(paid
               ? 'Only if ' + gwPL + '\'s dashboard shows this payout as paid: mark the withdrawal paid?'
               : 'Only if ' + gwPL + '\'s dashboard shows this payout as failed, rejected or never received: refund the full amount to the player\'s balance? If ' + gwPL + ' pays it later, the player is paid twice.'
@@ -2218,7 +2229,7 @@
           '</div>' +
           '<div style="text-align:right;flex:0 0 auto;">' +
             '<span class="pill ' + statusClass + '">' + d.status + '</span>' +
-            (d.provider === 'stockpay_live' || d.provider === 'rupayex' || d.provider === 'qopay'
+            (d.provider === 'stockpay_live' || GW_NAMES[d.provider]
               ? '<br/><span class="pill approved" style="display:inline-block;margin-top:6px;">LIVE ₹</span>'
               : '<br/><span class="pill" style="display:inline-block;margin-top:6px;">TEST</span>') +
             (stuck && !d.reversedAt ? '<br/><span class="pill failed" style="display:inline-block;margin-top:6px;">STUCK &gt;30m</span>' : '') +
@@ -2283,16 +2294,16 @@
     var name = [u.firstName, u.lastName].filter(Boolean).join(' ') || '—';
     var statusText = d.reversedAt ? 'REVERSED' : d.status === 'COMPLETED' ? 'CREDITED' : d.status;
     var statusClass = d.reversedAt || d.status === 'FAILED' ? 'failed' : d.status === 'COMPLETED' ? 'approved' : 'pending';
-    var who = (d.provider === 'rupayex' || d.provider === 'qopay') ? gwName(d.provider) : d.provider === 'admin-manual' ? 'Manual (admin)' : (d.provider || '—');
+    var who = GW_NAMES[d.provider] ? gwName(d.provider) : d.provider === 'admin-manual' ? 'Manual (admin)' : (d.provider || '—');
     return '<div class="item"><div class="item-top"><div>' +
       '<div class="item-title">' + fmtMoney(d.amount) + ' — ' + escapeHtml(name) + ' (UID ' + (u.uid || '—') + ')</div>' +
       '<div class="item-meta">Deposit no. <b>' + escapeHtml(d.depositNo) + '</b> · ' + escapeHtml(who) + ' · ' + new Date(d.createdAt).toLocaleString() + '</div>' +
       '<div class="item-meta">UTR: ' + escapeHtml(d.utr || '— not known yet') + '</div>' +
       '<div class="item-meta" id="track-' + escapeHtml(d.id) + '"></div>' +
       '</div><div style="text-align:right;flex:0 0 auto;"><span class="pill ' + statusClass + '">' + statusText + '</span></div></div>' +
-      ((d.provider === 'rupayex' || d.provider === 'qopay' || (!d.reversedAt && (d.status === 'COMPLETED' || d.status === 'PENDING')))
+      ((GW_NAMES[d.provider] || (!d.reversedAt && (d.status === 'COMPLETED' || d.status === 'PENDING')))
         ? '<div class="item-actions">' +
-            ((d.provider === 'rupayex' || d.provider === 'qopay') ? '<button class="icon-btn view" data-action="recheck" data-id="' + escapeHtml(d.id) + '">Check with ' + gwName(d.provider) + '</button>' : '') +
+            (GW_NAMES[d.provider] ? '<button class="icon-btn view" data-action="recheck" data-id="' + escapeHtml(d.id) + '">Check with ' + gwName(d.provider) + '</button>' : '') +
             (!d.reversedAt && (d.status === 'COMPLETED' || d.status === 'PENDING')
               ? ' <button class="icon-btn ban" data-action="reverse" data-id="' + escapeHtml(d.id) + '" data-amount="' + Number(d.amount) + '" data-status="' + d.status + '">' + (d.status === 'COMPLETED' ? 'Reverse (take back)' : 'Void') + '</button>'
               : '') +
@@ -3927,7 +3938,7 @@
   function probDepositRowHtml(d) {
     return '<div class="item" data-prob-dep="' + escapeHtml(d.id) + '">' +
       '<div class="item-title">' + fmtMoney(d.amount) + ' deposit — deposit no. ' + escapeHtml(d.depositNo) + '</div>' +
-      '<div class="item-meta">Payment page opened ' + probAge(d.createdAt) + ' ago, not paid yet' + ((d.provider === 'rupayex' || d.provider === 'qopay') ? ' · ' + gwName(d.provider) : ' · StockPay (switched off)') + '</div>' +
+      '<div class="item-meta">Payment page opened ' + probAge(d.createdAt) + ' ago, not paid yet' + (GW_NAMES[d.provider] ? ' · ' + gwName(d.provider) : ' · StockPay (switched off)') + '</div>' +
       probPlayerHtml(d) +
       '<div class="item-meta" data-prob-result style="margin-top:6px;"></div>' +
       '<div class="item-actions"><button class="icon-btn view" data-prob-act="fix">Check &amp; fix</button> ' +
@@ -6209,7 +6220,7 @@
   }
   document.getElementById('smsGwRefresh').addEventListener('click', loadSmsGateway);
 
-  var INT_FIELDS = ['smsApiKey', 'smsRoute', 'smsFallbackRoute', 'smsSenderId', 'smsTemplateId', 'smsWaMessageId', 'smsWaPhoneNumberId', 'rupayexToken', 'qopayToken'];
+  var INT_FIELDS = ['smsApiKey', 'smsRoute', 'smsFallbackRoute', 'smsSenderId', 'smsTemplateId', 'smsWaMessageId', 'smsWaPhoneNumberId', 'rupayexToken', 'qopayToken', 'sunpayPayinKey', 'sunpayPayinSecret', 'sunpayPayoutKey', 'sunpayPayoutSecret'];
   function showIntegrations(view) {
     INT_FIELDS.forEach(function (name) {
       var f = view[name] || {};
@@ -6241,9 +6252,10 @@
   });
 
   // ---------- Payment gateways: which company is live for deposits and payouts ----------
-  function gwOptions(selectEl, view, current) {
+  function gwOptions(selectEl, view, current, readyKey) {
     selectEl.innerHTML = view.gateways.map(function (g) {
-      return '<option value="' + g.key + '"' + (g.tokenSet ? '' : ' disabled') + '>' + escapeHtml(g.label) + (g.tokenSet ? '' : ' (no API token yet)') + '</option>';
+      var ready = g[readyKey] !== false;
+      return '<option value="' + g.key + '"' + (ready ? '' : ' disabled') + '>' + escapeHtml(g.label) + (ready ? '' : ' (add its keys first)') + '</option>';
     }).join('') + '<option value="off">Off (paused)</option>';
     selectEl.value = current;
   }
@@ -6254,29 +6266,30 @@
       var pay = g.payoutLive ? '<span style="color:#7dffb0;font-weight:800;">LIVE</span>' : '<span style="color:#ff8a8a;font-weight:800;">OFF</span>';
       return '<div class="item"><div class="item-top"><div>' +
         '<div class="item-title">' + escapeHtml(g.label) + '</div>' +
-        '<div class="item-meta">API token: ' + (g.tokenSet ? '<b>saved</b>' : '<b style="color:#ffb86b;">not set</b>') + '</div>' +
-        '<div class="item-meta">Deposits: ' + dep + ' &nbsp;·&nbsp; Withdrawals: ' + pay + '</div>' +
-        '<div class="form-row" style="margin-top:10px;"><input id="gwTok_' + g.key + '" type="password" autocomplete="off" placeholder="' + escapeHtml(g.label) + ' API token — paste here" /></div>' +
-        '<div class="form-row"><button class="btn gw-tok-save" data-gw="' + g.key + '">' + (g.tokenSet ? 'Change token' : 'Save token') + '</button></div>' +
+        '<div class="item-meta">Keys: ' + (g.fields.every(function (f) { return f.set; }) ? '<b>all saved</b>' : '<b style="color:#ffb86b;">' + g.fields.filter(function (f) { return f.set; }).length + ' of ' + g.fields.length + ' saved</b>') + '</div>' +
+        '<div class="item-meta">Deposits: ' + dep + (g.depositReady ? '' : ' <i>(needs its keys)</i>') + ' &nbsp;·&nbsp; Withdrawals: ' + pay + (g.payoutReady ? '' : ' <i>(needs its keys)</i>') + '</div>' +
+        g.fields.map(function (f) {
+          return '<div class="item-meta" style="margin-top:8px;">' + escapeHtml(f.label) + ': ' + (f.set ? '<b>saved</b>' : '<b style="color:#ffb86b;">not set</b>') + '</div>' +
+            '<div class="form-row"><input class="gw-field" data-field="' + f.field + '" type="password" autocomplete="off" placeholder="' + escapeHtml(g.label + ' ' + f.label + (f.set ? ' — type to change' : ' — paste here')) + '" /></div>';
+        }).join('') +
+        '<div class="form-row"><button class="btn gw-tok-save" data-gw="' + g.key + '">Save ' + escapeHtml(g.label) + ' keys</button></div>' +
         '</div></div></div>';
     }).join('');
-    gwOptions(document.getElementById('gwDeposit'), view, view.choice.deposit);
-    gwOptions(document.getElementById('gwPayout'), view, view.choice.payout);
+    gwOptions(document.getElementById('gwDeposit'), view, view.choice.deposit, 'depositReady');
+    gwOptions(document.getElementById('gwPayout'), view, view.choice.payout, 'payoutReady');
   }
   document.getElementById('gwCompanies').addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('.gw-tok-save') : null;
     if (!btn) return;
-    var key = btn.getAttribute('data-gw');
-    var input = document.getElementById('gwTok_' + key);
+    var card = btn.closest('.item');
     var out = document.getElementById('gwResult');
-    var v = input.value.trim();
-    if (!v) { out.textContent = 'Paste the API token in the box first.'; return; }
     var body = {};
-    body[key === 'qopay' ? 'qopayToken' : 'rupayexToken'] = v;
+    card.querySelectorAll('.gw-field').forEach(function (inp) { var v = inp.value.trim(); if (v) body[inp.getAttribute('data-field')] = v; });
+    if (!Object.keys(body).length) { out.textContent = 'Paste at least one key in a box first.'; return; }
     btn.disabled = true;
-    out.textContent = 'Saving token…';
+    out.textContent = 'Saving keys…';
     api('/admin/integrations', { method: 'PUT', body: JSON.stringify(body) })
-      .then(function () { out.innerHTML = '<span style="color:#7dffb0;">Token saved. Now choose it below and press Save.</span>'; return loadGateways(); })
+      .then(function () { out.innerHTML = '<span style="color:#7dffb0;">Keys saved. Now choose the company below and press Save.</span>'; return loadGateways(); })
       .catch(function (err) { if (err.authError) doLogout(); else out.innerHTML = '<span style="color:#ff8a8a;">' + escapeHtml(err.message) + '</span>'; })
       .finally(function () { btn.disabled = false; });
   });
@@ -6287,7 +6300,7 @@
     var btn = this;
     var out = document.getElementById('gwResult');
     var dep = document.getElementById('gwDeposit').value, pay = document.getElementById('gwPayout').value;
-    var name = function (k) { return k === 'off' ? 'OFF (paused)' : k === 'qopay' ? 'QO Pay' : 'RupayEx'; };
+    var name = function (k) { return k === 'off' ? 'OFF (paused)' : (GW_NAMES[k] || k); };
     askConfirm('Save this?\n\nNew deposits: ' + name(dep) + '\nNew withdrawals: ' + name(pay) + '\n\nPlayers see it straight away. Deposits and withdrawals already open stay with the company that took them.').then(function (ok) {
       if (!ok) return;
       btn.disabled = true;

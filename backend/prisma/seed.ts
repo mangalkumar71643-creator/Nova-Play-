@@ -134,6 +134,12 @@ async function ensureStockpayOrderIndex() {
       ON "Transaction" (type, "providerReferenceId")
       WHERE provider = 'qopay';
     `);
+    // SunPay (sunpayService.ts): the same rule.
+    await prisma.$executeRawUnsafe(`
+      CREATE UNIQUE INDEX IF NOT EXISTS novaplay_sunpay_order
+      ON "Transaction" (type, "providerReferenceId")
+      WHERE provider = 'sunpay';
+    `);
   } catch (err) {
     console.error("Could not create the StockPay order index (duplicate rows?):", err);
   }
