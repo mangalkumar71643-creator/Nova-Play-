@@ -119,6 +119,12 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   red-brown rim (the bevel darkens the lower edges to near black), and the Mines pieces' black drop shadows are turned red-brown. In the panel:
   button text **PLAY**, the game, "Remove background" on (checked through the real panel: nothing visible cleared, and each one alone on Home
   at 390 x 844 with its PLAY opening the game). Build one with `node scripts/art/build.js hot-slides/mines-2`, or all with `hot-slides`.
+* `hot-slides/roulette-1..3.js`, `sevenupdown-1..3.js`, `baccarat-1..3.js`, `garudagold-1..3.js`, `redbutton-1..3.js` are three more Home Slider
+  slides each (15) for Roulette, 7 Up Down, Baccarat, Garuda Gold and Red Button, same rules as above (`assets/promo/<roulette|seven-up-down|baccarat|
+  garuda-gold|red-button>-slide-<1|2|3>.webp` + `.png` to upload). `_casino.js` draws the wheel, chips and dice. Every figure is the game's own:
+  Roulette one number 36.26x / a colour 2.01x; 7 Up Down Down or Up 2.35x, Seven 5.88x, one exact total (2 or 12) 35.28x; Baccarat Player 1.98x,
+  Banker 1.92x, Tie 10.27x, Pair 12.74x (the shared 98%); Garuda Gold coins x1 to x500 (3x3, 5 lines); Red Button switches 2x / 10x / 100x / 250x
+  at the game's 90% return (chance = 0.9 / multiplier). Build one: `node scripts/art/build.js hot-slides/roulette-1`.
 * `cutout_white.py` turns a slide the owner had re-made sharper by an image tool (a JPG on white) into a transparent PNG for the Home
   Slider: the white is un-blended away (glows and sparkles stay as see-through gold), while shapes stay solid (whatever a solid outline
   encloses, small convex pieces such as chips and gems filled to their hull, lone white diamonds filled to theirs); shadows turn
