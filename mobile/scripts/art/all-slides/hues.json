@@ -1,0 +1,471 @@
+{
+"airship": {
+"hue": 0.083,
+"size": [
+332,
+332
+]
+},
+"andar-bahar": {
+"hue": 0.083,
+"size": [
+326,
+355
+]
+},
+"aviator": {
+"hue": 0.083,
+"size": [
+332,
+348
+]
+},
+"baccarat": {
+"hue": 0.083,
+"size": [
+326,
+326
+]
+},
+"big-catch": {
+"hue": 0.542,
+"size": [
+329,
+345
+]
+},
+"bison-ways": {
+"hue": 0.042,
+"size": [
+342,
+350
+]
+},
+"blackjack": {
+"hue": 0.042,
+"size": [
+318,
+326
+]
+},
+"bomb-squad": {
+"hue": 0.083,
+"size": [
+323,
+336
+]
+},
+"book-of-pharaoh": {
+"hue": 0.042,
+"size": [
+317,
+332
+]
+},
+"bull-wheel": {
+"hue": 0.042,
+"size": [
+342,
+350
+]
+},
+"candy-blast": {
+"hue": 0.875,
+"size": [
+336,
+347
+]
+},
+"casino-holdem": {
+"hue": 0.0,
+"size": [
+331,
+341
+]
+},
+"chicken-road": {
+"hue": 0.083,
+"size": [
+323,
+339
+]
+},
+"coin-flip": {
+"hue": 0.083,
+"size": [
+323,
+337
+]
+},
+"color-ball": {
+"hue": 0.083,
+"size": [
+338,
+342
+]
+},
+"cosmonaut": {
+"hue": 0.625,
+"size": [
+332,
+330
+]
+},
+"cricket-x": {
+"hue": 0.083,
+"size": [
+316,
+348
+]
+},
+"diamonds": {
+"hue": 0.708,
+"size": [
+328,
+328
+]
+},
+"dice-duel": {
+"hue": 0.958,
+"size": [
+335,
+337
+]
+},
+"dice": {
+"hue": 0.583,
+"size": [
+338,
+332
+]
+},
+"dragon-tiger": {
+"hue": 0.042,
+"size": [
+331,
+355
+]
+},
+"dragon-tower": {
+"hue": 0.083,
+"size": [
+330,
+339
+]
+},
+"fishermans-catch": {
+"hue": 0.583,
+"size": [
+342,
+332
+]
+},
+"five-d-lottery": {
+"hue": 0.125,
+"size": [
+474,
+549
+]
+},
+"fortune-six": {
+"hue": 0.083,
+"size": [
+429,
+466
+]
+},
+"fruit-machine": {
+"hue": 0.042,
+"size": [
+336,
+349
+]
+},
+"garuda-gold": {
+"hue": 0.083,
+"size": [
+342,
+350
+]
+},
+"gates-of-zeus": {
+"hue": 0.583,
+"size": [
+336,
+332
+]
+},
+"gem-wheel": {
+"hue": 0.083,
+"size": [
+342,
+350
+]
+},
+"goal-rush": {
+"hue": 0.542,
+"size": [
+316,
+345
+]
+},
+"golden-aces": {
+"hue": 0.042,
+"size": [
+317,
+347
+]
+},
+"hilo": {
+"hue": 0.042,
+"size": [
+326,
+341
+]
+},
+"jaguar-temple": {
+"hue": 0.083,
+"size": [
+342,
+350
+]
+},
+"jhandi-munda": {
+"hue": 0.042,
+"size": [
+430,
+466
+]
+},
+"k3-lottery": {
+"hue": 0.125,
+"size": [
+502,
+548
+]
+},
+"keno": {
+"hue": 0.583,
+"size": [
+335,
+328
+]
+},
+"kismat-tota": {
+"hue": 0.75,
+"size": [
+342,
+350
+]
+},
+"limbo": {
+"hue": 0.75,
+"size": [
+328,
+332
+]
+},
+"lucky-cups": {
+"hue": 0.083,
+"size": [
+338,
+336
+]
+},
+"lucky-wheel": {
+"hue": 0.083,
+"size": [
+338,
+337
+]
+},
+"mango-mela": {
+"hue": 0.042,
+"size": [
+342,
+350
+]
+},
+"mines": {
+"hue": 0.583,
+"size": [
+338,
+339
+]
+},
+"money-coming": {
+"hue": 0.042,
+"size": [
+317,
+349
+]
+},
+"neon-777": {
+"hue": 0.833,
+"size": [
+342,
+349
+]
+},
+"night-racer": {
+"hue": 0.625,
+"size": [
+329,
+330
+]
+},
+"penalty-hero": {
+"hue": 0.583,
+"size": [
+330,
+337
+]
+},
+"plinko": {
+"hue": 0.708,
+"size": [
+335,
+332
+]
+},
+"pump": {
+"hue": 0.708,
+"size": [
+338,
+337
+]
+},
+"red-button": {
+"hue": 0.0,
+"size": [
+342,
+350
+]
+},
+"ring-gauntlet": {
+"hue": 0.792,
+"size": [
+342,
+350
+]
+},
+"rocket": {
+"hue": 0.583,
+"size": [
+332,
+345
+]
+},
+"roulette": {
+"hue": 0.083,
+"size": [
+331,
+326
+]
+},
+"royal-gems": {
+"hue": 0.917,
+"size": [
+342,
+347
+]
+},
+"scratch-card": {
+"hue": 0.0,
+"size": [
+328,
+337
+]
+},
+"seven-up-down": {
+"hue": 0.333,
+"size": [
+338,
+328
+]
+},
+"sky-jet": {
+"hue": 0.042,
+"size": [
+316,
+330
+]
+},
+"teen-patti-club": {
+"hue": 0.083,
+"size": [
+342,
+350
+]
+},
+"teen-patti": {
+"hue": 0.083,
+"size": [
+318,
+355
+]
+},
+"three-card-poker": {
+"hue": 0.583,
+"size": [
+326,
+354
+]
+},
+"treasure-dig": {
+"hue": 0.083,
+"size": [
+338,
+344
+]
+},
+"trx-win": {
+"hue": 0.375,
+"size": [
+428,
+466
+]
+},
+"turbo-sevens": {
+"hue": 0.042,
+"size": [
+342,
+350
+]
+},
+"vault-heist": {
+"hue": 0.583,
+"size": [
+330,
+336
+]
+},
+"video-poker": {
+"hue": 0.292,
+"size": [
+318,
+341
+]
+},
+"vortex": {
+"hue": 0.0,
+"size": [
+329,
+348
+]
+},
+"wingo": {
+"hue": 0.083,
+"size": [
+322,
+387
+]
+},
+"wolf-moon": {
+"hue": 0.625,
+"size": [
+342,
+355
+]
+}
+}
