@@ -602,6 +602,153 @@ router.get(
   })
 );
 
+// --- Deposit history: every deposit with its details, who paid, and how many were new vs returning ---
+
+const REAL_DEPOSIT_PROVIDERS = (): string[] => [...gateways.UPI_PROVIDERS, "stockpay_live", MANUAL];
+const IST_MS = 330 * 60_000;
+/** Start of the period in India time; null = since the beginning. */
+function historyFrom(period: string): Date | null {
+  const now = Date.now();
+  const midnightIst = Math.floor((now + IST_MS) / 86_400_000) * 86_400_000 - IST_MS;
+  if (period === "today") return new Date(midnightIst);
+  if (period === "yesterday") return new Date(midnightIst - 86_400_000);
+  if (period === "7d") return new Date(midnightIst - 6 * 86_400_000);
+  if (period === "30d") return new Date(midnightIst - 29 * 86_400_000);
+  return null;
+}
+const depositHistoryQuery = z.object({
+  period: z.enum(["today", "yesterday", "7d", "30d", "all"]).default("30d"),
+  status: z.enum(["PENDING", "COMPLETED", "FAILED"]).optional(),
+  method: z.string().trim().max(30).optional(),
+  q: z.string().trim().max(64).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(5000).default(50),
+});
+router.get(
+  "/deposit-history",
+  asyncHandler(async (req, res) => {
+    const f = depositHistoryQuery.parse(req.query);
+    const real = REAL_DEPOSIT_PROVIDERS();
+    const from = historyFrom(f.period);
+    // Yesterday is a single day: it ends at today's midnight.
+    const to = f.period === "yesterday" ? historyFrom("today") : null;
+    const providers = !f.method || f.method === "all" ? real : f.method === "test" ? ["stockpay"] : real.includes(f.method) ? [f.method] : real;
+    const where: Prisma.TransactionWhereInput = { type: "DEPOSIT", provider: { in: providers } };
+    if (f.status) where.status = f.status;
+    if (from || to) where.createdAt = { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) };
+    if (f.q) {
+      const digits = f.q.replace(/\D/g, "");
+      const or: Prisma.TransactionWhereInput[] = [
+        { providerReferenceId: { equals: f.q, mode: "insensitive" } },
+        { paymentUtr: { equals: f.q, mode: "insensitive" } },
+        { user: { OR: [{ firstName: { contains: f.q, mode: "insensitive" } }, { lastName: { contains: f.q, mode: "insensitive" } }, { email: { contains: f.q, mode: "insensitive" } }] } },
+      ];
+      if (/^\d{4,7}$/.test(f.q)) or.push({ user: { uid: Number(f.q) } });
+      if (digits.length >= 4) or.push({ user: { phone: { contains: digits } } });
+      where.OR = or;
+    }
+    const credited: Prisma.TransactionWhereInput = { ...where, status: "COMPLETED", reversedAt: null };
+    const [total, rows, filteredSum] = await Promise.all([
+      prisma.transaction.count({ where }),
+      prisma.transaction.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (f.page - 1) * f.pageSize,
+        take: f.pageSize,
+        select: { id: true, amount: true, status: true, provider: true, providerReferenceId: true, paymentUtr: true, reversedAt: true, createdAt: true, user: { select: { id: true, ...userSummarySelect } } },
+      }),
+      prisma.transaction.aggregate({ where: credited, _sum: { amount: true }, _count: true }),
+    ]);
+
+    // For each player on this page: which deposit of theirs this is (1st, 2nd, ...), how many they made in all and how much.
+    const userIds = [...new Set(rows.map((r) => r.user.id))];
+    const mine = userIds.length
+      ? await prisma.transaction.findMany({
+          where: { userId: { in: userIds }, type: "DEPOSIT", status: "COMPLETED", reversedAt: null, provider: { in: real } },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, userId: true, amount: true },
+        })
+      : [];
+    const nth = new Map<string, number>();
+    const perUser = new Map<string, { n: number; total: number }>();
+    for (const t of mine) {
+      const u = perUser.get(t.userId) ?? { n: 0, total: 0 };
+      u.n += 1;
+      u.total += Number(t.amount);
+      perUser.set(t.userId, u);
+      nth.set(t.id, u.n);
+    }
+
+    // Summary of the chosen period (real money only), and of everything ever.
+    const realList = Prisma.join(real);
+    const fromD = from ?? new Date(0);
+    const toD = to ?? new Date(Date.now() + 86_400_000);
+    const [sum] = await prisma.$queryRaw<{ n: bigint; total: unknown; people: bigint; new_people: bigint; pending: bigint; failed: bigint }[]>`
+      WITH first AS (
+        SELECT "userId", MIN("createdAt") AS f FROM "Transaction"
+        WHERE type = 'DEPOSIT' AND status = 'COMPLETED' AND "reversedAt" IS NULL AND provider IN (${realList}) GROUP BY "userId")
+      SELECT
+        count(*) FILTER (WHERE t.status = 'COMPLETED' AND t."reversedAt" IS NULL) AS n,
+        coalesce(sum(t.amount) FILTER (WHERE t.status = 'COMPLETED' AND t."reversedAt" IS NULL), 0) AS total,
+        count(DISTINCT t."userId") FILTER (WHERE t.status = 'COMPLETED' AND t."reversedAt" IS NULL) AS people,
+        count(DISTINCT t."userId") FILTER (WHERE t.status = 'COMPLETED' AND t."reversedAt" IS NULL AND first.f >= ${fromD}) AS new_people,
+        count(*) FILTER (WHERE t.status = 'PENDING' AND t."reversedAt" IS NULL) AS pending,
+        count(*) FILTER (WHERE t.status = 'FAILED' OR t."reversedAt" IS NOT NULL) AS failed
+      FROM "Transaction" t LEFT JOIN first ON first."userId" = t."userId"
+      WHERE t.type = 'DEPOSIT' AND t.provider IN (${realList}) AND t."createdAt" >= ${fromD} AND t."createdAt" < ${toD}`;
+    const [all] = await prisma.$queryRaw<{ n: bigint; total: unknown; people: bigint; before: bigint }[]>`
+      SELECT count(*) AS n, coalesce(sum(amount), 0) AS total, count(DISTINCT "userId") AS people,
+        count(DISTINCT "userId") FILTER (WHERE "createdAt" < ${fromD}) AS before
+      FROM "Transaction" WHERE type = 'DEPOSIT' AND status = 'COMPLETED' AND "reversedAt" IS NULL AND provider IN (${realList})`;
+    const players = await prisma.user.count();
+    const people = Number(sum?.people ?? 0);
+    const newPeople = Number(sum?.new_people ?? 0);
+
+    res.json({
+      period: f.period,
+      summary: {
+        deposits: Number(sum?.n ?? 0),
+        amount: Number(sum?.total ?? 0),
+        people,
+        newPeople,
+        returningPeople: Math.max(0, people - newPeople),
+        pending: Number(sum?.pending ?? 0),
+        failed: Number(sum?.failed ?? 0),
+        average: Number(sum?.n ?? 0) ? Math.round((Number(sum?.total ?? 0) / Number(sum?.n ?? 1)) * 100) / 100 : 0,
+        // Everything ever, and how many had already deposited before this period began.
+        allDeposits: Number(all?.n ?? 0),
+        allAmount: Number(all?.total ?? 0),
+        allPeople: Number(all?.people ?? 0),
+        peopleBefore: from ? Number(all?.before ?? 0) : 0,
+        players,
+      },
+      total,
+      page: f.page,
+      pageSize: f.pageSize,
+      filteredAmount: Number(filteredSum._sum.amount ?? 0),
+      filteredCredited: filteredSum._count,
+      rows: rows.map((r) => {
+        const pu = perUser.get(r.user.id);
+        return {
+          id: r.id,
+          createdAt: r.createdAt,
+          amount: Number(r.amount),
+          status: r.status,
+          provider: r.provider,
+          depositNo: depositNumberOf(r),
+          utr: depositUtrOf(r),
+          reversedAt: r.reversedAt,
+          credited: r.status === "COMPLETED" && !r.reversedAt,
+          nth: nth.get(r.id) ?? null,
+          playerDeposits: pu?.n ?? 0,
+          playerTotal: pu ? Math.round(pu.total * 100) / 100 : 0,
+          user: r.user,
+        };
+      }),
+    });
+  })
+);
+
 // --- Deposit tracker: find any deposit, and ask RupayEx about it ---
 
 /**

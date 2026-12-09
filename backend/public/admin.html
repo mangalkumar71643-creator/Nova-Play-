@@ -657,7 +657,42 @@
 
       <div class="panel" id="panel-deposits">
         <h1 class="page-title">Deposits</h1>
-        <div class="page-sub">Find any deposit by its unique number, UTR or UID, see every UPI deposit, and take back test money.</div>
+        <div class="page-sub">The full deposit history with every detail (who, how much, when, which company, UTR), how many people deposited before, plus the tracker to find any deposit and take back test money.</div>
+        <div class="card">
+          <div class="card-head"><h2>Deposit history</h2><button class="btn secondary small" id="dhRefresh">Refresh</button></div>
+          <div class="item-meta" style="margin:-6px 0 12px;">Every deposit that came in, newest first, with who paid, how much, which company, the UTR and deposit number, and whether it was that player's 1st, 2nd, 3rd... deposit. The numbers below count real money that was credited (pending, failed and taken-back deposits are counted separately). Times are shown in India time.</div>
+          <div class="stat-grid" id="dhStats"></div>
+          <div class="form-row" style="flex-wrap:wrap;gap:8px;">
+            <select id="dhPeriod">
+              <option value="today">Today</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="7d">Last 7 days</option>
+              <option value="30d" selected>Last 30 days</option>
+              <option value="all">All time</option>
+            </select>
+            <select id="dhStatus">
+              <option value="">All statuses</option>
+              <option value="COMPLETED">Credited</option>
+              <option value="PENDING">Pending</option>
+              <option value="FAILED">Failed / cancelled</option>
+            </select>
+            <select id="dhMethod">
+              <option value="all">All companies</option>
+              <option value="rupayex">RupayEx</option>
+              <option value="qopay">QO Pay</option>
+              <option value="sunpay">SunPay</option>
+              <option value="stockpay_live">StockPay (old)</option>
+              <option value="admin-manual">Added by hand</option>
+              <option value="test">Test (play money)</option>
+            </select>
+            <input id="dhQuery" placeholder="UID / phone / name / UTR / deposit no." style="max-width:260px;" />
+            <button class="btn" id="dhSearch">Show</button>
+            <button class="btn secondary" id="dhCsv">Download CSV</button>
+          </div>
+          <div class="item-meta" id="dhTotals" style="margin:10px 0;"></div>
+          <div id="dhList"></div>
+          <div class="pagination" id="dhPagination"></div>
+        </div>
         <div class="card">
           <div class="card-head"><h2>Deposit tracker</h2></div>
           <div class="item-meta" style="margin:-6px 0 12px;">Find any deposit by its deposit number (shown to the player with each deposit, e.g. NP… ), its UTR, or the player's UID. "Check with RupayEx" asks RupayEx about that payment right now: if RupayEx says the money was paid but the player's balance didn't get it, it is credited there and then. If RupayEx says it wasn't paid, the money never reached us.</div>
@@ -1762,7 +1797,7 @@
     dashboard: loadDashboard,
     users: function () { loadUsers(1); loadMoneyRecent(); loadResetRequests(); },
     transactions: loadWithdrawals,
-    deposits: loadUpiDeposits,
+    deposits: function () { loadDepositHistory(1); loadUpiDeposits(); },
     sunpay: function () { loadSunpay(); },
     problems: function () { loadProblems(); },
     'player-report': function () { if (document.getElementById('prUid').value.trim()) loadPlayerReport(); },
@@ -2267,6 +2302,79 @@
       '</div>'
     );
   }
+
+  // --- Deposit history ---
+  var dhPage = 1;
+  var DH_SIZE = 50;
+  var DH_METHODS = { rupayex: 'RupayEx', qopay: 'QO Pay', sunpay: 'SunPay', stockpay_live: 'StockPay (old)', stockpay: 'Test (play money)', 'admin-manual': 'Added by hand' };
+  function dhQuery(extra) {
+    var q = { period: document.getElementById('dhPeriod').value, method: document.getElementById('dhMethod').value };
+    var st = document.getElementById('dhStatus').value; if (st) q.status = st;
+    var text = document.getElementById('dhQuery').value.trim(); if (text) q.q = text;
+    for (var k in (extra || {})) q[k] = extra[k];
+    return Object.keys(q).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&');
+  }
+  function dhWhen(d) { return new Date(d).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }); }
+  function dhOrdinal(n) { if (!n) return ''; var s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+  function dhRowHtml(d) {
+    var u = d.user || {};
+    var name = [u.firstName, u.lastName].filter(Boolean).join(' ') || '—';
+    var cls = d.reversedAt ? 'failed' : d.status === 'COMPLETED' ? 'approved' : d.status === 'FAILED' ? 'failed' : 'pending';
+    var label = d.reversedAt ? 'REVERSED' : d.status === 'COMPLETED' ? 'CREDITED' : d.status;
+    var method = DH_METHODS[d.provider] || d.provider || '—';
+    return (
+      '<div class="item"><div class="item-top"><div>' +
+        '<div class="item-title">' + fmtMoney(d.amount) + ' — ' + escapeHtml(name) + '</div>' +
+        '<div class="item-meta">UID ' + (u.uid || '—') + (u.phone ? ' · ' + escapeHtml(u.phone) : '') + (u.email ? ' · ' + escapeHtml(u.email) : '') + '</div>' +
+        '<div class="item-meta">' + dhWhen(d.createdAt) + ' · ' + escapeHtml(method) + '</div>' +
+        '<div class="item-meta">Deposit no: ' + escapeHtml(d.depositNo || '—') + ' · UTR: ' + escapeHtml(d.utr || '—') + '</div>' +
+        '<div class="item-meta">This player: ' + d.playerDeposits + ' credited deposit(s), ' + fmtMoney(d.playerTotal) + ' in all</div>' +
+      '</div><div style="text-align:right;flex:0 0 auto;">' +
+        '<span class="pill ' + cls + '">' + label + '</span>' +
+        (d.nth ? '<br/><span class="pill approved" style="display:inline-block;margin-top:6px;">' + (d.nth === 1 ? 'FIRST DEPOSIT' : dhOrdinal(d.nth) + ' deposit') + '</span>' : '') +
+      '</div></div></div>'
+    );
+  }
+  function loadDepositHistory(page) {
+    dhPage = page || 1;
+    api('/admin/deposit-history?' + dhQuery({ page: dhPage, pageSize: DH_SIZE })).then(function (r) {
+      var m = r.summary;
+      var pct = m.players ? (m.allPeople * 100 / m.players).toFixed(1) : '0';
+      document.getElementById('dhStats').innerHTML =
+        statCardHtml('wallet', 'Deposited (this period)', fmtMoney(m.amount), m.deposits + ' deposit(s), average ' + fmtMoney(m.average)) +
+        statCardHtml('users', 'People who deposited', String(m.people), m.newPeople + ' first-time · ' + m.returningPeople + ' returning') +
+        (r.period === 'all'
+          ? ''
+          : statCardHtml('users', 'Had deposited before this period', String(m.peopleBefore), 'out of ' + m.allPeople + ' who ever deposited')) +
+        statCardHtml('wallet', 'All time deposited', fmtMoney(m.allAmount), m.allDeposits + ' deposit(s) by ' + m.allPeople + ' people') +
+        statCardHtml('users', 'Players who ever deposited', m.allPeople + ' of ' + m.players, pct + '% of all players') +
+        statCardHtml('alert', 'Not credited (this period)', m.pending + ' pending', m.failed + ' failed / taken back');
+      document.getElementById('dhTotals').textContent = 'Showing ' + r.total + ' deposit(s) for these filters. Credited in them: ' + r.filteredCredited + ' deposit(s), ' + fmtMoney(r.filteredAmount) + '.';
+      document.getElementById('dhList').innerHTML = r.rows.length ? r.rows.map(dhRowHtml).join('') : '<div class="empty">No deposits for these filters.</div>';
+      renderPagination('dhPagination', r.page, Math.max(1, Math.ceil(r.total / r.pageSize)), r.total, r.pageSize, loadDepositHistory);
+    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+  }
+  function dhCsvCell(v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function downloadDepositCsv() {
+    api('/admin/deposit-history?' + dhQuery({ page: 1, pageSize: 5000 })).then(function (r) {
+      var head = ['Date (IST)', 'UID', 'Name', 'Phone', 'Email', 'Amount', 'Status', 'Company', 'Deposit no', 'UTR', 'Deposit # of this player', 'Player deposits', 'Player total'];
+      var lines = [head.join(',')].concat(r.rows.map(function (d) {
+        var u = d.user || {};
+        return [dhWhen(d.createdAt), u.uid, [u.firstName, u.lastName].filter(Boolean).join(' '), u.phone, u.email, d.amount, d.reversedAt ? 'REVERSED' : d.status, DH_METHODS[d.provider] || d.provider, d.depositNo, d.utr, d.nth, d.playerDeposits, d.playerTotal].map(dhCsvCell).join(',');
+      }));
+      var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'novaplay-deposits-' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      if (r.total > r.rows.length) showAlert('The file has the newest ' + r.rows.length + ' of ' + r.total + ' deposits. Narrow the period to get the rest.');
+    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+  }
+  ['dhPeriod', 'dhStatus', 'dhMethod'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadDepositHistory(1); }); });
+  document.getElementById('dhSearch').addEventListener('click', function () { loadDepositHistory(1); });
+  document.getElementById('dhQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadDepositHistory(1); });
+  document.getElementById('dhRefresh').addEventListener('click', function () { loadDepositHistory(dhPage); });
+  document.getElementById('dhCsv').addEventListener('click', downloadDepositCsv);
 
   function loadUpiDeposits() {
     var status = document.getElementById('upiDepositStatus').value;
