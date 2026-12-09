@@ -1267,7 +1267,7 @@
           <div class="form-row"><button class="btn" id="gwSaveBtn">Save</button></div>
           <div class="item-meta" id="gwResult"></div>
           <div class="item-meta" style="margin-top:12px;line-height:1.6;">
-            Only <b>new</b> deposits and payouts follow this switch. A deposit that was already opened on a company is still checked and credited by that company, and a withdrawal already sent to it is still followed (paid or refunded) by it, even after you switch it off. A company with no API token cannot be made live: save its token in Settings → Integrations first.<br/>
+            Only <b>new</b> deposits and payouts follow this switch. A deposit that was already opened on a company is still checked and credited by that company, and a withdrawal already sent to it is still followed (paid or refunded) by it, even after you switch it off. A company with no API token cannot be made live: paste its token in its box above first.<br/>
             "Off (paused)" for deposits shows players "Deposits are paused"; for withdrawals they wait for you (Paid by hand) as before.
           </div>
         </div>
@@ -6254,13 +6254,32 @@
       var pay = g.payoutLive ? '<span style="color:#7dffb0;font-weight:800;">LIVE</span>' : '<span style="color:#ff8a8a;font-weight:800;">OFF</span>';
       return '<div class="item"><div class="item-top"><div>' +
         '<div class="item-title">' + escapeHtml(g.label) + '</div>' +
-        '<div class="item-meta">API token: ' + (g.tokenSet ? '<b>saved</b>' : '<b style="color:#ffb86b;">not set</b> — add it in Settings → Integrations') + '</div>' +
+        '<div class="item-meta">API token: ' + (g.tokenSet ? '<b>saved</b>' : '<b style="color:#ffb86b;">not set</b>') + '</div>' +
         '<div class="item-meta">Deposits: ' + dep + ' &nbsp;·&nbsp; Withdrawals: ' + pay + '</div>' +
+        '<div class="form-row" style="margin-top:10px;"><input id="gwTok_' + g.key + '" type="password" autocomplete="off" placeholder="' + escapeHtml(g.label) + ' API token — paste here" /></div>' +
+        '<div class="form-row"><button class="btn gw-tok-save" data-gw="' + g.key + '">' + (g.tokenSet ? 'Change token' : 'Save token') + '</button></div>' +
         '</div></div></div>';
     }).join('');
     gwOptions(document.getElementById('gwDeposit'), view, view.choice.deposit);
     gwOptions(document.getElementById('gwPayout'), view, view.choice.payout);
   }
+  document.getElementById('gwCompanies').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.gw-tok-save') : null;
+    if (!btn) return;
+    var key = btn.getAttribute('data-gw');
+    var input = document.getElementById('gwTok_' + key);
+    var out = document.getElementById('gwResult');
+    var v = input.value.trim();
+    if (!v) { out.textContent = 'Paste the API token in the box first.'; return; }
+    var body = {};
+    body[key === 'qopay' ? 'qopayToken' : 'rupayexToken'] = v;
+    btn.disabled = true;
+    out.textContent = 'Saving token…';
+    api('/admin/integrations', { method: 'PUT', body: JSON.stringify(body) })
+      .then(function () { out.innerHTML = '<span style="color:#7dffb0;">Token saved. Now choose it below and press Save.</span>'; return loadGateways(); })
+      .catch(function (err) { if (err.authError) doLogout(); else out.innerHTML = '<span style="color:#ff8a8a;">' + escapeHtml(err.message) + '</span>'; })
+      .finally(function () { btn.disabled = false; });
+  });
   function loadGateways() {
     api('/admin/payment-gateways').then(showGateways).catch(function (err) { if (err.authError) doLogout(); else document.getElementById('gwResult').textContent = err.message; });
   }
