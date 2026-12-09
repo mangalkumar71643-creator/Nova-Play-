@@ -1396,6 +1396,8 @@
           <div class="form-row"><input id="int_sunpayPayoutKey" type="password" autocomplete="off" placeholder="SunPay payout API key" /></div>
           <div id="intStatus_sunpayPayoutSecret" class="item-meta"></div>
           <div class="form-row"><input id="int_sunpayPayoutSecret" type="password" autocomplete="off" placeholder="SunPay payout API secret" /></div>
+          <div id="intStatus_sunpayWebhookSecret" class="item-meta"></div>
+          <div class="form-row"><input id="int_sunpayWebhookSecret" type="password" autocomplete="off" placeholder="SunPay webhook secret (optional)" /></div>
           <div class="form-row"><button class="btn" id="intSaveBtn">Save keys</button></div>
           <div class="item-meta" id="intResult"></div>
         </div>
@@ -6289,7 +6291,7 @@
   }
   document.getElementById('smsGwRefresh').addEventListener('click', loadSmsGateway);
 
-  var INT_FIELDS = ['smsApiKey', 'smsRoute', 'smsFallbackRoute', 'smsSenderId', 'smsTemplateId', 'smsWaMessageId', 'smsWaPhoneNumberId', 'rupayexToken', 'qopayToken', 'sunpayPayinKey', 'sunpayPayinSecret', 'sunpayPayoutKey', 'sunpayPayoutSecret'];
+  var INT_FIELDS = ['smsApiKey', 'smsRoute', 'smsFallbackRoute', 'smsSenderId', 'smsTemplateId', 'smsWaMessageId', 'smsWaPhoneNumberId', 'rupayexToken', 'qopayToken', 'sunpayPayinKey', 'sunpayPayinSecret', 'sunpayPayoutKey', 'sunpayPayoutSecret', 'sunpayWebhookSecret'];
   function showIntegrations(view) {
     INT_FIELDS.forEach(function (name) {
       var f = view[name] || {};

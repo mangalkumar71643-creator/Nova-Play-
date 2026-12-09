@@ -46,6 +46,8 @@ const payinKey = () => integration("sunpayPayinKey");
 const payinSecret = () => integration("sunpayPayinSecret");
 const payoutKey = () => integration("sunpayPayoutKey");
 const payoutSecret = () => integration("sunpayPayoutSecret");
+/** SunPay's separate "Webhook secret" (signs every callback to the notify URL). Optional: the pay-in / payout secrets are tried first. */
+const webhookSecret = () => integration("sunpayWebhookSecret");
 const canDeposit = () => Boolean(payinKey() && payinSecret());
 const canPayout = () => Boolean(payoutKey() && payoutSecret());
 
@@ -143,8 +145,9 @@ async function createUpiCheckout(userId: string, amount: number, returnBase: str
 /**
  * SunPay's webhook (POST /wallet/sunpay/webhook). `raw` is the exact body and
  * `signature` the x-signature header. Nothing is read from the body until the
- * signature matches one of our two secrets; the pay-in secret only ever leads
- * to deposit handling, the payout secret only to a payout re-check.
+ * signature matches one of our secrets; the pay-in secret only ever leads
+ * to deposit handling, the payout secret only to a payout re-check, and the
+ * webhook secret (if saved) to whichever of the two the body is.
  *
  * A webhook that passes is SAVED (SunpayWebhook) before anything is done with
  * it, then acted on; if acting fails the row stays and is retried (here when
@@ -153,9 +156,10 @@ async function createUpiCheckout(userId: string, amount: number, returnBase: str
  */
 async function handleWebhook(raw: string, signature: string): Promise<{ status: number; body: string }> {
   if (!raw) return { status: 400, body: "empty body" };
-  const asPayin = signedWith(payinSecret(), raw, signature);
-  const asPayout = !asPayin && signedWith(payoutSecret(), raw, signature);
-  if (!asPayin && !asPayout) {
+  const byPayin = signedWith(payinSecret(), raw, signature);
+  const byPayout = !byPayin && signedWith(payoutSecret(), raw, signature);
+  const byHook = !byPayin && !byPayout && signedWith(webhookSecret(), raw, signature);
+  if (!byPayin && !byPayout && !byHook) {
     await noteBadSignature(raw);
     return { status: 401, body: "bad signature" };
   }
@@ -165,6 +169,8 @@ async function handleWebhook(raw: string, signature: string): Promise<{ status: 
   } catch {
     return { status: 400, body: "bad json" };
   }
+  // Signed by the pay-in / payout secret: that decides the kind. Signed by the webhook secret: the body does (a payout id and no order id = payout).
+  const asPayin = byPayin || (byHook && !(evt.payout_id != null && evt.order_id == null));
   // Part of the hash: which secret signed it, so a body replayed under the other secret never hides the real one.
   const rawHash = crypto.createHash("sha256").update(`${asPayin ? "payin" : "payout"}|${raw}`).digest("hex");
   let row = await prisma.sunpayWebhook.findUnique({ where: { rawHash } });
@@ -209,7 +215,7 @@ async function noteBadSignature(raw: string) {
   if (now - lastBadSignatureSaved > 60_000) {
     lastBadSignatureSaved = now;
     await prisma.sunpayWebhook
-      .create({ data: { kind: "unsigned", raw: raw.slice(0, 2000), rawHash: crypto.createHash("sha256").update(`${raw}|${now}`).digest("hex"), result: "bad_signature", note: "The signature did not match the pay-in or payout secret saved here. If this was SunPay's own webhook, one of the secrets is wrong." } })
+      .create({ data: { kind: "unsigned", raw: raw.slice(0, 2000), rawHash: crypto.createHash("sha256").update(`${raw}|${now}`).digest("hex"), result: "bad_signature", note: "The signature did not match any secret saved here (pay-in, payout or webhook). If this was SunPay's own webhook, one of the secrets is wrong or the Webhook secret is missing." } })
       .catch(() => {});
   }
   if (now - lastBadSignatureAlert > 3600_000) {
@@ -626,6 +632,7 @@ const gateway = {
     { field: "sunpayPayinSecret", label: "Pay-in API secret" },
     { field: "sunpayPayoutKey", label: "Payout API key" },
     { field: "sunpayPayoutSecret", label: "Payout API secret" },
+    { field: "sunpayWebhookSecret", label: "Webhook secret (optional)" },
   ],
   handleWebhook,
   creditSavedWebhook,
