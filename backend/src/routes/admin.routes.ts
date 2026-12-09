@@ -37,6 +37,7 @@ import { PROVIDER as STOCKPAY_PROVIDER, STOCKPAY_PROVIDERS } from "../services/s
 import * as rupayex from "../services/rupayexService";
 import * as gateways from "../services/gatewayService";
 import sunpay from "../services/sunpayService";
+import * as eventPacks from "../services/eventPacksService";
 import { GATEWAY_KEYS, type GatewayKey } from "../services/gatewayChoice";
 import { LOTTERY_RTP } from "../services/lotteryHouse";
 import { FAST2SMS_ROUTES, fast2SmsFromEnv } from "../services/smsService";
@@ -1410,6 +1411,23 @@ for (const key of GATEWAY_KEYS as readonly GatewayKey[]) {
     })
   );
 }
+
+// --- Event pages (Christmas, New Year, ...): a ready banner + page added to Promotion Pages, hidden until shown (eventPacksService.ts) ---
+router.get("/event-packs", asyncHandler(async (_req, res) => { res.json(await eventPacks.listEventPacks()); }));
+router.post(
+  "/event-packs/:key/add",
+  asyncHandler(async (req, res) => {
+    const origin = `${req.protocol}://${req.get("host")}`;
+    res.json(await eventPacks.addEventPack(req.params.key, origin));
+  })
+);
+router.post(
+  "/event-packs/:key/show",
+  asyncHandler(async (req, res) => {
+    const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body ?? {});
+    res.json(await eventPacks.showEventPack(req.params.key, enabled));
+  })
+);
 
 // --- SunPay Payments: every webhook SunPay sent, the ones needing a look first (sunpayService.ts) ---
 router.get(

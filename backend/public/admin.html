@@ -1160,6 +1160,11 @@
           <div id="rpList"></div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Event pages (Christmas, New Year, Lohri, Republic Day, Weekend)</h2></div>
+          <div class="item-meta" style="margin:-6px 0 10px;">Press <b>Add</b> and the event's banner and its page are put in <b>Promotion Pages</b>, hidden. There you change everything: the banner picture, the page's words, buttons, pictures, countdown date and design. They promise no amount: write your own offer in the page's "Offers" box, then press <b>Show</b> here (or in Promotion Pages). Works with the app players already have (1.0.136 or newer).</div>
+          <div id="evList"></div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Your pages</h2></div>
           <div id="pgList"></div>
         </div>
@@ -4871,8 +4876,52 @@
       });
     });
   }
+  // ---------- Event pages: a ready banner + page per event, added hidden to Promotion Pages ----------
+  function renderEventPacks(rows) {
+    var el = document.getElementById('evList');
+    el.innerHTML = rows.map(function (r) {
+      return '<div class="item popup-item"><img class="popup-thumb" src="' + r.image + '" alt="" />' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div class="item-top"><div class="item-title">' + escapeHtml(r.title) + '</div>' +
+            '<span class="pill ' + (r.showing ? 'active' : 'banned') + '">' + (r.added ? (r.showing ? 'Showing' : 'Hidden') : 'Not added') + '</span></div>' +
+          '<div class="item-meta">' + escapeHtml(r.when) + ' &middot; ' + escapeHtml(r.note) + '</div>' +
+          '<div class="item-actions">' +
+            (r.added ? '<button class="btn secondary small" data-ev-edit="' + r.key + '">Edit in Promotion Pages</button>' +
+              '<button class="btn ' + (r.showing ? 'secondary' : '') + ' small" data-ev-show="' + r.key + '" data-on="' + (r.showing ? '0' : '1') + '">' + (r.showing ? 'Hide' : 'Show') + '</button>'
+              : '<button class="btn small" data-ev-add="' + r.key + '">Add to my pages</button>') +
+          '</div></div></div>';
+    }).join('');
+    el.querySelectorAll('[data-ev-add]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        b.disabled = true; b.textContent = 'Adding…';
+        api('/admin/event-packs/' + b.getAttribute('data-ev-add') + '/add', { method: 'POST', body: '{}' })
+          .then(function (rows2) { renderEventPacks(rows2); return loadPagesCache(); })
+          .catch(function (err) { if (err.authError) doLogout(); else { showAlert(err.message); loadEventPacks(); } });
+      });
+    });
+    el.querySelectorAll('[data-ev-show]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var on = b.getAttribute('data-on') === '1';
+        var go = function () {
+          b.disabled = true;
+          api('/admin/event-packs/' + b.getAttribute('data-ev-show') + '/show', { method: 'POST', body: JSON.stringify({ enabled: on }) })
+            .then(function (rows2) { renderEventPacks(rows2); return loadPagesCache(); })
+            .catch(function (err) { if (err.authError) doLogout(); else { showAlert(err.message); loadEventPacks(); } });
+        };
+        if (on) askConfirm('Show this event banner and its page to players now?\n\nCheck the page first in Promotion Pages: the "Offers" box says to look at the bonuses that are running; write your own offer there.').then(function (ok) { if (ok) go(); });
+        else go();
+      });
+    });
+    el.querySelectorAll('[data-ev-edit]').forEach(function (b) {
+      b.addEventListener('click', function () { switchTab('promo-pages'); });
+    });
+  }
+  function loadEventPacks() {
+    api('/admin/event-packs').then(renderEventPacks).catch(function (err) { if (err.authError) doLogout(); });
+  }
   function loadPages() {
     loadReadyPages();
+    loadEventPacks();
     loadPagesCache()
       .then(function () { return api('/admin/popups'); })
       .then(function (rows) { popupsCache = rows; renderPageList(); })
