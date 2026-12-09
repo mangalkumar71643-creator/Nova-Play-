@@ -2859,3 +2859,33 @@ model KismatTotaSpin {
 
   @@index([userId, createdAt])
 }
+
+// SunPay webhooks (sunpayService.ts). SunPay has no pay-in status call, so its signed webhook is the only
+// signal that a player paid: every webhook whose signature checks out is saved here BEFORE it is acted on,
+// so a failure while crediting never loses it (the sweep retries), and the admin's "SunPay Payments" page can
+// show what happened to each and credit the ones that need a look. A few rows are for webhooks that FAILED the
+// signature check (kind "unsigned", raw kept short), so a wrong secret is visible.
+model SunpayWebhook {
+  id          String    @id @default(uuid())
+  receivedAt  DateTime  @default(now())
+  // "payin" | "payout" | "unsigned"
+  kind        String
+  // order_id (pay-in) or payout_id (payout), as the webhook named it
+  eventKey    String?
+  status      String?
+  amount      Decimal?  @db.Decimal(12, 2)
+  currency    String?
+  utr         String?
+  raw         String
+  rawHash     String    @unique
+  // received | credited | already_credited | pending | closed | mismatch | unknown_order | reversed | rechecked | bad_signature | error
+  result      String    @default("received")
+  note        String?
+  attempts    Int       @default(0)
+  processedAt DateTime?
+  // Set when the admin credited a "mismatch" row by hand (the amount SunPay reported).
+  creditedByAdminAt DateTime?
+
+  @@index([receivedAt])
+  @@index([eventKey])
+}

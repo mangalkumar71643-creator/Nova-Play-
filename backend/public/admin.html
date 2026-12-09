@@ -1250,6 +1250,24 @@
         </div>
       </div>
 
+      <div class="panel" id="panel-sunpay">
+        <h1 class="page-title">SunPay Payments</h1>
+        <div class="page-sub">Every message SunPay sent us about a payment. SunPay has no way for us to ask "was it paid?", so a payment is credited only when SunPay's signed message arrives. Anything that did not credit by itself shows here first.</div>
+        <div class="card" style="max-width:760px;">
+          <div class="card-head"><h2>Payments</h2></div>
+          <div class="form-row">
+            <input id="spQuery" type="text" placeholder="Search by order number or UTR" />
+            <button class="btn" id="spSearch" style="flex:0 0 auto;">Search</button>
+            <button class="btn secondary" id="spAll" style="flex:0 0 auto;">Show all</button>
+          </div>
+          <div class="item-meta" id="spStatus"></div>
+          <div id="spList"></div>
+          <div class="item-meta" style="margin-top:12px;line-height:1.6;">
+            <b>Credit</b> appears only when SunPay says "paid" but the amount differs from what the player asked for. Check the amount in SunPay's panel first; the amount SunPay reports is then credited once. A player who paid but has no message here: look the UTR up in SunPay's panel and, if it shows Success, use Deposits &rarr; Manual deposit.
+          </div>
+        </div>
+      </div>
+
       <div class="panel" id="panel-gateways">
         <h1 class="page-title">Payment Gateways</h1>
         <div class="page-sub">Which payment company takes deposits and sends withdrawals right now. Switch one on and the other off here, any time, without touching Vercel.</div>
@@ -1649,6 +1667,7 @@
     { id: 'player-report', label: 'Player Report', icon: 'users' },
     { id: 'deposits', label: 'Deposits', icon: 'wallet' },
     { id: 'gateways', label: 'Payment Gateways', icon: 'wallet' },
+    { id: 'sunpay', label: 'SunPay Payments', icon: 'wallet' },
     { id: 'transactions', label: 'Withdrawals', icon: 'transactions' },
     { id: 'deposit-amounts', label: 'Deposit Amounts', icon: 'wallet' },
     { id: 'bonus', label: 'Bonus', icon: 'gift' },
@@ -1737,6 +1756,7 @@
     users: function () { loadUsers(1); loadMoneyRecent(); loadResetRequests(); },
     transactions: loadWithdrawals,
     deposits: loadUpiDeposits,
+    sunpay: function () { loadSunpay(); },
     problems: function () { loadProblems(); },
     'player-report': function () { if (document.getElementById('prUid').value.trim()) loadPlayerReport(); },
     bonus: loadDepositBonus,
@@ -6251,6 +6271,49 @@
       .finally(function () { btn.disabled = false; });
   });
 
+  // ---------- SunPay Payments: the webhook inbox ----------
+  var SP_RESULTS = {
+    credited: ['Credited', '#7dffb0'], already_credited: ['Already credited', '#7dffb0'], pending: ['Not paid yet', '#9aa7c7'], closed: ['Order closed', '#ffd37a'],
+    mismatch: ['Amount differs - needs you', '#ff8a8a'], unknown_order: ['Unknown order', '#ff8a8a'], reversed: ['Reversed deposit', '#ffd37a'], rechecked: ['Checked', '#9aa7c7'],
+    bad_signature: ['Bad signature (fake?)', '#ff8a8a'], error: ['Failed - retrying', '#ff8a8a'], received: ['Received', '#ffd37a']
+  };
+  function showSunpay(rows, searched) {
+    var box = document.getElementById('spList');
+    if (!rows.length) { box.innerHTML = '<div class="item-meta" style="margin:12px 0;">' + (searched ? 'Nothing found.' : 'Nothing needs a look. Every payment SunPay told us about was handled.') + '</div>'; return; }
+    box.innerHTML = rows.map(function (r) {
+      var res = SP_RESULTS[r.result] || [r.result, '#9aa7c7'];
+      return '<div class="item"><div class="item-top"><div>' +
+        '<div class="item-title"><span style="color:' + res[1] + ';">' + escapeHtml(res[0]) + '</span> &nbsp;' + (r.kind === 'payout' ? 'Payout' : r.kind === 'payin' ? 'Deposit' : 'Unsigned') + (r.amount != null ? ' &#8377;' + r.amount : '') + '</div>' +
+        '<div class="item-meta">' + escapeHtml(new Date(r.receivedAt).toLocaleString()) + (r.eventKey ? ' &middot; order ' + escapeHtml(r.eventKey) : '') + (r.utr ? ' &middot; UTR ' + escapeHtml(r.utr) : '') + '</div>' +
+        (r.uid || r.phone ? '<div class="item-meta">Player ' + escapeHtml(String(r.uid || '')) + ' ' + escapeHtml(String(r.phone || '')) + (r.orderAmount != null ? ' &middot; asked &#8377;' + r.orderAmount + ' (' + escapeHtml(String(r.orderStatus)) + ')' : '') + '</div>' : '') +
+        (r.note ? '<div class="item-meta">' + escapeHtml(r.note) + '</div>' : '') +
+        (r.canCredit ? '<div class="form-row"><button class="btn sp-credit" data-id="' + r.id + '" data-amount="' + r.amount + '">Credit &#8377;' + r.amount + '</button></div>' : '') +
+        '</div></div></div>';
+    }).join('');
+  }
+  function loadSunpay(all, q) {
+    var st = document.getElementById('spStatus');
+    st.textContent = 'Loading…';
+    var qs = q ? '?q=' + encodeURIComponent(q) : (all ? '?filter=all' : '');
+    api('/admin/sunpay/webhooks' + qs).then(function (rows) {
+      st.textContent = q ? rows.length + ' found' : all ? 'Latest ' + rows.length + ' messages' : rows.length + ' need a look';
+      showSunpay(rows, !!q);
+    }).catch(function (err) { if (err.authError) doLogout(); else st.textContent = err.message; });
+  }
+  document.getElementById('spSearch').addEventListener('click', function () { loadSunpay(false, document.getElementById('spQuery').value.trim()); });
+  document.getElementById('spAll').addEventListener('click', function () { document.getElementById('spQuery').value = ''; loadSunpay(true); });
+  document.getElementById('spList').addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('.sp-credit') : null;
+    if (!btn) return;
+    askConfirm('Credit the player ₹' + btn.getAttribute('data-amount') + '?\n\nOnly do this after SunPay\'s panel shows this payment as Success for this amount. It is credited once.').then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true;
+      api('/admin/sunpay/webhooks/' + btn.getAttribute('data-id') + '/credit', { method: 'POST', body: '{}' })
+        .then(function () { loadSunpay(); })
+        .catch(function (err) { if (err.authError) doLogout(); else { document.getElementById('spStatus').innerHTML = '<span style="color:#ff8a8a;">' + escapeHtml(err.message) + '</span>'; btn.disabled = false; } });
+    });
+  });
+
   // ---------- Payment gateways: which company is live for deposits and payouts ----------
   function gwOptions(selectEl, view, current, readyKey) {
     selectEl.innerHTML = view.gateways.map(function (g) {
@@ -6272,13 +6335,29 @@
           return '<div class="item-meta" style="margin-top:8px;">' + escapeHtml(f.label) + ': ' + (f.set ? '<b>saved</b>' : '<b style="color:#ffb86b;">not set</b>') + '</div>' +
             '<div class="form-row"><input class="gw-field" data-field="' + f.field + '" type="password" autocomplete="off" placeholder="' + escapeHtml(g.label + ' ' + f.label + (f.set ? ' — type to change' : ' — paste here')) + '" /></div>';
         }).join('') +
-        '<div class="form-row"><button class="btn gw-tok-save" data-gw="' + g.key + '">Save ' + escapeHtml(g.label) + ' keys</button></div>' +
+        '<div class="form-row"><button class="btn gw-tok-save" data-gw="' + g.key + '">Save ' + escapeHtml(g.label) + ' keys</button>' +
+          (g.key === 'sunpay' ? '<button class="btn secondary gw-check" style="flex:0 0 auto;">Check keys</button>' : '') + '</div>' +
+        (g.key === 'sunpay' ? '<div class="item-meta gw-check-out" style="line-height:1.6;"></div>' : '') +
         '</div></div></div>';
     }).join('');
     gwOptions(document.getElementById('gwDeposit'), view, view.choice.deposit, 'depositReady');
     gwOptions(document.getElementById('gwPayout'), view, view.choice.payout, 'payoutReady');
   }
   document.getElementById('gwCompanies').addEventListener('click', function (e) {
+    var chk = e.target.closest ? e.target.closest('.gw-check') : null;
+    if (chk) {
+      var box = chk.closest('.item').querySelector('.gw-check-out');
+      chk.disabled = true;
+      box.textContent = 'Checking with SunPay… (no money moves)';
+      api('/admin/sunpay/check-keys', { method: 'POST', body: '{}' })
+        .then(function (r) {
+          var line = function (p) { return '<div style="color:' + (p.ok === true ? '#7dffb0' : p.ok === false ? '#ff8a8a' : '#ffd37a') + ';">' + (p.ok === true ? '✔ ' : p.ok === false ? '✘ ' : '? ') + escapeHtml(p.message) + '</div>'; };
+          box.innerHTML = line(r.payin) + line(r.payout);
+        })
+        .catch(function (err) { if (err.authError) doLogout(); else box.innerHTML = '<span style="color:#ff8a8a;">' + escapeHtml(err.message) + '</span>'; })
+        .finally(function () { chk.disabled = false; });
+      return;
+    }
     var btn = e.target.closest ? e.target.closest('.gw-tok-save') : null;
     if (!btn) return;
     var card = btn.closest('.item');

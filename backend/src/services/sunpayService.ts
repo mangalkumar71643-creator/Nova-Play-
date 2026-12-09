@@ -145,13 +145,18 @@ async function createUpiCheckout(userId: string, amount: number, returnBase: str
  * `signature` the x-signature header. Nothing is read from the body until the
  * signature matches one of our two secrets; the pay-in secret only ever leads
  * to deposit handling, the payout secret only to a payout re-check.
+ *
+ * A webhook that passes is SAVED (SunpayWebhook) before anything is done with
+ * it, then acted on; if acting fails the row stays and is retried (here when
+ * SunPay re-sends it, and by the sweep), so a signed "paid" can't be lost. The
+ * same body twice (SunPay re-sends) is handled once.
  */
 async function handleWebhook(raw: string, signature: string): Promise<{ status: number; body: string }> {
   if (!raw) return { status: 400, body: "empty body" };
   const asPayin = signedWith(payinSecret(), raw, signature);
   const asPayout = !asPayin && signedWith(payoutSecret(), raw, signature);
   if (!asPayin && !asPayout) {
-    console.error(`[${PROVIDER}] webhook with a bad signature refused`);
+    await noteBadSignature(raw);
     return { status: 401, body: "bad signature" };
   }
   let evt: Json;
@@ -160,47 +165,130 @@ async function handleWebhook(raw: string, signature: string): Promise<{ status: 
   } catch {
     return { status: 400, body: "bad json" };
   }
+  // Part of the hash: which secret signed it, so a body replayed under the other secret never hides the real one.
+  const rawHash = crypto.createHash("sha256").update(`${asPayin ? "payin" : "payout"}|${raw}`).digest("hex");
+  let row = await prisma.sunpayWebhook.findUnique({ where: { rawHash } });
+  if (row && row.result !== "received" && row.result !== "error") return { status: 200, body: "ok" };
+  if (!row) {
+    const key = asPayin ? evt.order_id : evt.payout_id;
+    const amount = Number(evt.amount);
+    try {
+      row = await prisma.sunpayWebhook.create({
+        data: {
+          kind: asPayin ? "payin" : "payout",
+          eventKey: typeof key === "string" ? key.slice(0, 80) : null,
+          status: typeof evt.status === "string" ? evt.status.slice(0, 30) : null,
+          amount: Number.isFinite(amount) && amount >= 0 && amount < 1e9 ? amount : null,
+          currency: typeof evt.currency === "string" ? evt.currency.slice(0, 8) : null,
+          utr: typeof evt.utr === "string" && evt.utr.trim() ? evt.utr.trim().slice(0, 64) : null,
+          raw: raw.slice(0, 8000),
+          rawHash,
+        },
+      });
+    } catch {
+      // The same body arrived at the same moment: the other request has it.
+      row = await prisma.sunpayWebhook.findUnique({ where: { rawHash } });
+      if (!row) return { status: 500, body: "retry" };
+    }
+  }
   try {
-    if (asPayin) await creditFromWebhook(evt);
-    else await payoutFromWebhook(evt);
-  } catch (err) {
-    // 500: SunPay retries the same event, which is safe (credits are once-only).
-    console.error(`[${PROVIDER}] webhook could not be handled:`, (err as Error).message);
+    await processWebhook(row.id);
+  } catch {
+    // 500: SunPay re-sends the same event, which is safe (credits are once-only), and the sweep retries it too.
     return { status: 500, body: "retry" };
   }
   return { status: 200, body: "ok" };
 }
 
-async function creditFromWebhook(evt: Json) {
-  const orderId = typeof evt.order_id === "string" ? evt.order_id : "";
-  if (!orderId || orderId.length > 64) return;
-  const tx = await prisma.transaction.findFirst({ where: { provider: PROVIDER, type: "DEPOSIT", providerReferenceId: orderId } });
-  if (!tx) {
-    console.error(`[${PROVIDER}] signed webhook for an order we don't have: ${orderId}`);
-    return;
+let lastBadSignatureSaved = 0;
+let lastBadSignatureAlert = 0;
+/** A webhook that failed the signature check: shown on the admin page (one a minute at most) and the admin told (one an hour at most). */
+async function noteBadSignature(raw: string) {
+  console.error(`[${PROVIDER}] webhook with a bad signature refused`);
+  const now = Date.now();
+  if (now - lastBadSignatureSaved > 60_000) {
+    lastBadSignatureSaved = now;
+    await prisma.sunpayWebhook
+      .create({ data: { kind: "unsigned", raw: raw.slice(0, 2000), rawHash: crypto.createHash("sha256").update(`${raw}|${now}`).digest("hex"), result: "bad_signature", note: "The signature did not match the pay-in or payout secret saved here. If this was SunPay's own webhook, one of the secrets is wrong." } })
+      .catch(() => {});
   }
+  if (now - lastBadSignatureAlert > 3600_000) {
+    lastBadSignatureAlert = now;
+    await tellAdmin("⚠️ SunPay webhook refused", "A SunPay webhook failed the signature check, so nothing was credited. If a player paid, check the pay-in secret (Payment Gateways → SunPay → Check keys).", "sunpay-badsig");
+  }
+}
+
+/** A phone alert to the admin; never throws. (Loaded lazily: adminAlertService imports the gateways.) */
+async function tellAdmin(title: string, body: string, tag: string) {
+  try {
+    const { alertAdmins } = await import("./adminAlertService");
+    await alertAdmins({ title, body, tag, page: "sunpay" });
+  } catch (err) {
+    console.error(`[${PROVIDER}] admin alert failed:`, (err as Error).message);
+  }
+}
+
+type Outcome = { result: string; note: string };
+
+/** Acts on one saved webhook (new, or a retry), and records what came of it. Throws only when it should be retried. */
+async function processWebhook(id: string) {
+  const row = await prisma.sunpayWebhook.findUniqueOrThrow({ where: { id } });
+  let evt: Json = {};
+  try {
+    evt = asObject(JSON.parse(row.raw));
+  } catch {
+    /* kept as saved */
+  }
+  try {
+    const out = row.kind === "payin" ? await creditFromWebhook(evt) : await payoutFromWebhook(evt);
+    await prisma.sunpayWebhook.update({ where: { id }, data: { result: out.result, note: out.note, processedAt: new Date(), attempts: { increment: 1 } } });
+    if (out.result === "mismatch" || out.result === "unknown_order") {
+      await tellAdmin(`⚠️ SunPay payment needs a look: ${row.eventKey ?? ""}`, out.note, `sunpay-${out.result}-${row.eventKey ?? row.id}`);
+    }
+  } catch (err) {
+    const attempts = row.attempts + 1;
+    await prisma.sunpayWebhook.update({ where: { id }, data: { result: "error", note: (err as Error).message.slice(0, 300), attempts } });
+    console.error(`[${PROVIDER}] webhook ${row.eventKey} could not be handled (attempt ${attempts}):`, (err as Error).message);
+    if (attempts === 3) await tellAdmin("⚠️ SunPay payment not credited yet", `Order ${row.eventKey ?? ""}: SunPay says it was paid but crediting failed ${attempts} times (${(err as Error).message.slice(0, 80)}). Open SunPay Payments.`, `sunpay-error-${row.id}`);
+    throw err;
+  }
+}
+
+async function creditFromWebhook(evt: Json): Promise<Outcome> {
+  const orderId = typeof evt.order_id === "string" ? evt.order_id : "";
+  if (!orderId || orderId.length > 64) return { result: "unknown_order", note: "The webhook has no usable order id." };
+  const tx = await prisma.transaction.findFirst({ where: { provider: PROVIDER, type: "DEPOSIT", providerReferenceId: orderId } });
+  if (!tx) return { result: "unknown_order", note: `SunPay says order ${orderId} (${String(evt.status)}, ${String(evt.amount)} ${String(evt.currency ?? "")}), but we have no such order. Nothing credited; check SunPay's panel.` };
   const state = lower(evt.status);
   if (state === "success") {
     const amount = Number(tx.amount);
     if (paise(evt.amount) !== Math.round(amount * 100) || (evt.currency != null && String(evt.currency).toUpperCase() !== "INR")) {
       console.error(`[${PROVIDER}] mismatch on ${orderId}: paid ${String(evt.amount)} ${String(evt.currency)} vs ${amount} INR; not credited`);
-      return;
+      return { result: "mismatch", note: `SunPay says ₹${String(evt.amount)} ${String(evt.currency ?? "INR")} was paid, but the order was ₹${amount}. Not credited: check SunPay's panel, then press Credit to add what was really paid.` };
     }
-    if (tx.reversedAt) return;
+    if (tx.reversedAt) return { result: "reversed", note: "The admin reversed this deposit, so it is never credited." };
+    if (tx.status === "COMPLETED") return { result: "already_credited", note: "Already credited." };
     const utr = typeof evt.utr === "string" && evt.utr.trim() ? evt.utr.trim().slice(0, 64) : null;
     // allowOld: the signature proves SunPay itself says it was paid, so a late payment still counts.
-    await completeDeposit(tx.userId, amount, PROVIDER, orderId, tx.id, { allowOld: true, paymentUtr: utr });
-  } else if (state === "failed" || state === "expired") {
-    await prisma.transaction.updateMany({ where: { id: tx.id, status: "PENDING" }, data: { status: "FAILED" } });
+    const done = await completeDeposit(tx.userId, amount, PROVIDER, orderId, tx.id, { allowOld: true, paymentUtr: utr });
+    if (done.refused) return { result: "reversed", note: "Not credited: it was reversed, or its UTR was already credited by hand." };
+    return done.alreadyCompleted ? { result: "already_credited", note: "Already credited." } : { result: "credited", note: `Credited ₹${amount}${done.bonus ? ` (+₹${done.bonus} bonus)` : ""}.` };
   }
+  if (state === "failed" || state === "expired") {
+    await prisma.transaction.updateMany({ where: { id: tx.id, status: "PENDING" }, data: { status: "FAILED" } });
+    return { result: "closed", note: `SunPay says ${state}: the order was closed (a later "success" would still credit it).` };
+  }
+  return { result: "pending", note: `SunPay says ${state || "no status"}: not paid yet.` };
 }
 
-async function payoutFromWebhook(evt: Json) {
+async function payoutFromWebhook(evt: Json): Promise<Outcome> {
   const payoutId = typeof evt.payout_id === "string" ? evt.payout_id : "";
-  if (!payoutId || payoutId.length > 64) return;
+  if (!payoutId || payoutId.length > 64) return { result: "unknown_order", note: "The webhook has no usable payout id." };
   const tx = await prisma.transaction.findFirst({ where: { provider: PROVIDER, type: "WITHDRAWAL", providerReferenceId: payoutId }, select: { id: true } });
+  if (!tx) return { result: "unknown_order", note: `SunPay mentions payout ${payoutId}, which we have not sent.` };
   // The content of a payout webhook is not acted on: SunPay is asked what the payout's state is.
-  if (tx) await syncPayout(tx.id);
+  const r = await syncPayout(tx.id);
+  return { result: "rechecked", note: `Asked SunPay: ${r.rupayexStatus ?? "no clear answer"}; withdrawal is ${r.status}.` };
 }
 
 /** There is no status call to make for a deposit: the player's own confirm only reports what the webhook has already done. */
@@ -228,20 +316,137 @@ async function handleReturn(_orderId: string | undefined) {
   return { status: null };
 }
 
-async function peekDeposit(_tx: { providerReferenceId: string | null; amount: unknown; createdAt: Date }) {
-  return { answered: false, state: null as string | null, matches: false, paidAmount: null as number | null, utr: null as string | null };
+/** The newest saved webhook that says this order was paid (the only evidence SunPay gives). */
+const paidWebhookOf = (orderId: string) =>
+  prisma.sunpayWebhook.findFirst({ where: { kind: "payin", eventKey: orderId, status: { equals: "success", mode: "insensitive" } }, orderBy: { receivedAt: "desc" } });
+
+/** For the support bot (read-only): has a signed webhook said this order was paid? That is what "SunPay shows it paid" means here. */
+async function peekDeposit(tx: { providerReferenceId: string | null; amount: unknown; createdAt: Date }) {
+  const none = { answered: false, state: null as string | null, matches: false, paidAmount: null as number | null, utr: null as string | null };
+  if (!tx.providerReferenceId) return none;
+  const w = await paidWebhookOf(tx.providerReferenceId);
+  if (!w) return none;
+  return {
+    answered: true,
+    state: "SUCCESS" as string | null,
+    matches: w.amount !== null && paise(w.amount) === Math.round(Number(tx.amount) * 100) && (!w.currency || w.currency.toUpperCase() === "INR"),
+    paidAmount: w.amount !== null ? Number(w.amount) : null,
+    utr: w.utr,
+  };
 }
 
 async function adminRecheckDeposit(depositId: string) {
   const tx = await prisma.transaction.findUniqueOrThrow({ where: { id: depositId } });
   if (tx.type !== "DEPOSIT" || tx.provider !== PROVIDER || !tx.providerReferenceId) throw new ApiError(400, `Only ${L} deposits can be checked here.`);
-  const live = { answered: false, notFound: false, state: null as string | null, amount: null as number | null, utr: null as string | null, message: `${L} has no pay-in status check.` };
-  const note = tx.reversedAt
-    ? "This deposit was reversed by the admin, so it is never credited."
-    : tx.status === "COMPLETED"
-      ? "Already credited to the player."
-      : `${L} has no status check for a pay-in: it tells us by webhook the moment the player pays. This one has not arrived. Look the order up in SunPay's merchant panel (order ${tx.providerReferenceId}); if it shows Success for this amount, credit it with Manual deposit using its UTR.`;
-  return { status: tx.status, paymentUtr: tx.paymentUtr, live, note, provider: PROVIDER };
+  // A saved "paid" webhook that was not acted on (or failed) is acted on again now.
+  const saved = await paidWebhookOf(tx.providerReferenceId);
+  if (saved && tx.status !== "COMPLETED" && !tx.reversedAt && (saved.result === "error" || saved.result === "received")) {
+    await processWebhook(saved.id).catch(() => {});
+  }
+  const now = await prisma.transaction.findUniqueOrThrow({ where: { id: tx.id }, select: { status: true, paymentUtr: true, reversedAt: true } });
+  const after = saved ? await prisma.sunpayWebhook.findUniqueOrThrow({ where: { id: saved.id } }) : null;
+  const live = { answered: false, notFound: false, state: after ? "SUCCESS" : null, amount: after?.amount != null ? Number(after.amount) : null, utr: after?.utr ?? null, message: `${L} has no pay-in status check.` };
+  let note: string;
+  if (now.reversedAt) note = "This deposit was reversed by the admin, so it is never credited.";
+  else if (now.status === "COMPLETED") note = "Already credited to the player.";
+  else if (after) note = `SunPay's webhook for this order arrived (${after.result}): ${after.note ?? ""} See SunPay Payments.`;
+  else note = `${L} has no status check for a pay-in: it tells us by webhook the moment the player pays, and none has arrived for this order. Look it up in SunPay's merchant panel (order ${tx.providerReferenceId}); if it shows Success for this amount, credit it from SunPay Payments or with Manual deposit using its UTR.`;
+  return { status: now.status, paymentUtr: now.paymentUtr, live, note, provider: PROVIDER };
+}
+
+/**
+ * The admin's one-click credit for a webhook SunPay signed as paid but whose amount (or currency) did not match the order. The
+ * admin has looked at SunPay's panel; what is credited is the amount SunPay itself reported, once.
+ */
+async function creditSavedWebhook(webhookId: string) {
+  const w = await prisma.sunpayWebhook.findUniqueOrThrow({ where: { id: webhookId } });
+  if (w.kind !== "payin" || w.result !== "mismatch" || lower(w.status) !== "success" || !w.eventKey) throw new ApiError(400, "Only a paid webhook whose amount did not match can be credited here.");
+  if (w.creditedByAdminAt) throw new ApiError(409, "Already credited.");
+  if (w.currency && w.currency.toUpperCase() !== "INR") throw new ApiError(400, `SunPay reported ${w.currency}, not INR: credit it by hand after checking the panel.`);
+  const paid = w.amount !== null ? Number(w.amount) : 0;
+  if (!(paid >= 1) || paid > MAX_UPI_DEPOSIT * 2) throw new ApiError(400, `The reported amount (₹${paid}) is outside what can be credited here.`);
+  const tx = await prisma.transaction.findFirst({ where: { provider: PROVIDER, type: "DEPOSIT", providerReferenceId: w.eventKey } });
+  if (!tx) throw new ApiError(404, "No such order.");
+  if (tx.reversedAt) throw new ApiError(400, "This deposit was reversed, so it is never credited.");
+  if (tx.status === "COMPLETED") throw new ApiError(409, "This order was already credited.");
+  // The order row takes the amount that was really paid, then is credited like any other (once; the bonus rules apply).
+  await prisma.transaction.updateMany({ where: { id: tx.id, status: { in: ["PENDING", "FAILED"] }, reversedAt: null }, data: { amount: paid } });
+  const done = await completeDeposit(tx.userId, paid, PROVIDER, w.eventKey, tx.id, { allowOld: true, paymentUtr: w.utr });
+  if (done.refused) throw new ApiError(409, "Not credited: it was reversed, or its UTR was already credited by hand.");
+  await prisma.sunpayWebhook.update({ where: { id: w.id }, data: { result: "credited", creditedByAdminAt: new Date(), note: `Credited ₹${paid} by the admin (SunPay reported ₹${paid}; the order was ₹${Number(tx.amount)}).` } });
+  return { credited: paid, bonus: done.bonus };
+}
+
+/** What the admin's "SunPay Payments" page lists: the webhooks, those needing a look first. */
+async function listWebhooks(opts: { filter: "attention" | "all"; q?: string }) {
+  const stale = new Date(Date.now() - 2 * 60_000);
+  const where = {
+    ...(opts.filter === "attention" ? { OR: [{ result: { in: ["mismatch", "unknown_order", "error", "bad_signature"] } }, { result: "received", receivedAt: { lt: stale } }] } : {}),
+    ...(opts.q ? { OR: [{ eventKey: { contains: opts.q, mode: "insensitive" as const } }, { utr: { contains: opts.q, mode: "insensitive" as const } }] } : {}),
+  };
+  const rows = await prisma.sunpayWebhook.findMany({ where, orderBy: { receivedAt: "desc" }, take: 100 });
+  const orders = await prisma.transaction.findMany({
+    where: { provider: PROVIDER, providerReferenceId: { in: rows.map((r) => r.eventKey).filter((k): k is string => !!k) } },
+    select: { providerReferenceId: true, type: true, amount: true, status: true, user: { select: { uid: true, phone: true } } },
+  });
+  const byKey = new Map(orders.map((o) => [`${o.type}:${o.providerReferenceId}`, o]));
+  return rows.map((r) => {
+    const o = r.eventKey ? byKey.get(`${r.kind === "payin" ? "DEPOSIT" : "WITHDRAWAL"}:${r.eventKey}`) : undefined;
+    return {
+      id: r.id,
+      receivedAt: r.receivedAt,
+      kind: r.kind,
+      eventKey: r.eventKey,
+      status: r.status,
+      amount: r.amount !== null ? Number(r.amount) : null,
+      currency: r.currency,
+      utr: r.utr,
+      result: r.result,
+      note: r.note,
+      attempts: r.attempts,
+      orderAmount: o ? Number(o.amount) : null,
+      orderStatus: o?.status ?? null,
+      uid: o?.user.uid ?? null,
+      phone: o?.user.phone ?? null,
+      canCredit: r.kind === "payin" && r.result === "mismatch" && !r.creditedByAdminAt && lower(r.status) === "success",
+      raw: r.raw.slice(0, 600),
+    };
+  });
+}
+
+/**
+ * Tells the admin whether the saved keys are right, without making a payment or an order: a request with a deliberately incomplete
+ * body is sent signed correctly (SunPay answers 400 invalid_body when the key and signature pass) and, as a control, signed
+ * wrongly (SunPay must then answer 401 invalid_signature - if it does not, the signature cannot be checked this way).
+ */
+async function checkKeys() {
+  type Part = { ok: boolean | null; message: string };
+  const probe = async (kind: "payin" | "payout", path: string, label: string): Promise<Part> => {
+    const key = kind === "payin" ? payinKey() : payoutKey();
+    const secret = kind === "payin" ? payinSecret() : payoutSecret();
+    if (!key || !secret) return { ok: false, message: `${label}: the key or the secret is not saved yet.` };
+    const raw = JSON.stringify({ [kind === "payin" ? "order_id" : "payout_id"]: "NPKEYCHECK" });
+    const send = async (sig: string) => {
+      try {
+        const res = await fetch(`${base()}${path}`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key, "x-signature": sig }, body: raw, redirect: "error", signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+        return { status: res.status, code: lower(asObject(await res.json().catch(() => null)).error) };
+      } catch {
+        return null;
+      }
+    };
+    const good = await send(sign(secret, raw));
+    if (!good) return { ok: null, message: `${label}: SunPay did not answer. Try again in a minute.` };
+    if (good.code === "invalid_api_key" || good.code === "missing_api_key") return { ok: false, message: `${label}: SunPay does not know this API KEY. Paste it again.` };
+    if (good.code === "invalid_signature") return { ok: false, message: `${label}: the API key is known but the SECRET is wrong. Paste the ${label.toLowerCase()} secret again (not the other one).` };
+    if (good.code === "merchant_inactive" || good.code === "payin_disabled" || good.code === "payout_disabled") return { ok: false, message: `${label}: keys are fine but SunPay says "${good.code}": this is switched off on your SunPay account. Ask SunPay.` };
+    if (good.status === 400) {
+      const bad = await send("0".repeat(64));
+      if (bad && bad.code === "invalid_signature") return { ok: true, message: `${label}: key and secret are RIGHT (SunPay accepted the signature and refused only the empty test body).` };
+      return { ok: null, message: `${label}: the key is accepted, but SunPay checks the body before the signature, so the secret cannot be proven without a real order. Make a ₹100 test deposit to prove it.` };
+    }
+    return { ok: null, message: `${label}: SunPay answered ${good.status}${good.code ? ` (${good.code})` : ""}; could not tell.` };
+  };
+  return { payin: await probe("payin", "/payins", "Pay-in"), payout: await probe("payout", "/payouts", "Payout") };
 }
 
 // --- Payouts (admin only) ---
@@ -380,6 +585,9 @@ async function sweep(force = false) {
     where: { provider: PROVIDER, type: "DEPOSIT", status: "PENDING", reversedAt: null, createdAt: { lt: new Date(Date.now() - ORDER_LIFETIME_MS) } },
     data: { status: "FAILED" },
   });
+  // Saved webhooks that were never acted on, or failed: tried again (a signed "paid" must not be lost).
+  const retry = await prisma.sunpayWebhook.findMany({ where: { result: { in: ["received", "error"] }, attempts: { lt: 10 }, receivedAt: { gt: new Date(Date.now() - 3 * 24 * 3600_000), lt: new Date(Date.now() - 45_000) } }, orderBy: { receivedAt: "asc" }, take: 20 });
+  for (const w of retry) await processWebhook(w.id).catch(() => {});
   if (!canPayout()) return;
   const startedAt = Date.now();
   const payouts = await prisma.transaction.findMany({ where: { type: "WITHDRAWAL", status: "PENDING", provider: PROVIDER }, orderBy: { sentAt: "desc" }, take: 20 });
@@ -420,6 +628,9 @@ const gateway = {
     { field: "sunpayPayoutSecret", label: "Payout API secret" },
   ],
   handleWebhook,
+  creditSavedWebhook,
+  listWebhooks,
+  checkKeys,
 };
 
 export default gateway;

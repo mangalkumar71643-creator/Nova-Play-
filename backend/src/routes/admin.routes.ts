@@ -36,6 +36,7 @@ import { countSubscriptions, getVapidPublicKey, notifyAdmins, recentAlerts, remo
 import { PROVIDER as STOCKPAY_PROVIDER, STOCKPAY_PROVIDERS } from "../services/stockpayService";
 import * as rupayex from "../services/rupayexService";
 import * as gateways from "../services/gatewayService";
+import sunpay from "../services/sunpayService";
 import { GATEWAY_KEYS, type GatewayKey } from "../services/gatewayChoice";
 import { LOTTERY_RTP } from "../services/lotteryHouse";
 import { FAST2SMS_ROUTES, fast2SmsFromEnv } from "../services/smsService";
@@ -1409,6 +1410,29 @@ for (const key of GATEWAY_KEYS as readonly GatewayKey[]) {
     })
   );
 }
+
+// --- SunPay Payments: every webhook SunPay sent, the ones needing a look first (sunpayService.ts) ---
+router.get(
+  "/sunpay/webhooks",
+  asyncHandler(async (req, res) => {
+    const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 80) : "";
+    res.json(await sunpay.listWebhooks({ filter: req.query.filter === "all" || q ? "all" : "attention", q: q || undefined }));
+  })
+);
+// One-click credit of a paid webhook whose amount did not match the order (what SunPay reported is credited, once).
+router.post(
+  "/sunpay/webhooks/:id/credit",
+  asyncHandler(async (req, res) => {
+    res.json(await sunpay.creditSavedWebhook(req.params.id));
+  })
+);
+// Tells whether the saved SunPay keys are right, without making an order or a payment.
+router.post(
+  "/sunpay/check-keys",
+  asyncHandler(async (_req, res) => {
+    res.json(await sunpay.checkKeys());
+  })
+);
 
 // --- Payment gateways: which company is live for deposits and payouts ---
 router.get("/payment-gateways", (_req, res) => {

@@ -109,7 +109,7 @@ export default function DepositScreen() {
           const bonus = done.reduce((s, r) => s + r.bonus, 0);
           showSuccess(total, bonus);
         } else if (!quiet && results.some((r) => r.status === 'PENDING')) {
-          showAlert('Payment not finished', 'We have not received this payment yet. If you paid, your balance will update shortly.');
+          showAlert('Payment not finished', 'We have not received this payment yet. If you paid, your balance will update shortly. If it does not within a few minutes, open Support, choose Deposit Not Receive and send your UTR number.');
         } else if (!quiet && results.some((r) => r.status === 'FAILED')) {
           showAlert('Payment cancelled', 'No money was taken.');
         }
@@ -142,7 +142,7 @@ export default function DepositScreen() {
       if (pendingSession.current === sessionId) pendingSession.current = null;
       setChecking(false);
       if (status === 'FAILED') showAlert('Payment cancelled', 'No money was taken.');
-      else if (status !== 'COMPLETED') showAlert('Payment not finished', 'We have not received this payment yet. If you paid, your balance will update shortly.');
+      else if (status !== 'COMPLETED') showAlert('Payment not finished', 'We have not received this payment yet. If you paid, your balance will update shortly. If it does not within a few minutes, open Support, choose Deposit Not Receive and send your UTR number.');
     },
     [reportUpiResults]
   );
