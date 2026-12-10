@@ -126,6 +126,7 @@ export const GAMES: GameDef[] = [
   screen('bisonways', 'BisonWays', '/bison-ways'),
   screen('bullwheel', 'BullWheel', '/bull-wheel'),
   screen('mangomela', 'MangoMela', '/mango-mela'),
+  screen('kismattota', 'KismatTota', '/kismat-tota'),
   screen('moneycoming', 'MoneyComing', '/money-coming'),
   screen('neon777', 'Neon777', '/neon-777'),
   screen('plinko', 'Plinko', '/plinko'),
