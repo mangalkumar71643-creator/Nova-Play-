@@ -580,8 +580,43 @@ async function refundClaimed(withdrawalId: string) {
  * answer, an unknown status, a send that never reached it): after checking
  * RupayEx's own dashboard, mark it paid, or fail it and refund the player.
  */
+/** Refund by hand is refused for this long after sending when the company has no record yet (a slow create could still land). */
+const UNKNOWN_REFUND_WAIT_MS = 10 * 60_000;
+
+/**
+ * What the company itself says about a payout we sent. A hand refund is only allowed for "failed" (REJECTED)
+ * or "none" (it has no such payout), so the player can never get the money in the wallet AND in the bank.
+ */
+async function payoutVerdict(payoutId: string): Promise<{ verdict: "success" | "failed" | "none" | "waiting" | "unreachable"; state: string }> {
+  try {
+    const { ok, json } = await call("GET", "/payout-status", { payout_id: payoutId }, 8000);
+    if (!ok) return (await payoutIsUnknown(payoutId)) ? { verdict: "none", state: "not found" } : { verdict: "unreachable", state: message(json) };
+    const data = payoutData(json);
+    if (!data || (data.payout_id != null && String(data.payout_id) !== payoutId)) return { verdict: "unreachable", state: "answer did not name this payout" };
+    const state = upper(data.status);
+    if (state === "SUCCESS") return { verdict: "success", state };
+    if (state === "REJECTED") return { verdict: "failed", state };
+    return { verdict: "waiting", state: state || "UNKNOWN" };
+  } catch (err) {
+    return { verdict: "unreachable", state: (err as Error).message };
+  }
+}
+
 async function settlePayoutByHand(withdrawalId: string, outcome: "paid" | "refund") {
   if (outcome === "refund") {
+    const tx = await prisma.transaction.findUniqueOrThrow({ where: { id: withdrawalId } });
+    if (tx.type !== "WITHDRAWAL" || tx.status !== "PENDING" || tx.provider !== PROVIDER || !tx.providerReferenceId) throw new ApiError(400, `This withdrawal is not waiting on ${L}.`);
+    // Ask the company first: refunding money it has paid (or is paying) would pay the player twice.
+    const { verdict, state } = await payoutVerdict(tx.providerReferenceId);
+    if (verdict === "success") {
+      await prisma.transaction.updateMany({ where: { id: tx.id, status: "PENDING", provider: PROVIDER }, data: { status: "COMPLETED" } });
+      throw new ApiError(409, `${L} says this payout was PAID. It is marked paid now and NOT refunded — refunding it would pay the player twice.`);
+    }
+    if (verdict === "waiting") throw new ApiError(409, `${L} still shows this payout as "${state}", so it may yet be paid. Refund is blocked to avoid paying twice — wait for ${L}'s final answer (press "Check ${L} status").`);
+    if (verdict === "unreachable") throw new ApiError(409, `Could not confirm with ${L} (${state}). Refund is blocked to avoid paying twice — try again in a few minutes.`);
+    if (verdict === "none" && tx.sentAt && Date.now() - tx.sentAt.getTime() < UNKNOWN_REFUND_WAIT_MS) {
+      throw new ApiError(409, `${L} has no record of this payout yet, but it was sent less than 10 minutes ago and may still be arriving. Try the refund again after 10 minutes.`);
+    }
     if (!(await refundClaimed(withdrawalId))) throw new ApiError(400, `This withdrawal is not waiting on ${L}.`);
   } else {
     const done = await prisma.transaction.updateMany({ where: { id: withdrawalId, type: "WITHDRAWAL", status: "PENDING", provider: PROVIDER }, data: { status: "COMPLETED" } });

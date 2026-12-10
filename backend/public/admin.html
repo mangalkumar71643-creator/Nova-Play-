@@ -2381,7 +2381,7 @@
             var paid = action === 'gw-paid', gwP = btn.getAttribute('data-gw'), gwPL = GW_NAMES[gwP] || 'RupayEx';
             askConfirm(paid
               ? 'Only if ' + gwPL + '\'s dashboard shows this payout as paid: mark the withdrawal paid?'
-              : 'Only if ' + gwPL + '\'s dashboard shows this payout as failed, rejected or never received: refund the full amount to the player\'s balance? If ' + gwPL + ' pays it later, the player is paid twice.'
+              : 'Only if ' + gwPL + '\'s dashboard shows this payout as failed, rejected or never received: refund the full amount to the player\'s balance? NovaPlay first asks ' + gwPL + ' itself, and refuses the refund if ' + gwPL + ' paid it or is still working on it, so the player can never be paid twice.'
             ).then(function (ok) {
               if (!ok) return;
               btn.disabled = true;
@@ -2599,7 +2599,7 @@
     } else if ((act === 'gw-paid' || act === 'gw-refund') && gwKey) {
       var paid = act === 'gw-paid';
       askConfirm(paid ? 'Only if ' + gwL + '\'s dashboard shows this payout as paid: mark the withdrawal paid?'
-        : 'Only if ' + gwL + '\'s dashboard shows this payout as failed, rejected or never received: refund the full amount to the player\'s balance? If ' + gwL + ' pays it later, the player is paid twice.').then(function (ok) {
+        : 'Only if ' + gwL + '\'s dashboard shows this payout as failed, rejected or never received: refund the full amount to the player\'s balance? NovaPlay first asks ' + gwL + ' itself, and refuses the refund if ' + gwL + ' paid it or is still working on it, so the player can never be paid twice.').then(function (ok) {
         if (!ok) return;
         btn.disabled = true;
         api('/admin/withdrawals/' + id + '/' + gwKey + '-settle', { method: 'POST', body: JSON.stringify({ outcome: paid ? 'paid' : 'refund' }) }).then(done).catch(fail);

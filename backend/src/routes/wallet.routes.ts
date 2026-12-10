@@ -228,6 +228,7 @@ router.put(
 // The app's own rule (WithdrawScreen's MIN_WITHDRAW, shown as "Min: ₹100"), kept here too so no request gets round it.
 // (Fractions of a paisa are refused for every request in app.ts.)
 export const MIN_WITHDRAWAL = 100;
+const DUPLICATE_WITHDRAWAL_WINDOW_MS = 60_000;
 const withdrawSchema = z.object({ amount: z.number().finite().min(MIN_WITHDRAWAL, `The minimum withdrawal is ₹${MIN_WITHDRAWAL}.`) });
 
 router.post(
@@ -254,6 +255,13 @@ router.post(
     // money (or limit) another has already taken.
     const { fee, withdrawalId } = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Wallet" WHERE "userId" = ${userId} FOR UPDATE`;
+      // A double tap (or a retry after a slow answer) sends the same request twice: the same amount asked again within
+      // seconds is the first request repeated, never a second withdrawal (it would be paid out twice).
+      const repeated = await tx.transaction.findFirst({
+        where: { userId, type: "WITHDRAWAL", amount, createdAt: { gte: new Date(Date.now() - DUPLICATE_WITHDRAWAL_WINDOW_MS) } },
+        select: { id: true },
+      });
+      if (repeated) throw new ApiError(429, "You just asked for this same withdrawal. Please wait a minute and check your withdrawal history before asking again.");
       const view = await buildWalletView(userId, tx);
       if (amount > view.withdrawable) {
         const lockedBonus = Number(view.lockedBonus);
