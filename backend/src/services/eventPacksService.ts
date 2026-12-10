@@ -185,3 +185,27 @@ export async function showEventPack(key: string, enabled: boolean) {
   if (page) await updatePage(page.id, { active: enabled });
   return listEventPacks();
 }
+
+/**
+ * Puts every event's banner + page into the admin panel (hidden) by itself, once, so nothing has to be added by hand:
+ * the owner opens Promotion Pages, edits what he likes and presses Show when the day comes. The claim row makes only one
+ * server do it; an event the owner deleted later is never added back, and a failed run is tried again on the next start.
+ */
+export async function seedEventPacksOnce(origin: string) {
+  const claimKey = `${KEY}Seeded`;
+  try {
+    await prisma.setting.create({ data: { key: claimKey, value: new Date().toISOString() } });
+  } catch {
+    return; // already seeded (or another server is doing it right now)
+  }
+  try {
+    for (const e of EVENTS) {
+      const saved = await readSaved();
+      if (saved[e.key]) continue; // added before (maybe deleted since: not brought back)
+      await addEventPack(e.key, origin);
+    }
+  } catch (err) {
+    await prisma.setting.delete({ where: { key: claimKey } }).catch(() => undefined);
+    throw err;
+  }
+}
