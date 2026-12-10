@@ -1443,6 +1443,130 @@ router.put(
   })
 );
 
+// --- Withdraw Desk: one easy page for every withdrawal (waiting / sent / paid / rejected) ---
+// Read-only: the buttons on that page use the same withdrawal routes below.
+
+const withdrawDeskQuery = z.object({
+  // action = waits for the admin (nothing sent yet); sent = sent to a payment company, waiting for it
+  bucket: z.enum(["action", "sent", "paid", "rejected", "all"]).default("action"),
+  period: z.enum(["today", "yesterday", "7d", "30d", "all"]).default("all"),
+  gateway: z.string().trim().max(20).optional(),
+  q: z.string().trim().max(64).optional(),
+  page: z.coerce.number().int().min(1).max(100000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(500).default(25),
+});
+router.get(
+  "/withdraw-desk",
+  asyncHandler(async (req, res) => {
+    const f = withdrawDeskQuery.parse(req.query);
+    // Payouts sent to a payment company move on as it reports them (in the background).
+    gateways.sweepAll().catch((err) => console.error("Payment gateway sweep failed", err));
+
+    const bucketWhere: Record<string, Prisma.TransactionWhereInput> = {
+      action: { status: "PENDING", provider: null },
+      sent: { status: "PENDING", provider: { not: null } },
+      paid: { status: "COMPLETED" },
+      rejected: { status: "FAILED" },
+      all: {},
+    };
+    const from = historyFrom(f.period);
+    const to = f.period === "yesterday" ? historyFrom("today") : null;
+    const base: Prisma.TransactionWhereInput = { type: "WITHDRAWAL" };
+    const where: Prisma.TransactionWhereInput = { ...base, ...bucketWhere[f.bucket] };
+    if (from || to) where.createdAt = { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) };
+    if (f.gateway === "manual") where.provider = MANUAL;
+    else if (f.gateway && (GATEWAY_KEYS as readonly string[]).includes(f.gateway)) where.provider = f.gateway;
+    if (f.q) {
+      const digits = f.q.replace(/\D/g, "");
+      const onlyNumber = /^[\d\s+()-]+$/.test(f.q);
+      const or: Prisma.TransactionWhereInput[] = [
+        { providerReferenceId: { equals: f.q, mode: "insensitive" } },
+        { user: { OR: [{ firstName: { contains: f.q, mode: "insensitive" } }, { lastName: { contains: f.q, mode: "insensitive" } }, { email: { contains: f.q, mode: "insensitive" } }, { payoutAccountNumber: { contains: f.q } }, { payoutAccountHolderName: { contains: f.q, mode: "insensitive" } }] } },
+      ];
+      if (/^u?\d{4,7}$/i.test(f.q)) or.push({ user: { uid: Number(digits) } });
+      // Digits are a phone number / amount only when the whole search is a number (a name like "Ravi 2" is not).
+      if (onlyNumber && digits.length >= 4) or.push({ user: { phone: { contains: digits } } });
+      if (/^\d{3,7}$/.test(f.q)) or.push({ amount: Number(digits) });
+      where.OR = or;
+    }
+
+    const [total, rows] = await Promise.all([
+      prisma.transaction.count({ where }),
+      prisma.transaction.findMany({
+        where,
+        // Waiting ones: oldest first (who has waited longest); history: newest first.
+        orderBy: { createdAt: f.bucket === "action" || f.bucket === "sent" ? "asc" : "desc" },
+        skip: (f.page - 1) * f.pageSize,
+        take: f.pageSize,
+        select: {
+          id: true, amount: true, fee: true, status: true, provider: true, providerReferenceId: true, providerFee: true, sentAt: true, createdAt: true, userId: true,
+          user: { select: { ...userSummarySelect, isBanned: true, payoutAccountHolderName: true, payoutAccountNumber: true, payoutIfsc: true } },
+        },
+      }),
+    ]);
+
+    // Per player on this page: what to look at before paying.
+    const userIds = [...new Set(rows.map((r) => r.userId))];
+    const accounts = [...new Set(rows.map((r) => r.user.payoutAccountNumber).filter((a): a is string => !!a))];
+    const [testDeposits, paidBefore, waitingNow, sameBank, wallets] = userIds.length
+      ? await Promise.all([
+          prisma.transaction.findMany({ where: { userId: { in: userIds }, type: "DEPOSIT", provider: STOCKPAY_PROVIDER, status: "COMPLETED", reversedAt: null }, distinct: ["userId"], select: { userId: true } }),
+          prisma.transaction.groupBy({ by: ["userId"], where: { userId: { in: userIds }, type: "WITHDRAWAL", status: "COMPLETED" }, _count: true, _sum: { amount: true } }),
+          prisma.transaction.groupBy({ by: ["userId"], where: { userId: { in: userIds }, type: "WITHDRAWAL", status: "PENDING" }, _count: true }),
+          accounts.length ? prisma.user.findMany({ where: { payoutAccountNumber: { in: accounts } }, select: { uid: true, payoutAccountNumber: true, id: true } }) : Promise.resolve([]),
+          prisma.wallet.findMany({ where: { userId: { in: userIds } }, select: { userId: true, balance: true } }),
+        ])
+      : [[], [], [], [], []];
+    const testSet = new Set(testDeposits.map((t) => t.userId));
+    const paidMap = new Map(paidBefore.map((p) => [p.userId, { n: p._count, total: Number(p._sum.amount ?? 0) }]));
+    const waitMap = new Map(waitingNow.map((p) => [p.userId, p._count]));
+    const balMap = new Map(wallets.map((w) => [w.userId, Number(w.balance)]));
+
+    const items = rows.map((w) => {
+      const sharedWith = w.user.payoutAccountNumber
+        ? sameBank.filter((u) => u.payoutAccountNumber === w.user.payoutAccountNumber && u.id !== w.userId).map((u) => u.uid)
+        : [];
+      const paid = paidMap.get(w.userId) ?? { n: 0, total: 0 };
+      const flags: string[] = [];
+      if (testSet.has(w.userId)) flags.push("Has StockPay TEST (play-money) deposits — do not pay real money");
+      if (sharedWith.length) flags.push(`Same bank account as UID ${sharedWith.join(", ")}`);
+      if (!w.user.payoutAccountNumber) flags.push("No bank account on file");
+      if ((waitMap.get(w.userId) ?? 0) > 1) flags.push(`${waitMap.get(w.userId)} withdrawals waiting from this player`);
+      if (w.user.isBanned) flags.push("Player is banned");
+      if (w.status === "PENDING" && paid.n === 0) flags.push("First withdrawal of this player");
+      return {
+        id: w.id, amount: Number(w.amount), fee: Number(w.fee ?? 0), status: w.status, provider: w.provider, reference: w.providerReferenceId,
+        providerFee: w.providerFee != null ? Number(w.providerFee) : null, sentAt: w.sentAt, createdAt: w.createdAt,
+        player: { uid: w.user.uid, name: [w.user.firstName, w.user.lastName].filter(Boolean).join(" ") || "Unknown", phone: w.user.phone, email: w.user.email,
+          holder: w.user.payoutAccountHolderName, account: w.user.payoutAccountNumber, ifsc: w.user.payoutIfsc, balance: balMap.get(w.userId) ?? 0, paidCount: paid.n, paidTotal: paid.total },
+        flags, danger: testSet.has(w.userId) || sharedWith.length > 0 || !w.user.payoutAccountNumber || !!w.user.isBanned,
+      };
+    });
+
+    // Counts for the tabs (not narrowed by the period / search) and what happened today.
+    const midnight = historyFrom("today")!;
+    const [needs, sent, paidToday, rejToday, payoutsToday] = await Promise.all([
+      prisma.transaction.aggregate({ where: { ...base, ...bucketWhere.action }, _count: true, _sum: { amount: true }, _min: { createdAt: true } }),
+      prisma.transaction.aggregate({ where: { ...base, ...bucketWhere.sent }, _count: true, _sum: { amount: true } }),
+      prisma.transaction.aggregate({ where: { ...base, status: "COMPLETED", createdAt: { gte: midnight } }, _count: true, _sum: { amount: true } }),
+      prisma.transaction.aggregate({ where: { ...base, status: "FAILED", createdAt: { gte: midnight } }, _count: true, _sum: { amount: true } }),
+      prisma.transaction.aggregate({ where: { ...base, status: "COMPLETED", createdAt: { gte: midnight } }, _sum: { fee: true, providerFee: true } }),
+    ]);
+    const filtered = await prisma.transaction.aggregate({ where, _sum: { amount: true } });
+    res.json({
+      total, page: f.page, pageSize: f.pageSize, pageCount: Math.max(1, Math.ceil(total / f.pageSize)), filteredAmount: Number(filtered._sum.amount ?? 0),
+      summary: {
+        needCount: needs._count, needAmount: Number(needs._sum.amount ?? 0), oldestWaiting: needs._min.createdAt,
+        sentCount: sent._count, sentAmount: Number(sent._sum.amount ?? 0),
+        paidTodayCount: paidToday._count, paidTodayAmount: Number(paidToday._sum.amount ?? 0),
+        rejectedTodayCount: rejToday._count, rejectedTodayAmount: Number(rejToday._sum.amount ?? 0),
+        feeKeptToday: Number(payoutsToday._sum.fee ?? 0), companyFeeToday: Number(payoutsToday._sum.providerFee ?? 0),
+      },
+      rows: items,
+    });
+  })
+);
+
 // --- Withdrawals (require manual approval — see wallet.routes.ts POST /withdraw) ---
 
 const withdrawalStatusQuery = z.enum(["PENDING", "COMPLETED", "FAILED"]).optional();

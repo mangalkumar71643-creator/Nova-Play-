@@ -231,6 +231,29 @@
   .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   .item-title { font-weight: 700; font-size: 14px; }
   .item-meta { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
+  #wdStats { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }
+  #wdStats .stat-card { padding: 12px 14px; }
+  #wdStats .stat-icon { display: none; }
+  #wdStats .stat-value { font-size: 22px; margin-top: 2px; }
+  #wdStats .stat-delta { margin-top: 4px; font-size: 11.5px; }
+  @media (min-width: 900px) { #wdStats { grid-template-columns: repeat(4, 1fr); } }
+  .wd-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .wd-tab { border: 1px solid var(--border); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .wd-tab.active { background: var(--green); color: #06210f; border-color: var(--green); }
+  .wd-count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: rgba(0,0,0,0.25); font-size: 11px; text-align: center; }
+  .wd-bulk { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border: 1px dashed var(--border-strong, var(--border)); border-radius: 10px; }
+  .wd-check { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .wd-card { display: flex; gap: 12px; align-items: flex-start; }
+  .wd-card.danger { border-color: rgba(239,68,68,0.55); }
+  .wd-body { flex: 1; min-width: 0; }
+  .wd-amount { font-size: 20px; font-weight: 800; }
+  .wd-bank { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,0.18); font-size: 13px; line-height: 1.9; word-break: break-all; }
+  .wd-bank b { color: var(--text); }
+  .wd-copy { margin-left: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); border-radius: 6px; padding: 1px 8px; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .wd-flag { margin-top: 6px; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; background: var(--red-soft); color: var(--red); }
+  .wd-flag.soft { background: var(--amber-soft); color: var(--amber); }
+  .wd-age { font-size: 11px; font-weight: 700; color: var(--amber); }
+  .wd-card input[type=checkbox], .wd-bulk input[type=checkbox] { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 4px; accent-color: var(--green); }
   .item-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .popup-item { display: flex; gap: 14px; align-items: flex-start; }
   .popup-thumb { width: 72px; border-radius: 8px; border: 1px solid var(--border); background: #000; flex: none; display: block; }
@@ -574,6 +597,53 @@
           </div>
           <div class="table-scroll" id="usersTable"></div>
           <div class="pagination" id="usersPagination"></div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-withdraw-desk">
+        <h1 class="page-title">Withdraw Desk</h1>
+        <div class="page-sub">Every withdrawal in one easy place. Start at <b>Need my action</b>: pay each one (or tick several and pay them together), check the red warnings first, and when it is empty you are done.</div>
+
+        <div class="stat-grid" id="wdStats"></div>
+        <div class="item-meta" id="wdGateway" style="margin:-10px 0 14px;"></div>
+
+        <div class="card">
+          <div class="wd-tabs" id="wdTabs">
+            <button class="wd-tab active" data-bucket="action">Need my action <span class="wd-count" id="wdCountAction">0</span></button>
+            <button class="wd-tab" data-bucket="sent">Sent, waiting for company <span class="wd-count" id="wdCountSent">0</span></button>
+            <button class="wd-tab" data-bucket="paid">Paid</button>
+            <button class="wd-tab" data-bucket="rejected">Rejected</button>
+            <button class="wd-tab" data-bucket="all">All</button>
+          </div>
+          <div class="item-meta" id="wdHelp" style="margin:0 0 12px;"></div>
+          <div class="form-row" style="flex-wrap:wrap;gap:8px;">
+            <input id="wdQuery" type="text" placeholder="Search UID, name, phone, bank account, UTR or amount" style="flex:2 1 220px;" />
+            <select id="wdPeriod">
+              <option value="all">All time</option>
+              <option value="today">Today</option>
+              <option value="yesterday">Yesterday</option>
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+            </select>
+            <select id="wdGatewayFilter">
+              <option value="">Any payer</option>
+              <option value="rupayex">RupayEx</option>
+              <option value="qopay">QO Pay</option>
+              <option value="sunpay">SunPay</option>
+              <option value="manual">Paid by hand</option>
+            </select>
+            <button class="btn" id="wdSearch" style="flex:0 0 auto;">Search</button>
+            <button class="btn secondary" id="wdRefresh" style="flex:0 0 auto;">Refresh</button>
+          </div>
+          <div class="wd-bulk" id="wdBulk" style="display:none;">
+            <label class="wd-check"><input type="checkbox" id="wdSelectAll" /> <span>Select all safe ones on this page</span></label>
+            <span class="item-meta" id="wdSelectedInfo" style="margin:0;">Nothing selected</span>
+            <button class="btn" id="wdBulkPay" disabled>Pay selected</button>
+            <button class="btn danger" id="wdBulkReject" disabled>Reject selected</button>
+          </div>
+          <div class="item-meta" id="wdTotals" style="margin:4px 0 10px;"></div>
+          <div id="wdList"></div>
+          <div class="pagination" id="wdPagination"></div>
         </div>
       </div>
 
@@ -1706,11 +1776,12 @@
     { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
     { id: 'users', label: 'Users', icon: 'users' },
     { id: 'problems', label: 'Problems', icon: 'alert' },
+    { id: 'withdraw-desk', label: 'Withdraw Desk', icon: 'transactions' },
     { id: 'player-report', label: 'Player Report', icon: 'users' },
     { id: 'deposits', label: 'Deposits', icon: 'wallet' },
     { id: 'gateways', label: 'Payment Gateways', icon: 'wallet' },
     { id: 'sunpay', label: 'SunPay Payments', icon: 'wallet' },
-    { id: 'transactions', label: 'Withdrawals', icon: 'transactions' },
+    { id: 'transactions', label: 'Withdrawals (old view)', icon: 'transactions' },
     { id: 'deposit-amounts', label: 'Deposit Amounts', icon: 'wallet' },
     { id: 'bonus', label: 'Bonus', icon: 'gift' },
     { id: 'deposit-offer', label: 'Deposit Offer', icon: 'gift' },
@@ -1797,6 +1868,7 @@
     dashboard: loadDashboard,
     users: function () { loadUsers(1); loadMoneyRecent(); loadResetRequests(); },
     transactions: loadWithdrawals,
+    'withdraw-desk': function () { loadWithdrawDesk(1); },
     deposits: function () { loadDepositHistory(1); loadUpiDeposits(); },
     sunpay: function () { loadSunpay(); },
     problems: function () { loadProblems(); },
@@ -2263,6 +2335,225 @@
   }
   document.getElementById('withdrawalRefresh').addEventListener('click', loadWithdrawals);
   document.getElementById('withdrawalStatus').addEventListener('change', loadWithdrawals);
+
+
+  // ---------- Withdraw Desk ----------
+  var wdBucket = 'action', wdPage = 1, wdRows = [], wdLive = 'rupayex', wdSelected = {};
+  var WD_SIZE = 25;
+  var WD_HELP = {
+    action: 'These are waiting for YOU. Nothing has been sent yet. Check the red warnings, then pay, pay by hand, or reject.',
+    sent: 'Already sent to a payment company, which is paying the player. The page checks them by itself; use the buttons only if it stays stuck.',
+    paid: 'Withdrawals that were paid.',
+    rejected: 'Withdrawals you rejected (the money went back to the player), or that the company refused.',
+    all: 'Every withdrawal, newest first.'
+  };
+  function wdAgo(d) {
+    var m = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000));
+    if (m < 60) return m + ' min';
+    if (m < 1440) return Math.floor(m / 60) + ' hr ' + (m % 60) + ' min';
+    return Math.floor(m / 1440) + ' day(s)';
+  }
+  function wdCopyBtn(text) { return text ? '<button class="wd-copy" data-copy="' + escapeHtml(text) + '">Copy</button>' : ''; }
+  function wdCardHtml(w) {
+    var p = w.player, net = Math.round((w.amount - w.fee) * 100) / 100;
+    var waiting = w.status === 'PENDING';
+    var gwKey = GW_NAMES[w.provider] ? w.provider : null;
+    var gwLabel = gwKey ? GW_NAMES[gwKey] : '';
+    var cls = w.status === 'COMPLETED' ? 'approved' : w.status === 'FAILED' ? 'failed' : 'pending';
+    var label = w.status === 'COMPLETED' ? 'PAID' : w.status === 'FAILED' ? 'REJECTED' : (w.provider ? 'SENT — WAITING' : 'WAITING FOR YOU');
+    var safe = waiting && !w.provider && !w.danger;
+    var actions = '';
+    if (waiting && !w.provider) {
+      if (wdLive !== 'off') actions += '<button class="btn" data-act="pay" data-id="' + w.id + '">Pay ' + fmtMoney(net) + ' with ' + (GW_NAMES[wdLive] || wdLive) + '</button>';
+      actions += '<button class="icon-btn view" data-act="hand" data-id="' + w.id + '">Paid by hand (UTR)</button>' +
+        '<button class="icon-btn ban" data-act="reject" data-id="' + w.id + '">Reject &amp; refund</button>';
+    } else if (waiting && gwKey) {
+      actions += '<button class="icon-btn view" data-act="status" data-id="' + w.id + '">Check ' + gwLabel + ' status</button>' +
+        '<button class="icon-btn view" data-act="gw-paid" data-id="' + w.id + '">Mark paid (seen on ' + gwLabel + ')</button>' +
+        '<button class="icon-btn ban" data-act="gw-refund" data-id="' + w.id + '">Refund (' + gwLabel + ' did not pay)</button>';
+    }
+    if (p.uid) actions += '<button class="icon-btn" data-act="player" data-uid="' + p.uid + '">Player report</button>';
+    var bank = p.account
+      ? '<div class="wd-bank"><div>Name: <b>' + escapeHtml(p.holder || '—') + '</b>' + wdCopyBtn(p.holder) + '</div>' +
+          '<div>Account: <b>' + escapeHtml(p.account) + '</b>' + wdCopyBtn(p.account) + '</div>' +
+          '<div>IFSC: <b>' + escapeHtml(p.ifsc || '—') + '</b>' + wdCopyBtn(p.ifsc) + '</div>' +
+          '<div>Send: <b>' + fmtMoney(net) + '</b>' + wdCopyBtn(String(net)) + (w.fee > 0 ? ' <span class="item-meta" style="display:inline;">(' + fmtMoney(w.amount) + ' − fee ' + fmtMoney(w.fee) + ')</span>' : ' <span class="item-meta" style="display:inline;">(no fee)</span>') + '</div></div>'
+      : '<div class="wd-flag">No bank account on file for this player.</div>';
+    var flags = w.flags.filter(function (f) { return f !== 'First withdrawal of this player'; }).map(function (f) { return '<div class="wd-flag">⚠ ' + escapeHtml(f) + '</div>'; }).join('') +
+      (w.flags.indexOf('First withdrawal of this player') >= 0 ? '<div class="wd-flag soft">First withdrawal of this player</div>' : '');
+    var sentLine = w.provider
+      ? '<div class="item-meta" style="color:#9ecbff;font-weight:700;">' + (gwKey ? gwLabel + ' payout ' + escapeHtml(w.reference || '') : 'Paid by hand · ref ' + escapeHtml(w.reference || '')) +
+        (w.sentAt ? ' · sent ' + dhWhen(w.sentAt) : '') + (w.providerFee != null ? ' · company fee ' + fmtMoney(w.providerFee) : '') + '</div>'
+      : '';
+    return '<div class="item wd-card' + (waiting && !w.provider && w.danger ? ' danger' : '') + '">' +
+      (wdBucket === 'action' ? '<input type="checkbox" class="wd-pick" data-id="' + w.id + '"' + (safe ? '' : ' disabled title="Check this one by hand"') + (wdSelected[w.id] ? ' checked' : '') + ' />' : '') +
+      '<div class="wd-body"><div class="item-top"><div>' +
+        '<div class="wd-amount">' + fmtMoney(w.amount) + '</div>' +
+        '<div class="item-title">' + escapeHtml(p.name) + ' <span class="item-meta" style="display:inline;">UID ' + (p.uid || '—') + (p.phone ? ' · ' + escapeHtml(p.phone) : '') + '</span></div>' +
+        '<div class="item-meta">' + dhWhen(w.createdAt) + (waiting && !w.provider ? ' · <span class="wd-age">waiting ' + wdAgo(w.createdAt) + '</span>' : '') + '</div>' +
+        '<div class="item-meta">Wallet now ' + fmtMoney(p.balance) + ' · paid before: ' + p.paidCount + ' withdrawal(s), ' + fmtMoney(p.paidTotal) + '</div>' +
+      '</div><span class="pill ' + cls + '">' + label + '</span></div>' +
+      sentLine + (waiting || w.status === 'COMPLETED' ? bank : '') + flags +
+      '<div class="item-actions">' + actions + '</div></div></div>';
+  }
+  function wdQuery(page) {
+    var qs = '?bucket=' + wdBucket + '&page=' + page + '&pageSize=' + WD_SIZE;
+    var period = document.getElementById('wdPeriod').value, gw = document.getElementById('wdGatewayFilter').value, q = document.getElementById('wdQuery').value.trim();
+    if (wdBucket !== 'action' && wdBucket !== 'sent') qs += '&period=' + period;
+    if (gw) qs += '&gateway=' + encodeURIComponent(gw);
+    if (q) qs += '&q=' + encodeURIComponent(q);
+    return qs;
+  }
+  function wdUpdateSelection() {
+    var ids = Object.keys(wdSelected).filter(function (k) { return wdSelected[k]; });
+    var total = 0;
+    wdRows.forEach(function (w) { if (wdSelected[w.id]) total += w.amount - w.fee; });
+    document.getElementById('wdSelectedInfo').textContent = ids.length ? ids.length + ' selected · ' + fmtMoney(total) + ' to send' : 'Nothing selected';
+    document.getElementById('wdBulkPay').disabled = !ids.length || wdLive === 'off';
+    document.getElementById('wdBulkPay').textContent = ids.length ? 'Pay ' + ids.length + ' with ' + (GW_NAMES[wdLive] || 'gateway') : 'Pay selected';
+    document.getElementById('wdBulkReject').disabled = !ids.length;
+  }
+  function loadWithdrawDesk(page) {
+    wdPage = page || 1;
+    var tabs = document.querySelectorAll('#wdTabs .wd-tab');
+    tabs.forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-bucket') === wdBucket); });
+    document.getElementById('wdHelp').textContent = WD_HELP[wdBucket];
+    document.getElementById('wdPeriod').style.display = (wdBucket === 'action' || wdBucket === 'sent') ? 'none' : '';
+    document.getElementById('wdBulk').style.display = wdBucket === 'action' ? '' : 'none';
+    api('/admin/payment-gateways').then(function (v) { wdLive = v && v.choice ? v.choice.payout : 'rupayex'; }).catch(function () {}).then(function () {
+      var balEl = document.getElementById('wdGateway');
+      if (wdLive === 'off') balEl.textContent = 'Payouts are switched off in Payment Gateways: every withdrawal has to be paid by hand (Paid by hand + UTR).';
+      else api('/admin/' + wdLive + '/balance').then(function (b) {
+        var nm = GW_NAMES[wdLive] || wdLive;
+        balEl.innerHTML = 'Payer for withdrawals: <b>' + nm + '</b>. ' + (!b.configured ? 'No API keys yet (Settings → keys).' : b.balance != null ? 'Its balance: <b>' + fmtMoney(b.balance) + '</b> — keep this above what you pay out plus the company fee.' : 'Balance unavailable: ' + escapeHtml(b.error || ''));
+      }).catch(function () {});
+      return api('/admin/withdraw-desk' + wdQuery(wdPage));
+    }).then(function (r) {
+      var m = r.summary;
+      document.getElementById('wdStats').innerHTML =
+        statCardHtml('alert', 'Need my action', String(m.needCount), fmtMoney(m.needAmount) + (m.oldestWaiting ? ' · oldest waiting ' + wdAgo(m.oldestWaiting) : ' · all clear')) +
+        statCardHtml('transactions', 'Sent, waiting for company', String(m.sentCount), fmtMoney(m.sentAmount)) +
+        statCardHtml('trendUp', 'Paid today', String(m.paidTodayCount), fmtMoney(m.paidTodayAmount) + (m.feeKeptToday ? ' · fee kept ' + fmtMoney(m.feeKeptToday) : '')) +
+        statCardHtml('users', 'Rejected today', String(m.rejectedTodayCount), fmtMoney(m.rejectedTodayAmount) + ' refunded');
+      document.getElementById('wdCountAction').textContent = m.needCount;
+      document.getElementById('wdCountSent').textContent = m.sentCount;
+      wdRows = r.rows;
+      document.getElementById('wdTotals').textContent = r.total + ' withdrawal(s) here, ' + fmtMoney(r.filteredAmount) + ' in all.';
+      document.getElementById('wdList').innerHTML = r.rows.length ? r.rows.map(wdCardHtml).join('') : '<div class="empty">' + (wdBucket === 'action' ? '✅ Nothing is waiting for you.' : 'No withdrawals here.') + '</div>';
+      renderPagination('wdPagination', r.page, r.pageCount, r.total, r.pageSize, loadWithdrawDesk);
+      var live = {}; r.rows.forEach(function (w) { live[w.id] = true; });
+      Object.keys(wdSelected).forEach(function (k) { if (!live[k]) delete wdSelected[k]; });
+      wdUpdateSelection();
+    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+  }
+  function wdFind(id) { return wdRows.filter(function (w) { return w.id === id; })[0]; }
+  function wdPay(w) { return api('/admin/withdrawals/' + w.id + '/' + wdLive, { method: 'POST', body: JSON.stringify({ account: w.player.account || '' }) }); }
+  function wdBulk(kind) {
+    var picked = wdRows.filter(function (w) { return wdSelected[w.id]; });
+    if (!picked.length) return;
+    var total = picked.reduce(function (a, w) { return a + (kind === 'pay' ? w.amount - w.fee : w.amount); }, 0);
+    var msg = kind === 'pay'
+      ? 'Pay ' + picked.length + ' withdrawal(s), ' + fmtMoney(total) + ' in all, with ' + (GW_NAMES[wdLive] || wdLive) + '?\n\nThis sends real money to their banks, one by one. ' + (GW_NAMES[wdLive] || 'The company') + ' takes its own fee out of each.'
+      : 'Reject ' + picked.length + ' withdrawal(s) and refund ' + fmtMoney(total) + ' to the players\' wallets?';
+    askConfirm(msg).then(function (ok) {
+      if (!ok) return;
+      var okN = 0, errs = [], i = 0;
+      document.getElementById('wdBulkPay').disabled = true; document.getElementById('wdBulkReject').disabled = true;
+      (function next() {
+        if (i >= picked.length) {
+          wdSelected = {};
+          showAlert((kind === 'pay' ? 'Sent ' : 'Rejected ') + okN + ' of ' + picked.length + '.' + (errs.length ? '\n\nNot done:\n' + errs.join('\n') : ''));
+          loadWithdrawDesk(wdPage); return;
+        }
+        var w = picked[i++];
+        (kind === 'pay' ? wdPay(w) : api('/admin/withdrawals/' + w.id + '/reject', { method: 'POST' }))
+          .then(function () { okN++; }, function (e) { errs.push('UID ' + (w.player.uid || '?') + ' ' + fmtMoney(w.amount) + ': ' + e.message); })
+          .then(next);
+      })();
+    });
+  }
+  function wdAction(btn) {
+    var act = btn.getAttribute('data-act'), id = btn.getAttribute('data-id'), w = id ? wdFind(id) : null;
+    var done = function () { loadWithdrawDesk(wdPage); };
+    var fail = function (err) { showAlert(err.message); done(); };
+    if (act === 'player') { openPlayerReport(btn.getAttribute('data-uid')); return; }
+    if (!w) return;
+    var net = Math.round((w.amount - w.fee) * 100) / 100, gwKey = GW_NAMES[w.provider] ? w.provider : null, gwL = gwKey ? GW_NAMES[gwKey] : '';
+    if (act === 'pay') {
+      var live = GW_NAMES[wdLive] || wdLive;
+      askConfirm('Send ' + fmtMoney(net) + ' with ' + live + ' to:\n' + (w.player.holder || '') + ' · ' + (w.player.account || '') + ' · IFSC ' + (w.player.ifsc || '') + '\n\n' + live + ' takes its own fee out of it. This sends real money.').then(function (ok) {
+        if (!ok) return;
+        btn.disabled = true;
+        wdPay(w).then(function (r) { showAlert('Sent to ' + live + ' — status: ' + (r.rupayexStatus || r.status) + (r.fee != null ? ', ' + live + ' fee ' + fmtMoney(r.fee) : '') + '.'); done(); }).catch(fail);
+      });
+    } else if (act === 'hand') {
+      askPrompt('You have sent ' + fmtMoney(net) + ' to the player\'s bank/UPI yourself?\nEnter the payment\'s UTR / reference to mark it paid:').then(function (ref) {
+        if (ref === null) return;
+        ref = ref.trim();
+        if (ref.length < 4) { showAlert('Enter the UTR / reference of the payment you sent (at least 4 characters).'); return; }
+        btn.disabled = true;
+        api('/admin/withdrawals/' + id + '/approve', { method: 'POST', body: JSON.stringify({ reference: ref }) }).then(done).catch(fail);
+      });
+    } else if (act === 'reject') {
+      askConfirm('Reject this ' + fmtMoney(w.amount) + ' withdrawal and refund the player\'s wallet?').then(function (ok) {
+        if (!ok) return;
+        btn.disabled = true;
+        api('/admin/withdrawals/' + id + '/reject', { method: 'POST' }).then(done).catch(fail);
+      });
+    } else if (act === 'status' && gwKey) {
+      btn.disabled = true;
+      api('/admin/withdrawals/' + id + '/' + gwKey + '-status', { method: 'POST' }).then(function (r) {
+        showAlert(gwL + ' status: ' + (r.rupayexStatus || 'no clear answer yet') + (r.note ? ' (' + r.note + ')' : '') + '. Withdrawal: ' + r.status + '.' + (r.status === 'PENDING' ? '\nIf this stays stuck, check the payout on ' + gwL + '\'s dashboard, then use Mark paid or Refund.' : ''));
+        done();
+      }).catch(fail);
+    } else if ((act === 'gw-paid' || act === 'gw-refund') && gwKey) {
+      var paid = act === 'gw-paid';
+      askConfirm(paid ? 'Only if ' + gwL + '\'s dashboard shows this payout as paid: mark the withdrawal paid?'
+        : 'Only if ' + gwL + '\'s dashboard shows this payout as failed, rejected or never received: refund the full amount to the player\'s balance? If ' + gwL + ' pays it later, the player is paid twice.').then(function (ok) {
+        if (!ok) return;
+        btn.disabled = true;
+        api('/admin/withdrawals/' + id + '/' + gwKey + '-settle', { method: 'POST', body: JSON.stringify({ outcome: paid ? 'paid' : 'refund' }) }).then(done).catch(fail);
+      });
+    }
+  }
+  function wdCopy(text, btn) {
+    var ok = function () { var t = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = t; }, 1200); };
+    try { navigator.clipboard.writeText(text).then(ok, function () { wdCopyFallback(text); ok(); }); } catch (e) { wdCopyFallback(text); ok(); }
+  }
+  function wdCopyFallback(text) {
+    var ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;';
+    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove();
+  }
+  document.getElementById('wdList').addEventListener('click', function (e) {
+    var c = e.target.closest('[data-copy]');
+    if (c) { wdCopy(c.getAttribute('data-copy'), c); return; }
+    var b = e.target.closest('button[data-act]');
+    if (b) wdAction(b);
+  });
+  document.getElementById('wdList').addEventListener('change', function (e) {
+    var cb = e.target.closest('.wd-pick');
+    if (!cb) return;
+    wdSelected[cb.getAttribute('data-id')] = cb.checked;
+    wdUpdateSelection();
+  });
+  document.getElementById('wdSelectAll').addEventListener('change', function () {
+    var on = this.checked;
+    document.querySelectorAll('#wdList .wd-pick:not([disabled])').forEach(function (cb) { cb.checked = on; wdSelected[cb.getAttribute('data-id')] = on; });
+    wdUpdateSelection();
+  });
+  document.getElementById('wdBulkPay').addEventListener('click', function () { wdBulk('pay'); });
+  document.getElementById('wdBulkReject').addEventListener('click', function () { wdBulk('reject'); });
+  document.getElementById('wdTabs').addEventListener('click', function (e) {
+    var t = e.target.closest('.wd-tab');
+    if (!t) return;
+    wdBucket = t.getAttribute('data-bucket'); wdSelected = {};
+    document.getElementById('wdSelectAll').checked = false;
+    loadWithdrawDesk(1);
+  });
+  ['wdPeriod', 'wdGatewayFilter'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadWithdrawDesk(1); }); });
+  document.getElementById('wdSearch').addEventListener('click', function () { loadWithdrawDesk(1); });
+  document.getElementById('wdQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadWithdrawDesk(1); });
+  document.getElementById('wdRefresh').addEventListener('click', function () { loadWithdrawDesk(wdPage); });
 
   // ---------- StockPay UPI deposits (read-only status view) ----------
   var STUCK_AFTER_MS = 30 * 60 * 1000; // a StockPay payment page lives ~30 minutes
