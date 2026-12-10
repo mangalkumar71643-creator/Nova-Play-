@@ -610,6 +610,16 @@
 
         <div class="stat-grid" id="wdStats"></div>
         <div class="item-meta" id="wdGateway" style="margin:-10px 0 14px;"></div>
+        <div class="card" id="wdAutoCard" style="padding:14px 16px;">
+          <div class="item-title" id="wdAutoLine" style="margin-bottom:4px;">Automatic payout…</div>
+          <div class="item-meta" style="margin:0 0 10px;">When on, a withdrawal up to the limit is paid to the player's bank by the payer shown above by itself, the moment they ask, and marked paid when the company confirms. It still waits for you (in Need my action) if it is over the limit or the account needs a look.</div>
+          <div class="form-row" style="margin-bottom:6px;">
+            <select id="wdAutoOn" style="flex:0 0 auto;"><option value="1">On</option><option value="0">Off</option></select>
+            <input id="wdAutoMax" type="number" min="100" step="100" placeholder="Limit per withdrawal (₹)" />
+            <button class="btn" id="wdAutoSave" style="flex:0 0 auto;">Save</button>
+          </div>
+          <div class="item-meta" id="wdAutoMsg" style="margin:0;"></div>
+        </div>
 
         <div class="card">
           <div class="wd-tabs" id="wdTabs">
@@ -2478,6 +2488,7 @@
     document.getElementById('wdPeriod').style.display = (wdBucket === 'action' || wdBucket === 'sent') ? 'none' : '';
     document.getElementById('wdBulk').style.display = wdBucket === 'action' ? '' : 'none';
     api('/admin/payment-gateways').then(function (v) { wdLive = v && v.choice ? v.choice.payout : 'rupayex'; }).catch(function () {}).then(function () {
+      wdAutoLoad();
       var balEl = document.getElementById('wdGateway');
       if (wdLive === 'off') balEl.textContent = 'Payouts are switched off in Payment Gateways: every withdrawal has to be paid by hand (Paid by hand + UTR).';
       else api('/admin/' + wdLive + '/balance').then(function (b) {
@@ -2503,6 +2514,28 @@
       wdUpdateSelection();
     }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
   }
+
+  function wdAutoLoad() {
+    api('/admin/auto-payout').then(function (st) {
+      document.getElementById('wdAutoOn').value = st.enabled ? '1' : '0';
+      var input = document.getElementById('wdAutoMax');
+      input.value = st.max; input.max = st.limit;
+      var payer = wdLive === 'off' ? 'nobody (payouts are switched off in Payment Gateways)' : (GW_NAMES[wdLive] || wdLive);
+      var line = document.getElementById('wdAutoLine');
+      line.textContent = st.enabled ? '⚡ Automatic payout is ON — up to ' + fmtMoney(st.max) + ' per withdrawal, paid by ' + payer : '⏸ Automatic payout is OFF — every withdrawal waits for you';
+      line.style.color = st.enabled && wdLive !== 'off' ? 'var(--green)' : 'var(--amber)';
+    }).catch(function () {});
+  }
+  document.getElementById('wdAutoSave').addEventListener('click', function () {
+    var btn = this, msg = document.getElementById('wdAutoMsg'), input = document.getElementById('wdAutoMax');
+    var max = Math.round(Number(input.value));
+    if (!max || max < 100 || max > Number(input.max)) { msg.textContent = 'Use a limit from ₹100 to ' + fmtMoney(input.max) + '.'; return; }
+    btn.disabled = true;
+    api('/admin/auto-payout', { method: 'PUT', body: JSON.stringify({ enabled: document.getElementById('wdAutoOn').value === '1', max: max }) })
+      .then(function () { msg.textContent = 'Saved.'; wdAutoLoad(); })
+      .catch(function (err) { if (err.authError) doLogout(); else msg.textContent = err.message; })
+      .finally(function () { btn.disabled = false; });
+  });
   function wdFind(id) { return wdRows.filter(function (w) { return w.id === id; })[0]; }
   function wdPay(w) { return api('/admin/withdrawals/' + w.id + '/' + wdLive, { method: 'POST', body: JSON.stringify({ account: w.player.account || '' }) }); }
   function wdBulk(kind) {
