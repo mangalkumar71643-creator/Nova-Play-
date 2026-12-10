@@ -30,8 +30,9 @@ router.put(
   })
 );
 
+// Ten years at most; a longer wish is a permanent exclusion for the support team to set up.
 const selfExclusionSchema = z.object({
-  days: z.number().int().positive(),
+  days: z.number().int().positive().max(3650),
 });
 
 router.post(
@@ -42,9 +43,19 @@ router.post(
     const until = new Date();
     until.setDate(until.getDate() + days);
 
+    // An exclusion can only be made longer, never shorter: a player already excluded keeps the later end date
+    // (an exclusion with no end date stays without one).
+    const current = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.userId }, select: { isSelfExcluded: true, selfExclusionUntil: true } });
+    const active = current.isSelfExcluded && (!current.selfExclusionUntil || current.selfExclusionUntil > new Date());
+    if (active && !current.selfExclusionUntil) {
+      res.json({ isSelfExcluded: true, selfExclusionUntil: null });
+      return;
+    }
+    const finalUntil = active && current.selfExclusionUntil && current.selfExclusionUntil > until ? current.selfExclusionUntil : until;
+
     const user = await prisma.user.update({
       where: { id: req.user!.userId },
-      data: { isSelfExcluded: true, selfExclusionUntil: until },
+      data: { isSelfExcluded: true, selfExclusionUntil: finalUntil },
       select: { isSelfExcluded: true, selfExclusionUntil: true },
     });
     res.json(user);

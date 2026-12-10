@@ -168,7 +168,11 @@ export async function actBlackjack(userId: string, handId: string, action: Actio
       },
     });
     if (moved.count === 0) throw new ApiError(409, HAND_CHANGED);
-    if (extra > 0) await takeStake(tx, userId, extra);
+    // Hit / stand only finish the hand already paid for; a double or split puts new money in, so it is a bet like any other.
+    if (extra > 0) {
+      await assertCanTransact(userId);
+      await takeStake(tx, userId, extra);
+    }
     await payOut(tx, userId, payout);
     return tx.blackjackHand.findUniqueOrThrow({ where: { id: hand.id } });
   });
