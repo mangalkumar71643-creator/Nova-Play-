@@ -231,12 +231,16 @@
   .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   .item-title { font-weight: 700; font-size: 14px; }
   .item-meta { color: var(--text-muted); font-size: 12px; margin-top: 4px; }
-  #wdStats { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }
-  #wdStats .stat-card { padding: 12px 14px; }
-  #wdStats .stat-icon { display: none; }
-  #wdStats .stat-value { font-size: 22px; margin-top: 2px; }
-  #wdStats .stat-delta { margin-top: 4px; font-size: 11.5px; }
-  @media (min-width: 900px) { #wdStats { grid-template-columns: repeat(4, 1fr); } }
+  #wdStats, #ddStats { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }
+  #wdStats .stat-card, #ddStats .stat-card { padding: 12px 14px; }
+  #wdStats .stat-icon, #ddStats .stat-icon { display: none; }
+  #wdStats .stat-value, #ddStats .stat-value { font-size: 22px; margin-top: 2px; }
+  #wdStats .stat-delta, #ddStats .stat-delta { margin-top: 4px; font-size: 11.5px; }
+  @media (min-width: 900px) { #wdStats, #ddStats { grid-template-columns: repeat(4, 1fr); } }
+  .prob-card { position: relative; padding-right: 52px; }
+  .prob-x { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border); background: transparent; color: var(--text-secondary); font-size: 17px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; font-family: inherit; }
+  .prob-x:hover { background: var(--red-soft); color: var(--red); border-color: rgba(239,68,68,0.4); }
+  .prob-back { position: absolute; top: 8px; right: 8px; border: 1px solid var(--border); background: transparent; color: var(--green); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .wd-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
   .wd-tab { border: 1px solid var(--border); background: transparent; color: var(--text-secondary); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
   .wd-tab.active { background: var(--green); color: #06210f; border-color: var(--green); }
@@ -702,12 +706,14 @@
             <input id="problemsUid" type="number" placeholder="Player UID (empty = everyone)" style="max-width:240px;" />
             <button class="btn" id="problemsSearch" style="flex:0 0 auto;">Show</button>
             <button class="btn secondary" id="problemsAll" style="flex:0 0 auto;">Everyone</button>
+            <button class="btn secondary" id="probHiddenBtn" style="flex:0 0 auto;display:none;">Hidden</button>
+            <button class="btn secondary" id="probRestoreAll" style="flex:0 0 auto;display:none;">Bring back all</button>
           </div>
           <div class="item-meta" id="problemsSummary"></div>
         </div>
         <div class="card">
           <div class="card-head"><h2 id="probDepTitle">Stuck UPI deposits</h2><button class="btn small" id="probDepAll">Check &amp; fix all</button></div>
-          <div class="item-meta" style="margin:-6px 0 10px;">Payment page opened but not paid after 30 minutes — usually the player just left it. "Check &amp; fix" asks RupayEx: if it was paid, the money goes to the player's balance; if not, the deposit is closed. A closed one paid late is still credited automatically.</div>
+          <div class="item-meta" style="margin:-6px 0 10px;">Checked one? Tap the <b>✕</b> in its corner to hide it (it can be brought back from "Hidden"). Payment page opened but not paid after 30 minutes — usually the player just left it. "Check &amp; fix" asks RupayEx: if it was paid, the money goes to the player's balance; if not, the deposit is closed. A closed one paid late is still credited automatically.</div>
           <div id="probDeposits"></div>
         </div>
         <div class="card">
@@ -722,6 +728,53 @@
           <div class="card-head"><h2 id="probBalTitle">Balance doesn't match transactions</h2></div>
           <div class="item-meta" style="margin:-6px 0 10px;">The balance was changed without a transaction (by hand in the database, for instance). "Set to ₹…" makes the balance what the transactions add up to — look at the player first.</div>
           <div id="probBalances"></div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-deposit-desk">
+        <h1 class="page-title">Deposit Desk</h1>
+        <div class="page-sub">Every deposit in one easy place: how many people deposited, how many had deposited before, and the deposits that are stuck, with the fix next to each one. Start at <b>Stuck</b>.</div>
+
+        <div class="card">
+          <div class="form-row" style="margin-bottom:8px;">
+            <select id="ddPeriod">
+              <option value="today">Numbers for: Today</option>
+              <option value="yesterday">Numbers for: Yesterday</option>
+              <option value="7d">Numbers for: Last 7 days</option>
+              <option value="30d">Numbers for: Last 30 days</option>
+              <option value="all">Numbers for: All time</option>
+            </select>
+          </div>
+          <div class="stat-grid" id="ddStats"></div>
+        </div>
+
+        <div class="card">
+          <div class="wd-tabs" id="ddTabs">
+            <button class="wd-tab active" data-bucket="stuck">Stuck <span class="wd-count" id="ddCountStuck">0</span></button>
+            <button class="wd-tab" data-bucket="hidden">Hidden <span class="wd-count" id="ddCountHidden">0</span></button>
+            <button class="wd-tab" data-bucket="fresh">Just opened <span class="wd-count" id="ddCountFresh">0</span></button>
+            <button class="wd-tab" data-bucket="credited">Credited</button>
+            <button class="wd-tab" data-bucket="failed">Failed / taken back</button>
+            <button class="wd-tab" data-bucket="all">All</button>
+          </div>
+          <div class="item-meta" id="ddHelp" style="margin:0 0 12px;"></div>
+          <div class="form-row" style="flex-wrap:wrap;gap:8px;">
+            <input id="ddQuery" type="text" placeholder="Search UID, name, phone, UTR, deposit no or amount" style="flex:2 1 220px;" />
+            <select id="ddMethod">
+              <option value="all">All companies</option>
+              <option value="rupayex">RupayEx</option>
+              <option value="qopay">QO Pay</option>
+              <option value="sunpay">SunPay</option>
+              <option value="stockpay_live">StockPay (old)</option>
+              <option value="admin-manual">Added by hand</option>
+            </select>
+            <button class="btn" id="ddSearch" style="flex:0 0 auto;">Search</button>
+            <button class="btn secondary" id="ddRefresh" style="flex:0 0 auto;">Refresh</button>
+            <button class="btn small" id="ddFixAll" style="flex:0 0 auto;display:none;">Check &amp; fix all stuck</button>
+          </div>
+          <div class="item-meta" id="ddTotals" style="margin:4px 0 10px;"></div>
+          <div id="ddList"></div>
+          <div class="pagination" id="ddPagination"></div>
         </div>
       </div>
 
@@ -1776,9 +1829,10 @@
     { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
     { id: 'users', label: 'Users', icon: 'users' },
     { id: 'problems', label: 'Problems', icon: 'alert' },
+    { id: 'deposit-desk', label: 'Deposit Desk', icon: 'wallet' },
     { id: 'withdraw-desk', label: 'Withdraw Desk', icon: 'transactions' },
     { id: 'player-report', label: 'Player Report', icon: 'users' },
-    { id: 'deposits', label: 'Deposits', icon: 'wallet' },
+    { id: 'deposits', label: 'Deposits (history)', icon: 'wallet' },
     { id: 'gateways', label: 'Payment Gateways', icon: 'wallet' },
     { id: 'sunpay', label: 'SunPay Payments', icon: 'wallet' },
     { id: 'transactions', label: 'Withdrawals (old view)', icon: 'transactions' },
@@ -1869,9 +1923,10 @@
     users: function () { loadUsers(1); loadMoneyRecent(); loadResetRequests(); },
     transactions: loadWithdrawals,
     'withdraw-desk': function () { loadWithdrawDesk(1); },
+    'deposit-desk': function () { loadDepositDesk(1); },
     deposits: function () { loadDepositHistory(1); loadUpiDeposits(); },
     sunpay: function () { loadSunpay(); },
-    problems: function () { loadProblems(); },
+    problems: function () { if (!probKeep) probView = 'open'; probKeep = false; loadProblems(); },
     'player-report': function () { if (document.getElementById('prUid').value.trim()) loadPlayerReport(); },
     bonus: loadDepositBonus,
     'deposit-amounts': loadDepositAmounts,
@@ -1986,12 +2041,14 @@
     if (!el) return;
     api('/admin/problems').then(function (r) {
       var stuck = r.stuckDeposits;
+      probView = 'open';
       if (stuck.length === 0) { el.style.display = 'none'; el.innerHTML = ''; return; }
       el.style.display = 'block';
       el.innerHTML = '<div class="card" style="border-color:#ff6b6b;">' +
         '<div class="card-head"><h2 style="color:#ff8a8a;">⚠ ' + stuck.length + ' stuck UPI deposit' + (stuck.length > 1 ? 's' : '') + '</h2>' +
         '<button class="btn small" data-prob-all>Check &amp; fix all</button></div>' +
-        '<div class="item-meta" style="margin:-6px 0 10px;">Payment page opened but not paid for over 30 minutes. "Check &amp; fix" asks RupayEx: paid → added to the balance, not paid → closed.</div>' +
+        '<div class="item-meta" style="margin:-6px 0 10px;">Payment page opened but not paid for over 30 minutes. "Check &amp; fix" asks the payment company: paid → added to the balance, not paid → closed. Checked one? Tap the ✕ in its corner to hide it.' +
+          (r.hiddenCount ? ' <a href="#" data-prob-showhidden style="color:var(--green);">' + r.hiddenCount + ' hidden</a>' : '') + '</div>' +
         stuck.map(probDepositRowHtml).join('') +
         '</div>';
     }).catch(function () { /* older server — no alert */ });
@@ -2554,6 +2611,147 @@
   document.getElementById('wdSearch').addEventListener('click', function () { loadWithdrawDesk(1); });
   document.getElementById('wdQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadWithdrawDesk(1); });
   document.getElementById('wdRefresh').addEventListener('click', function () { loadWithdrawDesk(wdPage); });
+
+
+  // ---------- Deposit Desk ----------
+  var ddBucket = 'stuck', ddPage = 1, ddRows = [];
+  var DD_SIZE = 25;
+  var DD_HELP = {
+    stuck: 'The payment page was opened more than 30 minutes ago and nothing was paid. Usually the player just left. "Check & fix" asks the payment company: paid → added to the balance, not paid → closed. Checked one? Tap ✕ to hide its card.',
+    hidden: 'Stuck deposits you hid with the ✕ because you checked them. "Bring back" shows one in Stuck again.',
+    fresh: 'Opened in the last 30 minutes. The player may still be paying, so just wait.',
+    credited: 'Deposits that reached the player\'s balance.',
+    failed: 'Deposits that were not paid and closed, or taken back by you.',
+    all: 'Every deposit, newest first.'
+  };
+  function ddCardHtml(d) {
+    var u = d.user || {}, p = d.player || {};
+    var name = [u.firstName, u.lastName].filter(Boolean).join(' ') || '—';
+    var cls = d.reversedAt ? 'failed' : d.credited ? 'approved' : d.status === 'FAILED' ? 'failed' : 'pending';
+    var label = d.reversedAt ? 'TAKEN BACK' : d.credited ? 'CREDITED' : d.status === 'FAILED' ? 'CLOSED' : d.stuck ? 'STUCK' : 'OPEN';
+    var digits = String(u.phone || '').replace(/\D/g, '').slice(-10);
+    var contact = digits
+      ? '<a href="tel:+91' + digits + '" style="color:var(--green);font-weight:700;">📞 +91 ' + digits + '</a> · <a href="https://wa.me/91' + digits + '" target="_blank" rel="noopener" style="color:var(--green);">WhatsApp</a>'
+      : 'No phone';
+    var rows = [
+      ['Player', 'UID <b>' + (u.uid || '—') + '</b> — ' + escapeHtml(name) + (p.isBanned ? ' <span class="pill failed">BANNED</span>' : '') + (u.uid ? ' · <a href="#" data-dd-report="' + u.uid + '" style="color:var(--green);">Full report</a>' : '')],
+      ['Phone', contact],
+      ['Last in app', p.lastSeenAt ? probWhen(p.lastSeenAt) + ' (' + probAge(p.lastSeenAt) + ' ago)' : '—'],
+      ['Balance', fmtMoney(p.balance)],
+      ['Deposited', fmtMoney(p.deposited) + ' (' + (p.deposits || 0) + ' deposit' + (p.deposits === 1 ? '' : 's') + ') · withdrawn ' + fmtMoney(p.withdrawn)]
+    ];
+    var detail = '<div class="detail-box" style="margin-top:8px;font-size:13px;line-height:1.7;">' +
+      rows.map(function (r) { return '<div><span class="item-meta" style="display:inline-block;min-width:96px;">' + r[0] + '</span>' + r[1] + '</div>'; }).join('') + '</div>';
+    var actions = '';
+    if (d.status === 'PENDING' && !d.reversedAt) {
+      actions = '<button class="icon-btn view" data-dd-act="fix">Check &amp; fix</button> ' +
+        '<button class="icon-btn view" data-dd-act="msg" data-user="' + escapeHtml(u.id) + '" data-amount="' + d.amount + '" data-no="' + escapeHtml(d.depositNo) + '">Message player</button> ' +
+        '<button class="icon-btn ban" data-dd-act="void" data-amount="' + d.amount + '">Void</button>';
+    }
+    var hideBtn = !d.stuck ? '' : d.hidden
+      ? '<button class="prob-back" data-prob-hide="dep:' + escapeHtml(d.id) + '" data-hide="0">↩ Bring back</button>'
+      : '<button class="prob-x" data-prob-hide="dep:' + escapeHtml(d.id) + '" data-hide="1" title="I checked this — hide it" aria-label="Hide this">✕</button>';
+    return '<div class="item' + (d.stuck ? ' prob-card' : '') + '" data-dd-id="' + escapeHtml(d.id) + '">' + hideBtn +
+      '<div class="item-top"><div>' +
+        '<div class="wd-amount">' + fmtMoney(d.amount) + '</div>' +
+        '<div class="item-title">' + escapeHtml(name) + ' <span class="item-meta" style="display:inline;">UID ' + (u.uid || '—') + '</span></div>' +
+        '<div class="item-meta">' + dhWhen(d.createdAt) + ' · ' + escapeHtml(DH_METHODS[d.provider] || d.provider || '—') + (d.stuck || d.status === 'PENDING' ? ' · opened ' + probAge(d.createdAt) + ' ago' : '') + '</div>' +
+        '<div class="item-meta">Deposit no: ' + escapeHtml(d.depositNo || '—') + ' · UTR: ' + escapeHtml(d.utr || '—') + '</div>' +
+        '<div class="item-meta">This player: ' + d.playerDeposits + ' credited deposit(s), ' + fmtMoney(d.playerTotal) + ' in all</div>' +
+      '</div><div style="text-align:right;flex:0 0 auto;margin-right:' + (d.stuck ? '36px' : '0') + ';"><span class="pill ' + cls + '">' + label + '</span>' +
+        (d.nth ? '<br/><span class="pill approved" style="display:inline-block;margin-top:6px;">' + (d.nth === 1 ? 'FIRST DEPOSIT' : dhOrdinal(d.nth) + ' deposit') + '</span>' : '') + '</div></div>' +
+      detail +
+      '<div class="item-meta" data-dd-result style="margin-top:6px;"></div>' +
+      (actions ? '<div class="item-actions">' + actions + '</div>' : '') + '</div>';
+  }
+  function ddQuery(page) {
+    var qs = '?bucket=' + ddBucket + '&page=' + page + '&pageSize=' + DD_SIZE + '&period=' + document.getElementById('ddPeriod').value;
+    var m = document.getElementById('ddMethod').value, q = document.getElementById('ddQuery').value.trim();
+    if (m && m !== 'all') qs += '&method=' + encodeURIComponent(m);
+    if (q) qs += '&q=' + encodeURIComponent(q);
+    return qs;
+  }
+  function loadDepositDesk(page) {
+    ddPage = page || 1;
+    document.querySelectorAll('#ddTabs .wd-tab').forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-bucket') === ddBucket); });
+    document.getElementById('ddHelp').textContent = DD_HELP[ddBucket];
+    document.getElementById('ddFixAll').style.display = ddBucket === 'stuck' ? '' : 'none';
+    api('/admin/deposit-desk' + ddQuery(ddPage)).then(function (r) {
+      var m = r.summary, pct = m.players ? (m.allPeople * 100 / m.players).toFixed(1) : '0';
+      document.getElementById('ddStats').innerHTML =
+        statCardHtml('users', 'People who deposited', String(m.people), m.newPeople + ' first-time · ' + m.returningPeople + ' returning') +
+        statCardHtml('wallet', 'Deposited', fmtMoney(m.amount), m.deposits + ' deposit(s), average ' + fmtMoney(m.average)) +
+        (document.getElementById('ddPeriod').value === 'all'
+          ? statCardHtml('users', 'Players who ever deposited', m.allPeople + ' of ' + m.players, pct + '% of all players')
+          : statCardHtml('users', 'Had deposited before', String(m.peopleBefore), 'of ' + m.allPeople + ' who ever deposited (before this period)')) +
+        statCardHtml('alert', 'Stuck now', String(m.stuckCount), fmtMoney(m.stuckAmount) + ' · ' + m.freshCount + ' just opened');
+      document.getElementById('ddCountStuck').textContent = m.stuckCount;
+      document.getElementById('ddCountFresh').textContent = m.freshCount;
+      document.getElementById('ddCountHidden').textContent = m.hiddenCount;
+      ddRows = r.rows;
+      document.getElementById('ddTotals').textContent = r.total + ' deposit(s) here, ' + fmtMoney(r.filteredAmount) + ' in all.';
+      document.getElementById('ddList').innerHTML = r.rows.length ? r.rows.map(ddCardHtml).join('') : '<div class="empty">' + (ddBucket === 'stuck' ? '✅ Nothing is stuck.' : 'No deposits here.') + '</div>';
+      renderPagination('ddPagination', r.page, r.pageCount, r.total, r.pageSize, loadDepositDesk);
+    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+  }
+  document.getElementById('ddList').addEventListener('click', function (e) {
+    var rep = e.target.closest('[data-dd-report]');
+    if (rep) { e.preventDefault(); openPlayerReport(rep.getAttribute('data-dd-report')); return; }
+    var b = e.target.closest('[data-dd-act]');
+    if (!b) return;
+    var row = b.closest('[data-dd-id]'), id = row.getAttribute('data-dd-id'), act = b.getAttribute('data-dd-act');
+    var out = row.querySelector('[data-dd-result]');
+    var done = function (text) { out.textContent = text; setTimeout(function () { loadDepositDesk(ddPage); }, 2500); };
+    if (act === 'msg') {
+      askPrompt('Message to the player about this deposit:', 'Aapka ₹' + b.getAttribute('data-amount') + ' ka UPI deposit (no. ' + b.getAttribute('data-no') + ') abhi confirm nahi hua hai. Agar paisa kat gaya hai to apna UTR number yahan bhej dijiye — hum turant check karke balance jod denge.').then(function (text) {
+        if (!text || !text.trim()) return;
+        b.disabled = true;
+        api('/admin/support-tickets', { method: 'POST', body: JSON.stringify({ userId: b.getAttribute('data-user'), topic: 'UPI deposit pending', message: text.trim() }) })
+          .then(function () { out.textContent = 'Message sent — the player sees it in Support.'; })
+          .catch(function (err) { if (err.authError) doLogout(); else out.textContent = err.message; })
+          .finally(function () { b.disabled = false; });
+      });
+      return;
+    }
+    (act === 'void'
+      ? askConfirm('Void this ' + fmtMoney(b.getAttribute('data-amount')) + ' deposit? It can never be credited, even if the player pays later. Use "Check & fix" instead unless you are sure.')
+      : Promise.resolve(true)
+    ).then(function (ok) {
+      if (!ok) return;
+      b.disabled = true;
+      out.textContent = act === 'fix' ? 'Asking the payment company…' : 'Voiding…';
+      (act === 'fix'
+        ? api('/admin/problems/deposits/' + encodeURIComponent(id) + '/resolve', { method: 'POST' }).then(function (r) { return r.result; })
+        : api('/admin/deposits/' + encodeURIComponent(id) + '/reverse', { method: 'POST' }).then(function () { return 'Voided.'; }))
+        .then(done)
+        .catch(function (err) { if (err.authError) doLogout(); else out.textContent = err.message; })
+        .finally(function () { b.disabled = false; });
+    });
+  });
+  document.getElementById('ddFixAll').addEventListener('click', function () {
+    var b = this;
+    askConfirm('Check every stuck deposit with the payment company now? Paid ones are credited, unpaid ones closed.').then(function (ok) {
+      if (!ok) return;
+      b.disabled = true;
+      api('/admin/problems/deposits/resolve-all', { method: 'POST' }).then(function (r) {
+        var credited = r.results.filter(function (x) { return x.status === 'COMPLETED'; }).length;
+        var closed = r.results.filter(function (x) { return x.status === 'FAILED'; }).length;
+        showAlert('Checked ' + r.results.length + ': ' + credited + ' paid and credited, ' + closed + ' not paid and closed, ' + (r.results.length - credited - closed) + ' still open.' + (r.results.length >= 50 ? ' (50 are checked at a time — press again for the rest.)' : ''));
+        loadDepositDesk(1);
+      }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); })
+        .finally(function () { b.disabled = false; });
+    });
+  });
+  document.getElementById('ddTabs').addEventListener('click', function (e) {
+    var t = e.target.closest('.wd-tab');
+    if (!t) return;
+    ddBucket = t.getAttribute('data-bucket');
+    loadDepositDesk(1);
+  });
+  ['ddPeriod', 'ddMethod'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadDepositDesk(1); }); });
+  document.getElementById('ddSearch').addEventListener('click', function () { loadDepositDesk(1); });
+  document.getElementById('ddQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadDepositDesk(1); });
+  document.getElementById('ddRefresh').addEventListener('click', function () { loadDepositDesk(ddPage); });
 
   // ---------- StockPay UPI deposits (read-only status view) ----------
   var STUCK_AFTER_MS = 30 * 60 * 1000; // a StockPay payment page lives ~30 minutes
@@ -4361,8 +4559,15 @@
     return '<div class="detail-box" style="margin-top:8px;font-size:13px;line-height:1.7;">' +
       rows.map(function (r) { return '<div><span class="item-meta" style="display:inline-block;min-width:118px;">' + r[0] + '</span>' + r[1] + '</div>'; }).join('') + '</div>';
   }
+  // The cross at the card's corner: "I checked this" hides the card (only the card; nothing else changes).
+  var probView = 'open', probKeep = false;
+  function probXHtml(key) {
+    return probView === 'hidden'
+      ? '<button class="prob-back" data-prob-hide="' + escapeHtml(key) + '" data-hide="0" title="Show this card again">↩ Bring back</button>'
+      : '<button class="prob-x" data-prob-hide="' + escapeHtml(key) + '" data-hide="1" title="I checked this — hide it" aria-label="Hide this">✕</button>';
+  }
   function probDepositRowHtml(d) {
-    return '<div class="item" data-prob-dep="' + escapeHtml(d.id) + '">' +
+    return '<div class="item prob-card" data-prob-dep="' + escapeHtml(d.id) + '">' + probXHtml(d.key) +
       '<div class="item-title">' + fmtMoney(d.amount) + ' deposit — deposit no. ' + escapeHtml(d.depositNo) + '</div>' +
       '<div class="item-meta">Payment page opened ' + probAge(d.createdAt) + ' ago, not paid yet' + (GW_NAMES[d.provider] ? ' · ' + gwName(d.provider) : ' · StockPay (switched off)') + '</div>' +
       probPlayerHtml(d) +
@@ -4377,27 +4582,35 @@
   }
   function probEmpty(text) { return '<div class="empty">✓ ' + text + '</div>'; }
   function loadProblems() {
-    api('/admin/problems' + probUidQs()).then(function (r) {
+    var hiddenView = probView === 'hidden';
+    api('/admin/problems' + probUidQs() + (hiddenView ? (probUidQs() ? '&' : '?') + 'hidden=1' : '')).then(function (r) {
       var n = { d: r.stuckDeposits.length, w: r.pendingWithdrawals.length, t: r.openTickets.length, b: r.balanceMismatches.length };
       var total = n.d + n.w + n.t + n.b;
-      document.getElementById('problemsSummary').textContent = total ? total + ' problem' + (total > 1 ? 's' : '') + ': ' + n.d + ' stuck deposit(s), ' + n.w + ' withdrawal(s) waiting, ' + n.t + ' open ticket(s), ' + n.b + ' balance mismatch(es).' : 'No problems — all clear.';
+      document.getElementById('problemsSummary').textContent = hiddenView
+        ? total + ' hidden card(s). These are the ones you marked as checked with the cross; "Bring back" shows one again.'
+        : (total ? total + ' problem' + (total > 1 ? 's' : '') + ': ' + n.d + ' stuck deposit(s), ' + n.w + ' withdrawal(s) waiting, ' + n.t + ' open ticket(s), ' + n.b + ' balance mismatch(es).' : 'No problems — all clear.') +
+          (r.hiddenCount ? ' (' + r.hiddenCount + ' hidden with the cross)' : '');
+      var hb = document.getElementById('probHiddenBtn');
+      hb.style.display = (hiddenView || r.hiddenCount) ? '' : 'none';
+      hb.textContent = hiddenView ? '← Back to open problems' : 'Hidden (' + r.hiddenCount + ')';
+      document.getElementById('probRestoreAll').style.display = hiddenView && total ? '' : 'none';
       // The menu badge is the whole count: a search for one player must not overwrite it.
-      if (!probUidQs()) setProblemsBadge(total);
+      if (!probUidQs() && !hiddenView) setProblemsBadge(total);
       document.getElementById('probDepTitle').textContent = 'Stuck UPI deposits (' + n.d + ')';
       document.getElementById('probDepAll').style.display = n.d ? '' : 'none';
       document.getElementById('probDeposits').innerHTML = n.d ? r.stuckDeposits.map(probDepositRowHtml).join('') : probEmpty('No stuck deposits.');
       document.getElementById('probWdTitle').textContent = 'Withdrawals waiting (' + n.w + ')';
       document.getElementById('probWithdrawals').innerHTML = n.w ? r.pendingWithdrawals.map(function (w) {
-        return '<div class="item"><div class="item-title">' + fmtMoney(w.amount) + ' withdrawal</div><div class="item-meta">' +
+        return '<div class="item prob-card">' + probXHtml(w.key) + '<div class="item-title">' + fmtMoney(w.amount) + ' withdrawal</div><div class="item-meta">' +
           (w.sent ? 'Sent to the payment company, waiting for its answer' : 'Waiting for you to approve or reject') + ' · ' + probAge(w.createdAt) + ' ago</div>' + probPlayerHtml(w) + '</div>';
       }).join('') : probEmpty('No withdrawals waiting.');
       document.getElementById('probTkTitle').textContent = 'Open support tickets (' + n.t + ')';
       document.getElementById('probTickets').innerHTML = n.t ? r.openTickets.map(function (t) {
-        return '<div class="item"><div class="item-title">' + escapeHtml(t.topic) + '</div><div class="item-meta">Open for ' + probAge(t.createdAt) + '</div>' + probPlayerHtml(t) + '</div>';
+        return '<div class="item prob-card">' + probXHtml(t.key) + '<div class="item-title">' + escapeHtml(t.topic) + '</div><div class="item-meta">Open for ' + probAge(t.createdAt) + '</div>' + probPlayerHtml(t) + '</div>';
       }).join('') : probEmpty('No open tickets.');
       document.getElementById('probBalTitle').textContent = "Balance doesn't match transactions (" + n.b + ')';
       document.getElementById('probBalances').innerHTML = n.b ? r.balanceMismatches.map(function (b) {
-        return '<div class="item"><div class="item-title">Balance ' + fmtMoney(b.balance) + ' · transactions add up to ' + fmtMoney(b.ledger) + ' · difference ' + (b.difference > 0 ? '+' : '') + fmtMoney(b.difference) + '</div>' +
+        return '<div class="item prob-card">' + probXHtml(b.key) + '<div class="item-title">Balance ' + fmtMoney(b.balance) + ' · transactions add up to ' + fmtMoney(b.ledger) + ' · difference ' + (b.difference > 0 ? '+' : '') + fmtMoney(b.difference) + '</div>' +
           probPlayerHtml(b) +
           '<div class="item-actions"><button class="icon-btn ban" data-prob-fixbal="' + escapeHtml(b.userId) + '" data-ledger="' + b.ledger + '" data-balance="' + b.balance + '">Set to ' + fmtMoney(b.ledger) + '</button></div></div>';
       }).join('') : probEmpty('Every balance matches its transactions.');
@@ -4410,7 +4623,30 @@
   function reloadProblemViews() {
     if (document.getElementById('panel-problems').classList.contains('active')) loadProblems();
     if (document.getElementById('panel-dashboard').classList.contains('active')) loadStuckAlert();
+    if (document.getElementById('panel-deposit-desk').classList.contains('active')) loadDepositDesk(ddPage);
   }
+  // ✕ on a problem card: hide it (or bring it back from the Hidden view).
+  document.addEventListener('click', function (e) {
+    var sh = e.target.closest('[data-prob-showhidden]');
+    if (sh) { e.preventDefault(); probView = 'hidden'; probKeep = true; switchTab('problems'); return; }
+    var x = e.target.closest('[data-prob-hide]');
+    if (!x) return;
+    x.disabled = true;
+    api('/admin/problems/hide', { method: 'POST', body: JSON.stringify({ key: x.getAttribute('data-prob-hide'), hide: x.getAttribute('data-hide') === '1' }) })
+      .then(function () {
+        var card = x.closest('.item');
+        if (card) card.style.display = 'none';
+        reloadProblemViews();
+      })
+      .catch(function (err) { x.disabled = false; if (err.authError) doLogout(); else showAlert(err.message); });
+  });
+  document.getElementById('probHiddenBtn').addEventListener('click', function () { probView = probView === 'hidden' ? 'open' : 'hidden'; loadProblems(); });
+  document.getElementById('probRestoreAll').addEventListener('click', function () {
+    askConfirm('Bring back every hidden card?').then(function (ok) {
+      if (!ok) return;
+      api('/admin/problems/restore-all', { method: 'POST' }).then(function () { probView = 'open'; loadProblems(); }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+    });
+  });
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-prob-act]');
     if (!b) return;

@@ -54,7 +54,7 @@ export async function balanceMismatches(userId?: string) {
  * their latest transaction, for accounts from before sign-ins were noted),
  * balance, what they deposited and withdrew, and KYC.
  */
-async function playerDetails(userIds: string[]) {
+export async function playerDetails(userIds: string[]) {
   const ids = [...new Set(userIds)];
   if (!ids.length) return new Map<string, Record<string, unknown>>();
   const [users, deposited, withdrawn, last] = await Promise.all([
@@ -85,7 +85,49 @@ async function playerDetails(userIds: string[]) {
   return map;
 }
 
-export async function getProblems(uid?: number) {
+// Problems the admin has looked at and hidden with the cross (X) on their card. Only the card is
+// hidden: nothing about the deposit, withdrawal, ticket or balance changes. Kept as one JSON setting
+// { key: hidden-at } where key is dep:<id>, wd:<id>, tk:<id> or bal:<userId>:<balance>:<ledger> (a balance
+// problem that changes again is a new problem and shows again).
+const DISMISS_KEY = "problemsDismissed";
+const DISMISS_KEEP_MS = 90 * 86_400_000;
+export const DISMISS_KEY_RE = /^(dep|wd|tk|bal):[A-Za-z0-9._:-]{1,120}$/;
+async function readDismissed(): Promise<Record<string, string>> {
+  const row = await prisma.setting.findUnique({ where: { key: DISMISS_KEY } });
+  try {
+    const v = row ? JSON.parse(row.value) : {};
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+async function writeDismissed(map: Record<string, string>) {
+  const value = JSON.stringify(map);
+  await prisma.setting.upsert({ where: { key: DISMISS_KEY }, update: { value }, create: { key: DISMISS_KEY, value } });
+}
+/** Ids of the deposits whose card was hidden with the cross. */
+export async function hiddenDepositIds(): Promise<string[]> {
+  return Object.keys(await readDismissed()).filter((k) => k.startsWith("dep:")).map((k) => k.slice(4));
+}
+/** Hides (hide = true) or brings back one problem card. */
+export async function setProblemHidden(key: string, hide: boolean) {
+  if (!DISMISS_KEY_RE.test(key)) throw new ApiError(400, "Not a problem card.");
+  const map = await readDismissed();
+  if (hide) map[key] = new Date().toISOString();
+  else delete map[key];
+  // Old entries go (a deposit hidden 3 months ago is long settled).
+  for (const [k, at] of Object.entries(map)) if (Date.now() - new Date(at).getTime() > DISMISS_KEEP_MS) delete map[k];
+  await writeDismissed(map);
+  return { key, hidden: hide };
+}
+/** Brings back every hidden problem card. */
+export async function restoreAllProblems() {
+  await writeDismissed({});
+  return { ok: true };
+}
+
+/** hidden = false: the cards still open (the default); true: only the ones the admin hid. */
+export async function getProblems(uid?: number, hidden = false) {
   let userId: string | undefined;
   if (uid !== undefined) {
     const u = await prisma.user.findUnique({ where: { uid }, select: { id: true } });
@@ -122,26 +164,38 @@ export async function getProblems(uid?: number) {
     phone: u.phone,
     player: details.get(u.id) ?? null,
   });
+  const dismissed = await readDismissed();
+  const shown = <T extends { key: string }>(list: T[]) => list.filter((x) => (x.key in dismissed) === hidden);
+  const hiddenOf = (list: { key: string }[]) => list.filter((x) => x.key in dismissed).length;
+  const depositRows = deposits.map((d) => ({
+    key: `dep:${d.id}`,
+    id: d.id,
+    amount: Number(d.amount),
+    depositNo: depositNumberOf(d),
+    provider: d.provider,
+    createdAt: d.createdAt,
+    ...who(d.user),
+  }));
+  const withdrawalRows = withdrawals.map((w) => ({
+    key: `wd:${w.id}`,
+    id: w.id,
+    amount: Number(w.amount),
+    // null: waiting for the admin; anything else: sent to the payment company.
+    sent: w.provider !== null,
+    createdAt: w.createdAt,
+    ...who(w.user),
+  }));
+  const ticketRows = tickets.map((t) => ({ key: `tk:${t.id}`, id: t.id, topic: t.topic, createdAt: t.createdAt, ...who(t.user) }));
+  const balanceRows = mismatches.map((m) => ({ key: `bal:${m.userId}:${m.balance}:${m.ledger}`, ...m, player: details.get(m.userId) ?? null }));
   return {
     stuckAfterMinutes: STUCK_DEPOSIT_MINUTES,
-    stuckDeposits: deposits.map((d) => ({
-      id: d.id,
-      amount: Number(d.amount),
-      depositNo: depositNumberOf(d),
-      provider: d.provider,
-      createdAt: d.createdAt,
-      ...who(d.user),
-    })),
-    pendingWithdrawals: withdrawals.map((w) => ({
-      id: w.id,
-      amount: Number(w.amount),
-      // null: waiting for the admin; anything else: sent to the payment company.
-      sent: w.provider !== null,
-      createdAt: w.createdAt,
-      ...who(w.user),
-    })),
-    openTickets: tickets.map((t) => ({ id: t.id, topic: t.topic, createdAt: t.createdAt, ...who(t.user) })),
-    balanceMismatches: mismatches.map((m) => ({ ...m, player: details.get(m.userId) ?? null })),
+    showing: hidden ? "hidden" : "open",
+    // How many cards are hidden with the cross (in the open view) / open ones (in the hidden view).
+    hiddenCount: hiddenOf(depositRows) + hiddenOf(withdrawalRows) + hiddenOf(ticketRows) + hiddenOf(balanceRows),
+    stuckDeposits: shown(depositRows),
+    pendingWithdrawals: shown(withdrawalRows),
+    openTickets: shown(ticketRows),
+    balanceMismatches: shown(balanceRows),
   };
 }
 
