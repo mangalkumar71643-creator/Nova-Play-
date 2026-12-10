@@ -80,7 +80,7 @@ type RoundRow = Awaited<ReturnType<typeof prisma.ringGauntletRound.findUniqueOrT
 /** What the round is worth right now to a full cash-out (the payout cap applied). */
 function valueOf(round: RoundRow): number {
   if (round.status !== "PENDING") return 0;
-  return cappedPayout(Number(round.stake) * Number(round.share), Number(round.multiplier));
+  return cappedPayout(Number(round.stake) * Number(round.share), Number(round.multiplier), Number(round.banked));
 }
 
 function canPartCashout(round: RoundRow): boolean {
@@ -130,8 +130,9 @@ function toPublicRound(round: RoundRow) {
   };
 }
 
-function cappedPayout(stake: number, multiplier: number): number {
-  return Math.min(floor2(stake * multiplier), env.games.maxPayout);
+/** What a round may still pay: the cap applies to the WHOLE round, what part cash-outs already paid (banked) included. */
+function cappedPayout(stake: number, multiplier: number, banked = 0): number {
+  return Math.min(floor2(stake * multiplier), Math.max(0, floor2(env.games.maxPayout - banked)));
 }
 
 /** Provably-fair draw for one segment of a round: the round's own serverSeed/clientSeed/nonce (fixed at the start)
@@ -216,7 +217,7 @@ function tryNextSegment(round: RoundRow): Settlement {
     // The last segment: the bonus is added to the last plain multiplier and the round is paid in full.
     const add = wheelAdd(ring, bonusRoll(round.serverSeed, round.clientSeed, round.nonce), paytable);
     const multiplier = multiplierAfter(ring, step, add, paytable);
-    const credit = cappedPayout(stake * share, multiplier);
+    const credit = cappedPayout(stake * share, multiplier, banked);
     return {
       data: { currentStep: step, multiplier, bonus: add, payout: round2(banked + credit), status: "WON", settledAt: new Date() },
       credit,
@@ -225,8 +226,8 @@ function tryNextSegment(round: RoundRow): Settlement {
 
   const multiplier = multiplierAfter(ring, step, 0, paytable);
   // The payout cap is reached: nothing is left to gain by risking another segment, so it settles as a win.
-  if (stake * share * multiplier >= env.games.maxPayout) {
-    const credit = cappedPayout(stake * share, multiplier);
+  if (banked + stake * share * multiplier >= env.games.maxPayout) {
+    const credit = cappedPayout(stake * share, multiplier, banked);
     return {
       data: { currentStep: step, multiplier, payout: round2(banked + credit), status: "WON", settledAt: new Date() },
       credit,
@@ -287,7 +288,7 @@ export async function cashOutRingGauntletRound(userId: string, roundId: string) 
   return prisma.$transaction(async (tx) => {
     const round = await loadActiveRound(tx, userId, roundId);
     if (round.currentStep <= 0) throw new ApiError(400, "Survive at least one segment before cashing out.");
-    const credit = cappedPayout(Number(round.stake) * Number(round.share), Number(round.multiplier));
+    const credit = cappedPayout(Number(round.stake) * Number(round.share), Number(round.multiplier), Number(round.banked));
     const updated = await claimRound(tx, round, {
       payout: round2(Number(round.banked) + credit),
       status: "WON",
@@ -304,7 +305,7 @@ export async function partCashOutRingGauntletRound(userId: string, roundId: stri
     const round = await loadActiveRound(tx, userId, roundId);
     if (round.currentStep <= 0) throw new ApiError(400, "Survive at least one segment before cashing out.");
     if (round.partCashouts >= MAX_PART_CASHOUTS) throw new ApiError(400, "No part cash-outs left in this round.");
-    const half = Math.min(floor2((Number(round.stake) * Number(round.share) * Number(round.multiplier)) / 2), env.games.maxPayout);
+    const half = Math.min(floor2((Number(round.stake) * Number(round.share) * Number(round.multiplier)) / 2), Math.max(0, floor2(env.games.maxPayout - Number(round.banked))));
     if (half < 0.01) throw new ApiError(400, "Too small to part cash out.");
     const updated = await claimRound(tx, round, {
       share: Number(round.share) / 2,
