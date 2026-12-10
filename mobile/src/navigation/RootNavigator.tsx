@@ -64,6 +64,7 @@ import GemWheelScreen from '../screens/GemWheelScreen';
 import BisonWaysScreen from '../screens/BisonWaysScreen';
 import BullWheelScreen from '../screens/BullWheelScreen';
 import MangoMelaScreen from '../screens/MangoMelaScreen';
+import KismatTotaScreen from '../screens/KismatTotaScreen';
 import BlackjackScreen from '../screens/BlackjackScreen';
 import KenoScreen from '../screens/KenoScreen';
 import HiloScreen from '../screens/HiloScreen';
@@ -151,6 +152,7 @@ const GemWheelScreenWithRefresh = withPullToRefresh(GemWheelScreen);
 const BisonWaysScreenWithRefresh = withPullToRefresh(BisonWaysScreen);
 const BullWheelScreenWithRefresh = withPullToRefresh(BullWheelScreen);
 const MangoMelaScreenWithRefresh = withPullToRefresh(MangoMelaScreen);
+const KismatTotaScreenWithRefresh = withPullToRefresh(KismatTotaScreen);
 const BlackjackScreenWithRefresh = withPullToRefresh(BlackjackScreen);
 const KenoScreenWithRefresh = withPullToRefresh(KenoScreen);
 const HiloScreenWithRefresh = withPullToRefresh(HiloScreen);
@@ -264,6 +266,7 @@ function MainNavigator() {
       <Stack.Screen name="BisonWays" component={BisonWaysScreenWithRefresh} />
       <Stack.Screen name="BullWheel" component={BullWheelScreenWithRefresh} />
       <Stack.Screen name="MangoMela" component={MangoMelaScreenWithRefresh} />
+      <Stack.Screen name="KismatTota" component={KismatTotaScreenWithRefresh} />
       <Stack.Screen name="Blackjack" component={BlackjackScreenWithRefresh} />
       <Stack.Screen name="Keno" component={KenoScreenWithRefresh} />
       <Stack.Screen name="Hilo" component={HiloScreenWithRefresh} />
