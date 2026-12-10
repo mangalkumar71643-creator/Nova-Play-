@@ -88,6 +88,7 @@ import kismatTotaRoutes from "./routes/kismatTota.routes";
 import { closeOutRetiredGames } from "./services/retiredGamesCloseout";
 import { refreshSettingsIfStale } from "./services/settingsService";
 import { sweepAll } from "./services/gatewayService";
+import { seedEventPacksOnce } from "./services/eventPacksService";
 import { checkStuckDeposits } from "./services/adminAlertService";
 
 export const app = express();
@@ -244,3 +245,6 @@ closeOutRetiredGames().catch((err) => console.error("Retired games close-out fai
 
 // Missed RupayEx callbacks and payout updates, the same way.
 sweepAll(true).catch((err) => console.error("Payment gateway sweep failed", err));
+
+// The event banners + pages (Christmas, New Year, ...) are put into the admin panel, hidden, once.
+seedEventPacksOnce(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : `http://127.0.0.1:${process.env.PORT || 4000}`).catch((err) => console.error("Event packs seed failed", err));
