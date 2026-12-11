@@ -6,6 +6,7 @@ import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * Red Button: a retro control panel with four switches. The player turns one switch on (x2, x10, x100 or x250), sets the bet
  * and pushes the big red button. The push wins stake x the switch's multiplier when the fair draw lands under
@@ -25,7 +26,7 @@ function floor2(n: number): number {
 
 /** Chance that a push on this switch wins. */
 export function winChance(multiplier: number): number {
-  return env.games.rtp / multiplier;
+  return gameRtp("RedButton") / multiplier;
 }
 
 /** The push's draw in [0, 1) for these seeds. */
@@ -61,7 +62,7 @@ export function getRedButtonConfig() {
       chancePercent: round2(winChance(multiplier) * 100),
       maxStake: maxStakeFor(multiplier),
     })),
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("RedButton") * 100),
   };
 }
 

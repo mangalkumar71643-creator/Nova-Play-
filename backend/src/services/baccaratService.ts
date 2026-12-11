@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { assertTableAppShowsRules, leastPayoutByKind, stakedByKey } from "./leastPayout";
 import { keepsOwnResult, soloRuleView } from "./soloRuleService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * "Baccarat" (punto banco): two cards each to Player and Banker, the
  * standard third-card tableau decides any third cards, and the hand whose
@@ -64,7 +65,7 @@ export function handTotal(cards: number[]): number {
  * Rounded down so the edge is never smaller than advertised.
  */
 export function multiplierFor(area: Area): number {
-  const rtp = env.games.tableRtp;
+  const rtp = gameRtp("Baccarat");
   if (area === "PLAYER") return floor2((rtp - P_TIE) / P_PLAYER);
   if (area === "BANKER") return floor2((rtp - P_TIE) / P_BANKER);
   if (area === "TIE") return floor2(rtp / P_TIE);
@@ -344,9 +345,9 @@ export function getBaccaratConfig() {
     roundSeconds: ROUND_SECONDS,
     betSeconds: BET_SECONDS,
     resultAtSeconds: RESULT_AT_SECONDS,
-    rtpPercent: round2(env.games.tableRtp * 100),
-    // The odds shown are the fair odds less this tax (Win Go's rule: see env.games.tableRtp).
-    taxPercent: round2((1 - env.games.tableRtp) * 100),
+    rtpPercent: round2(gameRtp("Baccarat") * 100),
+    // The odds shown are the fair odds less this tax (Win Go's rule: see gameRtp("Baccarat")).
+    taxPercent: round2((1 - gameRtp("Baccarat")) * 100),
     multipliers: Object.fromEntries(AREAS.map((a) => [a, multiplierFor(a)])),
     resultRule: env.games.tableLeastPayout ? ("LEAST_PAYOUT" as const) : ("SEED" as const),
     soloRule: soloRuleView("baccarat"),

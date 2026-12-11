@@ -192,6 +192,36 @@
   .user-contact { font-size: 12px; color: var(--text-muted); }
   .balance-value { font-weight: 700; }
   .balance-label { font-size: 11px; color: var(--text-muted); }
+
+  /* ---------- RTP control (Result Rules page) ---------- */
+  .rtp-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .rtp-tile { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .rtp-tile.custom { border-color: var(--border-strong); }
+  .rtp-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rtp-tile-name { font-weight: 800; font-size: 14px; }
+  .rtp-big { font-size: 30px; font-weight: 800; line-height: 1; color: var(--green); letter-spacing: -0.02em; }
+  .rtp-big small { font-size: 15px; font-weight: 700; }
+  .rtp-edge { font-size: 11.5px; color: var(--text-muted); }
+  .rtp-input { display: flex; align-items: center; gap: 6px; }
+  .rtp-input input { width: 100%; font-weight: 700; }
+  .rtp-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .rtp-chip { background: transparent; border: 1px solid var(--border); border-radius: 999px; color: var(--text-secondary); font-size: 11.5px; font-weight: 700; padding: 4px 10px; }
+  .rtp-chip:hover { border-color: var(--border-strong); color: var(--green); }
+  .rtp-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.06); overflow: hidden; }
+  .rtp-bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--green-dark), var(--green)); transition: width 0.2s ease; }
+  .rtp-bar.low > i { background: linear-gradient(90deg, #b45309, var(--amber)); }
+  .rtp-toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 4px 0 12px; }
+  .rtp-toolbar > * { flex: 0 0 auto; min-width: 0; }
+  .rtp-toolbar input[type=number] { width: 90px; }
+  .rtp-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .rtp-filter .rtp-chip.on { background: var(--green-soft); border-color: var(--border-strong); color: var(--green); }
+  .rtp-game-input { width: 92px; }
+  .rtp-eff { font-weight: 800; font-size: 14px; white-space: nowrap; }
+  .rtp-eff.own { color: var(--amber); }
+  .rtp-note { background: var(--surface-alt); border: 1px dashed var(--border); border-radius: 12px; padding: 10px 12px; font-size: 12px; line-height: 1.6; color: var(--text-muted); margin-top: 12px; }
+  .rtp-solo-cell { display: flex; align-items: center; gap: 6px; }
+  .rtp-solo-cell input { width: 84px; }
+  @media (max-width: 600px) { .rtp-big { font-size: 26px; } }
   .pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
   .pill.active { background: var(--green-soft); color: var(--green); }
   .pill.banned { background: var(--red-soft); color: var(--red); }
@@ -1474,14 +1504,39 @@
       </div>
 
       <div class="panel" id="panel-result-rules">
-        <h1 class="page-title">Result Rules</h1>
-        <div class="page-sub">In these games the result that pays the least (or has the least money on it) wins when two or more players have bet. Here you choose, game by game, what happens in a round where only one player has bet.</div>
+        <h1 class="page-title">Result Rules &amp; RTP</h1>
+        <div class="page-sub">RTP control: how much of the money bet goes back to players, for all games of a kind or game by game. Below it: what happens in the least-pays-wins games when only one player has bet, and how much RTP is left for that player.</div>
         <div class="card">
-          <div class="card-head"><h2>When only one player bets</h2></div>
+          <div class="card-head"><h2>🎯 RTP control</h2><span class="item-meta" id="rtpStatusTop" style="margin:0;"></span></div>
+          <div class="item-meta" style="margin:-6px 0 12px;line-height:1.6;">RTP = the share of all bets paid back to players over time. House keeps the rest (House edge = 100% − RTP). Set one RTP for a whole kind of game, then override single games if you want. A change applies to bets placed from then on (crash games keep the crash point already drawn for the running round; Mines, Chicken Road and similar open rounds use the new RTP from their next step).</div>
+          <div class="rtp-hero" id="rtpGroups"></div>
+          <div class="rtp-toolbar">
+            <span style="font-weight:700;font-size:13px;">Set all four kinds to</span>
+            <input type="number" id="rtpAllValue" min="50" max="99.5" step="0.5" placeholder="e.g. 92" />
+            <span style="font-size:13px;">%</span>
+            <button class="btn secondary small" id="rtpAllApply">Fill</button>
+            <button class="btn secondary small" id="rtpAllDefault">Back to server default</button>
+          </div>
+          <div class="card-head" style="margin:18px 0 8px;"><h2 style="font-size:14px;">Game by game</h2></div>
+          <div class="rtp-filter" id="rtpFilter"></div>
+          <div class="table-scroll" id="rtpGamesTable"></div>
+          <div class="form-row" style="margin-top:14px;flex-wrap:wrap;">
+            <button class="btn" id="rtpSave" style="flex:0 0 auto;">Save RTP</button>
+            <button class="btn secondary" id="rtpClearOwn" style="flex:0 0 auto;">Clear all game overrides</button>
+            <button class="btn secondary" id="rtpReload" style="flex:0 0 auto;">Discard changes</button>
+          </div>
+          <div class="item-meta" id="rtpStatus"></div>
+          <div class="rtp-note">
+            <b>Allowed range 50% – 99.5%</b> (a typo cannot give the games away). Leave a game's own box empty and it follows its kind.<br/>
+            <b>Not in this list:</b> slots, poker, blackjack, Win Go / Trx / K3 / 5D / Jhandi Munda / Fortune Six lotteries and similar games have their RTP built into reels, pay tables or fixed odds, so they cannot be slid here. Pages that print a fixed RTP (like 90% or 98%) in a game's rules or FAQ will not follow changes made here.
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>When only one player bets — and the RTP left</h2></div>
           <div class="item-meta" style="margin:-6px 0 12px;line-height:1.6;">
             <b>Random</b> — the round's own random result, but the House takes the share you set: in those rounds the result is the one that pays that player the least. With the House at 40%, the result is random in 60% of such rounds, and the player wins when their pick comes up.<br/>
             <b>Least wins</b> — the least rule even for one player: the result is always the one that pays that player the least, so a player alone loses every round (unless they bet on every result).<br/>
-            Players see the rule in force in each game's rules (app 1.0.129 or newer; older apps show the House's share, 100% under Least wins). Rounds with two or more players always follow the least rule. A change applies to rounds settled from then on.
+            <b>RTP left</b> is what a player alone gets back: the game's RTP (set above) × (100% − House share). Type the RTP you want to leave and the House share is worked out for you. Games with two or more players always follow the least rule, so RTP there is not set from here. Players see the rule in force in each game's rules (app 1.0.129 or newer; older apps show the House's share, 100% under Least wins). Rounds with two or more players always follow the least rule. A change applies to rounds settled from then on.
           </div>
           <div class="table-scroll" id="soloRulesTable"></div>
           <div class="form-row" style="margin-top:14px;flex-wrap:wrap;">
@@ -1959,7 +2014,7 @@
       activeGamePollInterval = setInterval(reportsTick, 1000);
     },
     settings: function () { loadSettings(); loadSmsStatus(); loadSmsGateway(); loadIntegrations(); },
-    'result-rules': loadSoloRules,
+    'result-rules': function () { loadRtp(); loadSoloRules(); },
     'gateways': loadGateways,
     'game-all': function () {
       // A game picked from the menu shows its bets first, above the overview.
@@ -4215,6 +4270,158 @@
       .finally(function () { btn.disabled = false; });
   });
 
+
+  // ---------- RTP control (rtpControl.ts): RTP per kind of game and per game ----------
+  var rtpState = null;
+  var rtpFilterKey = 'all';
+  function rtpNum(v) { var n = Number(v); return v === '' || !isFinite(n) ? null : n; }
+  function rtpFmt(n) { return (Math.round(n * 100) / 100) + '%'; }
+  function rtpGroupInputs() { return document.querySelectorAll('#rtpGroups [data-rtp-group]'); }
+  function rtpGroupValue(key) {
+    var el = document.querySelector('#rtpGroups [data-rtp-group="' + key + '"]');
+    var n = el ? rtpNum(el.value) : null;
+    if (n == null) { var g = rtpState.groups.filter(function (x) { return x.key === key; })[0]; return g ? g.defaultPercent : 90; }
+    return n;
+  }
+  function renderRtpGroups() {
+    document.getElementById('rtpGroups').innerHTML = rtpState.groups.map(function (g) {
+      var games = rtpState.games.filter(function (x) { return x.group === g.key; }).length;
+      return '<div class="rtp-tile' + (g.custom ? ' custom' : '') + '" data-rtp-tile="' + g.key + '">' +
+        '<div class="rtp-tile-top"><span class="rtp-tile-name">' + escapeHtml(g.name) + '</span><span class="pill ' + (g.custom ? 'pending' : 'active') + '" data-rtp-pill>' + (g.custom ? 'Custom' : 'Default') + '</span></div>' +
+        '<div class="rtp-big" data-rtp-big>' + rtpFmt(g.rtpPercent).replace('%', '<small>%</small>') + '</div>' +
+        '<div class="rtp-bar"><i data-rtp-bar style="width:' + ((g.rtpPercent - rtpState.min) / (rtpState.max - rtpState.min) * 100) + '%"></i></div>' +
+        '<div class="rtp-edge" data-rtp-edge></div>' +
+        '<div class="item-meta" style="margin:0;line-height:1.5;">' + escapeHtml(g.hint) + ' · ' + games + (games === 1 ? ' game' : ' games') + '</div>' +
+        '<div class="rtp-input"><input type="number" data-rtp-group="' + g.key + '" min="' + rtpState.min + '" max="' + rtpState.max + '" step="0.5" value="' + g.rtpPercent + '" /><span>%</span></div>' +
+        '<div class="rtp-chips">' + [88, 90, 92, 95, 97].map(function (v) { return '<button type="button" class="rtp-chip" data-rtp-chip="' + v + '">' + v + '%</button>'; }).join('') +
+        '<button type="button" class="rtp-chip" data-rtp-reset title="Server default ' + g.defaultPercent + '%">Default ' + g.defaultPercent + '%</button></div>' +
+      '</div>';
+    }).join('');
+    document.querySelectorAll('#rtpGroups [data-rtp-tile]').forEach(function (tile) {
+      var key = tile.getAttribute('data-rtp-tile');
+      var input = tile.querySelector('[data-rtp-group]');
+      var g = rtpState.groups.filter(function (x) { return x.key === key; })[0];
+      function refresh() {
+        var n = rtpNum(input.value);
+        var ok = n != null && n >= rtpState.min && n <= rtpState.max;
+        var shown = ok ? n : g.rtpPercent;
+        tile.querySelector('[data-rtp-big]').innerHTML = rtpFmt(shown).replace('%', '<small>%</small>');
+        var bar = tile.querySelector('[data-rtp-bar]');
+        bar.style.width = ((shown - rtpState.min) / (rtpState.max - rtpState.min) * 100) + '%';
+        bar.parentNode.classList.toggle('low', shown < 85);
+        tile.querySelector('[data-rtp-edge]').textContent = ok ? 'House edge ' + rtpFmt(100 - n) : 'Enter ' + rtpState.min + ' to ' + rtpState.max + '%';
+        tile.querySelector('[data-rtp-edge]').style.color = ok ? '' : 'var(--red)';
+        var pill = tile.querySelector('[data-rtp-pill]');
+        var custom = ok && Math.abs(n - g.defaultPercent) > 1e-9;
+        pill.textContent = custom ? 'Custom' : 'Default';
+        pill.className = 'pill ' + (custom ? 'pending' : 'active');
+        tile.classList.toggle('custom', custom);
+        renderRtpGameEffective();
+      }
+      input.addEventListener('input', refresh);
+      tile.querySelectorAll('[data-rtp-chip]').forEach(function (b) { b.addEventListener('click', function () { input.value = b.getAttribute('data-rtp-chip'); refresh(); }); });
+      tile.querySelector('[data-rtp-reset]').addEventListener('click', function () { input.value = g.defaultPercent; refresh(); });
+      refresh();
+    });
+  }
+  function renderRtpFilter() {
+    var items = [{ key: 'all', name: 'All games' }].concat(rtpState.groups.map(function (g) { return { key: g.key, name: g.name }; }));
+    document.getElementById('rtpFilter').innerHTML = items.map(function (i) {
+      return '<button type="button" class="rtp-chip' + (i.key === rtpFilterKey ? ' on' : '') + '" data-rtp-filter="' + i.key + '">' + escapeHtml(i.name) + '</button>';
+    }).join('');
+    document.querySelectorAll('#rtpFilter [data-rtp-filter]').forEach(function (b) {
+      b.addEventListener('click', function () { rtpFilterKey = b.getAttribute('data-rtp-filter'); renderRtpFilter(); renderRtpGames(); });
+    });
+  }
+  function rtpGroupName(key) { var g = rtpState.groups.filter(function (x) { return x.key === key; })[0]; return g ? g.name : key; }
+  function renderRtpGames() {
+    var rows = rtpState.games.filter(function (g) { return rtpFilterKey === 'all' || g.group === rtpFilterKey; });
+    document.getElementById('rtpGamesTable').innerHTML = '<table><thead><tr><th>Game</th><th>Kind</th><th>RTP now</th><th>Own RTP (empty = follows kind)</th><th></th></tr></thead><tbody>' +
+      rows.map(function (g) {
+        return '<tr data-rtp-game="' + g.key + '" data-rtp-gkind="' + g.group + '">' +
+          '<td><b>' + escapeHtml(g.name) + '</b></td>' +
+          '<td class="item-meta">' + escapeHtml(rtpGroupName(g.group)) + '</td>' +
+          '<td><span class="rtp-eff" data-rtp-eff></span></td>' +
+          '<td><div class="rtp-input"><input class="rtp-game-input" type="number" data-rtp-own min="' + rtpState.min + '" max="' + rtpState.max + '" step="0.5" placeholder="' + g.groupPercent + '" value="' + (rtpOwnDraft[g.key] != null ? rtpOwnDraft[g.key] : (g.ownPercent == null ? '' : g.ownPercent)) + '" /><span>%</span></div></td>' +
+          '<td><button type="button" class="btn secondary small" data-rtp-own-clear>Follow kind</button></td>' +
+        '</tr>';
+      }).join('') + '</tbody></table>';
+    document.querySelectorAll('#rtpGamesTable tr[data-rtp-game]').forEach(function (tr) {
+      var input = tr.querySelector('[data-rtp-own]');
+      input.addEventListener('input', renderRtpGameEffective);
+      tr.querySelector('[data-rtp-own-clear]').addEventListener('click', function () { input.value = ''; renderRtpGameEffective(); });
+    });
+    renderRtpGameEffective();
+  }
+  // Own boxes of games hidden by the filter keep their typed values here, so a filter change never loses an edit.
+  var rtpOwnDraft = {};
+  function rtpCaptureDraft() {
+    document.querySelectorAll('#rtpGamesTable tr[data-rtp-game]').forEach(function (tr) { rtpOwnDraft[tr.getAttribute('data-rtp-game')] = tr.querySelector('[data-rtp-own]').value; });
+  }
+  function renderRtpGameEffective() {
+    document.querySelectorAll('#rtpGamesTable tr[data-rtp-game]').forEach(function (tr) {
+      var own = rtpNum(tr.querySelector('[data-rtp-own]').value);
+      var eff = own != null ? own : rtpGroupValue(tr.getAttribute('data-rtp-gkind'));
+      var el = tr.querySelector('[data-rtp-eff]');
+      el.textContent = rtpFmt(eff);
+      el.className = 'rtp-eff' + (own != null ? ' own' : '');
+      el.title = own != null ? 'Its own RTP' : 'Follows its kind';
+      tr.querySelector('[data-rtp-own-clear]').style.visibility = own != null ? 'visible' : 'hidden';
+    });
+    rtpCaptureDraft();
+  }
+  function loadRtp() {
+    document.getElementById('rtpStatus').textContent = '';
+    return api('/admin/rtp-control')
+      .then(function (r) { rtpState = r; rtpOwnDraft = {}; document.getElementById('rtpGamesTable').innerHTML = ''; renderRtpGroups(); renderRtpFilter(); renderRtpGames(); })
+      .catch(function (err) { if (err.authError) doLogout(); else document.getElementById('rtpStatus').textContent = err.message; });
+  }
+  document.getElementById('rtpAllApply').addEventListener('click', function () {
+    var n = rtpNum(document.getElementById('rtpAllValue').value);
+    if (n == null || n < rtpState.min || n > rtpState.max) { document.getElementById('rtpStatus').textContent = 'Enter an RTP from ' + rtpState.min + ' to ' + rtpState.max + '%.'; return; }
+    rtpGroupInputs().forEach(function (i) { i.value = n; i.dispatchEvent(new Event('input')); });
+    document.getElementById('rtpStatus').textContent = 'Not saved yet: press Save RTP.';
+  });
+  document.getElementById('rtpAllDefault').addEventListener('click', function () {
+    rtpState.groups.forEach(function (g) { var i = document.querySelector('#rtpGroups [data-rtp-group="' + g.key + '"]'); i.value = g.defaultPercent; i.dispatchEvent(new Event('input')); });
+    document.getElementById('rtpStatus').textContent = 'Not saved yet: press Save RTP.';
+  });
+  document.getElementById('rtpClearOwn').addEventListener('click', function () {
+    rtpState.games.forEach(function (g) { rtpOwnDraft[g.key] = ''; });
+    document.querySelectorAll('#rtpGamesTable [data-rtp-own]').forEach(function (i) { i.value = ''; });
+    renderRtpGameEffective();
+    document.getElementById('rtpStatus').textContent = 'Not saved yet: press Save RTP.';
+  });
+  document.getElementById('rtpReload').addEventListener('click', loadRtp);
+  document.getElementById('rtpSave').addEventListener('click', function () {
+    var btn = this;
+    var status = document.getElementById('rtpStatus');
+    rtpCaptureDraft();
+    var groups = {}, games = {}, bad = null;
+    rtpState.groups.forEach(function (g) {
+      var n = rtpNum(document.querySelector('#rtpGroups [data-rtp-group="' + g.key + '"]').value);
+      if (n == null || n < rtpState.min || n > rtpState.max) { bad = g.name + ': RTP must be from ' + rtpState.min + ' to ' + rtpState.max + '%.'; return; }
+      groups[g.key] = Math.abs(n - g.defaultPercent) < 1e-9 ? null : n;
+    });
+    rtpState.games.forEach(function (g) {
+      var raw = rtpOwnDraft[g.key] != null ? rtpOwnDraft[g.key] : (g.ownPercent == null ? '' : String(g.ownPercent));
+      var n = rtpNum(raw);
+      if (raw !== '' && (n == null || n < rtpState.min || n > rtpState.max)) { bad = g.name + ': RTP must be from ' + rtpState.min + ' to ' + rtpState.max + '%.'; return; }
+      games[g.key] = n;
+    });
+    if (bad) { status.textContent = bad; return; }
+    btn.disabled = true;
+    status.textContent = 'Saving…';
+    api('/admin/rtp-control', { method: 'PUT', body: JSON.stringify({ groups: groups, games: games }) })
+      .then(function (r) {
+        rtpState = r; rtpOwnDraft = {}; document.getElementById('rtpGamesTable').innerHTML = ''; renderRtpGroups(); renderRtpFilter(); renderRtpGames();
+        status.textContent = 'Saved. Bets placed from now on use these RTPs.';
+        loadSoloRules(true);
+      })
+      .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; })
+      .finally(function () { btn.disabled = false; });
+  });
+
   // ---------- Result Rules (soloRuleService.ts): what a round with one player does in each least-rule game ----------
   var soloRules = [];
   function soloHint(mode, house) {
@@ -4222,9 +4429,10 @@
     var h = Math.max(0, Math.min(100, Number(house) || 0));
     return 'Random in ' + (Math.round((100 - h) * 100) / 100) + '% of rounds, House in ' + h + '%';
   }
+  function soloRtpLeft(base, house) { return Math.round(base * (1 - Math.max(0, Math.min(100, Number(house) || 0)) / 100) * 100) / 100; }
   function renderSoloRules() {
     var el = document.getElementById('soloRulesTable');
-    el.innerHTML = '<table><thead><tr><th>Game</th><th>Least rule</th><th>When only one player bets</th><th>House takes</th><th></th></tr></thead><tbody>' +
+    el.innerHTML = '<table><thead><tr><th>Game</th><th>Least rule</th><th>When only one player bets</th><th>House takes</th><th>RTP left (player alone)</th><th></th></tr></thead><tbody>' +
       soloRules.map(function (r) {
         var random = r.mode === 'RANDOM';
         return '<tr data-solo-key="' + r.key + '">' +
@@ -4235,24 +4443,37 @@
             '<option value="LEAST"' + (!random ? ' selected' : '') + '>Least wins</option>' +
           '</select></td>' +
           '<td><div data-solo-house-wrap style="display:flex;align-items:center;gap:6px;visibility:' + (random ? 'visible' : 'hidden') + ';"><input data-solo-house type="number" min="0" max="100" step="1" value="' + (random ? r.houseChancePercent : 40) + '" style="width:80px;"' + (random ? '' : ' disabled') + ' /> %</div></td>' +
+          '<td><div class="rtp-solo-cell" data-solo-rtp-wrap><input data-solo-rtp type="number" min="0" max="' + r.baseRtpPercent + '" step="0.5" value="' + soloRtpLeft(r.baseRtpPercent, random ? r.houseChancePercent : 100) + '" /> %</div><div class="item-meta" style="margin-top:4px;">of ' + r.baseRtpPercent + '% game RTP</div></td>' +
           '<td class="item-meta" data-solo-hint style="white-space:normal;min-width:200px;">' + escapeHtml(soloHint(r.mode, r.houseChancePercent)) + (r.leastRuleOn ? '' : '<br/>The least rule is off for this game, so its results are random anyway.') + '</td>' +
         '</tr>';
       }).join('') + '</tbody></table>';
     el.querySelectorAll('tr[data-solo-key]').forEach(function (tr) {
       var mode = tr.querySelector('[data-solo-mode]');
       var house = tr.querySelector('[data-solo-house]');
+      var rtp = tr.querySelector('[data-solo-rtp]');
+      var base = soloRules.filter(function (x) { return x.key === tr.getAttribute('data-solo-key'); })[0].baseRtpPercent;
       var hint = tr.querySelector('[data-solo-hint]');
+      function syncRtp() { rtp.value = soloRtpLeft(base, mode.value === 'RANDOM' ? house.value : 100); }
       function update() {
         house.disabled = mode.value !== 'RANDOM';
+        rtp.disabled = mode.value !== 'RANDOM';
         tr.querySelector('[data-solo-house-wrap]').style.visibility = mode.value === 'RANDOM' ? 'visible' : 'hidden';
         hint.firstChild.nodeValue = soloHint(mode.value, house.value);
       }
-      mode.addEventListener('change', update);
-      house.addEventListener('input', update);
+      mode.addEventListener('change', function () { update(); syncRtp(); });
+      house.addEventListener('input', function () { update(); syncRtp(); });
+      rtp.addEventListener('input', function () {
+        var v = Number(rtp.value);
+        if (rtp.value === '' || !isFinite(v) || base <= 0) return;
+        house.value = Math.round(Math.max(0, Math.min(100, 100 * (1 - v / base))) * 100) / 100;
+        update();
+      });
+      rtp.addEventListener('change', syncRtp);
+      update();
     });
   }
-  function loadSoloRules() {
-    document.getElementById('soloRulesStatus').textContent = '';
+  function loadSoloRules(keepStatus) {
+    if (keepStatus !== true) document.getElementById('soloRulesStatus').textContent = '';
     api('/admin/solo-rules')
       .then(function (rows) { soloRules = rows; renderSoloRules(); })
       .catch(function (err) { if (err.authError) doLogout(); else document.getElementById('soloRulesStatus').textContent = err.message; });

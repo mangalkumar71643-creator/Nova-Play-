@@ -6,6 +6,7 @@ import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * Keno: the player picks 1-10 numbers from 1-40, ten numbers are drawn
  * without replacement, and the bet pays the multiplier for the number of
@@ -110,17 +111,27 @@ function buildTables(): Record<KenoRisk, number[][]> {
   const out = {} as Record<KenoRisk, number[][]>;
   for (const risk of RISKS) {
     out[risk] = SHAPES[risk].map((row) => {
-      const k = env.games.rtp / rowRtp(row);
+      const k = gameRtp("Keno") / rowRtp(row);
       return row.map((m) => displayFloor(m * k));
     });
   }
   return out;
 }
 
-const TABLES = buildTables();
+/** The tables for the RTP in force now (rebuilt when the admin moves the game's RTP). */
+let builtFor = NaN;
+let builtTables: Record<KenoRisk, number[][]> | null = null;
+function tables(): Record<KenoRisk, number[][]> {
+  const rtp = gameRtp("Keno");
+  if (!builtTables || builtFor !== rtp) {
+    builtTables = buildTables();
+    builtFor = rtp;
+  }
+  return builtTables;
+}
 
 export function multiplierFor(risk: KenoRisk, picks: number, hits: number): number {
-  return TABLES[risk][picks - 1][hits];
+  return tables()[risk][picks - 1][hits];
 }
 
 /**
@@ -149,7 +160,7 @@ export function getKenoConfig() {
   let lo = Infinity;
   let hi = 0;
   for (const risk of RISKS) {
-    for (const row of TABLES[risk]) {
+    for (const row of tables()[risk]) {
       const r = rowRtp(row);
       lo = Math.min(lo, r);
       hi = Math.max(hi, r);
@@ -163,7 +174,7 @@ export function getKenoConfig() {
     drawn: DRAWN,
     maxPicks: MAX_PICKS,
     risks: RISKS,
-    tables: TABLES,
+    tables: tables(),
     rtpPercent: round2(hi * 100),
     rtpRange: [round2(lo * 100), round2(hi * 100)],
   };

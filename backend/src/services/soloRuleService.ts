@@ -2,6 +2,7 @@ import { prisma } from "../db/prismaClient";
 import { env } from "../config/env";
 import { runtimeSettings, type SoloRuleSetting } from "../config/runtimeSettings";
 import { fairGameFloat } from "../utils/rng";
+import { soloBaseRtp } from "./rtpControl";
 
 /**
  * A round with exactly one player, in the games whose result follows the least rule ("the result that pays the least /
@@ -73,7 +74,8 @@ export function soloRuleView(game: SoloGame): { mode: SoloMode; houseChancePerce
 
 /** Every game's rule, for the admin's Result Rules page. */
 export function listSoloRules() {
-  return SOLO_GAMES.map((g) => ({ key: g.key, name: g.name, group: g.group, leastRuleOn: leastRuleOn(g.key), ...soloRuleView(g.key) }));
+  // baseRtpPercent: what the game returns on its own random result; a player alone returns that x (1 - the House's share) of it.
+  return SOLO_GAMES.map((g) => ({ key: g.key, name: g.name, group: g.group, leastRuleOn: leastRuleOn(g.key), baseRtpPercent: Math.round(soloBaseRtp(g.key) * 10000) / 100, ...soloRuleView(g.key) }));
 }
 
 /** Reads the stored rules; anything unknown or out of range is left out (that game keeps its default). */

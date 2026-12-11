@@ -6,6 +6,7 @@ import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * Pump: the player pumps a balloon one pump at a time and cashes out before it
  * pops. Each round hides `pops` popping pumps among SLOTS; the balloon pops at
@@ -53,12 +54,12 @@ export function surviveChance(difficulty: Difficulty, pumps: number): number {
 }
 
 export function multiplierAt(difficulty: Difficulty, pumps: number): number {
-  return pumps <= 0 ? 0 : Math.max(floor4(env.games.rtp / surviveChance(difficulty, pumps)), env.games.minWinMultiplier);
+  return pumps <= 0 ? 0 : Math.max(floor4(gameRtp("Pump") / surviveChance(difficulty, pumps)), env.games.minWinMultiplier);
 }
 
 function cashValue(stake: number, difficulty: Difficulty, pumps: number): number {
   // A win never pays under env.games.minWinMultiplier.
-  return Math.min(floor2(stake * Math.max(env.games.rtp / surviveChance(difficulty, pumps), env.games.minWinMultiplier)), env.games.maxPayout);
+  return Math.min(floor2(stake * Math.max(gameRtp("Pump") / surviveChance(difficulty, pumps), env.games.minWinMultiplier)), env.games.maxPayout);
 }
 
 /**
@@ -111,7 +112,7 @@ export function getPumpConfig() {
     difficulties,
     // multipliers[difficulty][pumps - 1]
     multipliers,
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("Pump") * 100),
   };
 }
 

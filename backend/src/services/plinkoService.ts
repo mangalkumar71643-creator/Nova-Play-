@@ -6,6 +6,7 @@ import { fairRandomFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 export const MIN_ROWS = 8;
 export const MAX_ROWS = 16;
 export const RISKS = ["LOW", "MEDIUM", "HIGH"] as const;
@@ -60,24 +61,35 @@ function buildTable(rows: number, risk: PlinkoRisk): number[] {
   const s = probs.reduce((sum, p, k) => sum + p * xs[k] ** curve, 0);
   const tableFor = (edge: number) => xs.map((x) => displayFloor(floor + (edge - floor) * x ** curve));
   const rtpOf = (table: number[]) => table.reduce((sum, m, k) => sum + probs[k] * m, 0);
-  let lo = (env.games.rtp - floor * (1 - s)) / s;
+  let lo = (gameRtp("Plinko") - floor * (1 - s)) / s;
   // 2 points of rtp before rounding is more than rounding down ever takes off.
   let hi = lo + 0.02 / s;
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
-    if (rtpOf(tableFor(mid)) <= env.games.rtp) lo = mid;
+    if (rtpOf(tableFor(mid)) <= gameRtp("Plinko")) lo = mid;
     else hi = mid;
   }
   return tableFor(lo);
 }
 
-const TABLES: Record<string, number[]> = {};
-for (let rows = MIN_ROWS; rows <= MAX_ROWS; rows++) {
-  for (const risk of RISKS) TABLES[`${rows}:${risk}`] = buildTable(rows, risk);
+/** The tables for the RTP in force now (rebuilt when the admin moves the game's RTP). */
+let builtFor = NaN;
+let TABLES: Record<string, number[]> = {};
+function tables(): Record<string, number[]> {
+  const rtp = gameRtp("Plinko");
+  if (builtFor !== rtp) {
+    const next: Record<string, number[]> = {};
+    for (let rows = MIN_ROWS; rows <= MAX_ROWS; rows++) {
+      for (const risk of RISKS) next[`${rows}:${risk}`] = buildTable(rows, risk);
+    }
+    TABLES = next;
+    builtFor = rtp;
+  }
+  return TABLES;
 }
 
 export function multipliersFor(rows: number, risk: PlinkoRisk): number[] {
-  return TABLES[`${rows}:${risk}`];
+  return tables()[`${rows}:${risk}`];
 }
 
 /** One HMAC draw per row: < 0.5 bounces left (0), otherwise right (1).
@@ -108,7 +120,7 @@ export function getPlinkoConfig() {
     minRows: MIN_ROWS,
     maxRows: MAX_ROWS,
     risks: RISKS,
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("Plinko") * 100),
     multipliers: tables,
   };
 }

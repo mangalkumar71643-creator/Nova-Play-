@@ -4,6 +4,7 @@ import { runtimeSettings } from "../config/runtimeSettings";
 import { loadIntegrationSettings } from "./integrationSettings";
 import { GATEWAY_SETTING_KEY, parseGatewayChoice, setLoadedGatewayChoice } from "./gatewayChoice";
 import { SOLO_RULES_KEY, parseSoloRules } from "./soloRuleService";
+import { RTP_SETTING_KEY, parseRtpSettings } from "./rtpControl";
 import apkRelease from "../config/apkRelease.json";
 
 /** Re-read the Setting table at most this often per server instance. */
@@ -16,11 +17,13 @@ export const MAX_MAX_PAYOUT = NO_PAYOUT_LIMIT;
 const MAX_PAYOUT_KEY = "maxPayoutCap";
 
 async function load() {
-  const rows = await prisma.setting.findMany({ where: { key: { in: [MAX_PAYOUT_KEY, SOLO_RULES_KEY, GATEWAY_SETTING_KEY] } } });
+  const rows = await prisma.setting.findMany({ where: { key: { in: [MAX_PAYOUT_KEY, SOLO_RULES_KEY, GATEWAY_SETTING_KEY, RTP_SETTING_KEY] } } });
   const maxPayout = Number(rows.find((r) => r.key === MAX_PAYOUT_KEY)?.value);
   runtimeSettings.maxPayout = Number.isFinite(maxPayout) && maxPayout > 0 ? maxPayout : undefined;
   // Admin → Result Rules: what a round with one player does in each least-rule game.
   runtimeSettings.soloRules = parseSoloRules(rows.find((r) => r.key === SOLO_RULES_KEY)?.value);
+  // Admin -> Result Rules -> RTP control: the return-to-player of a group of games, or of one game.
+  runtimeSettings.rtp = parseRtpSettings(rows.find((r) => r.key === RTP_SETTING_KEY)?.value);
   // Admin -> Payment gateways: which payment company is live for deposits and payouts.
   setLoadedGatewayChoice(parseGatewayChoice(rows.find((r) => r.key === GATEWAY_SETTING_KEY)?.value));
   await loadIntegrationSettings();

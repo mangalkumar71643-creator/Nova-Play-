@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { assertTableAppShowsRules, leastPayoutOutcome, stakedByKey } from "./leastPayout";
 import { keepsOwnResult, soloRuleView } from "./soloRuleService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * "7 Up Down": two dice per shared round, bets on the total. Rounds sit on
  * fixed wall-clock slots (like Win Go) so every player sees the same
@@ -46,7 +47,7 @@ function winningWays(area: Area): number {
  * its own edge, separate from the other games). Rounded down so the edge
  * is never smaller than advertised. */
 export function multiplierFor(area: Area): number {
-  return floor2((env.games.sevenUpDownRtp * 36) / winningWays(area));
+  return floor2((gameRtp("SevenUpDown") * 36) / winningWays(area));
 }
 
 export function areaWins(area: Area, total: number): boolean {
@@ -249,8 +250,8 @@ export function getSevenUpDownConfig() {
     betSeconds: BET_SECONDS,
     resultAtSeconds: RESULT_AT_SECONDS,
     multipliers,
-    // The odds shown are the fair odds less this tax (Win Go's rule: see env.games.sevenUpDownRtp).
-    taxPercent: round2((1 - env.games.sevenUpDownRtp) * 100),
+    // The odds shown are the fair odds less this tax (Win Go's rule: see gameRtp("SevenUpDown")).
+    taxPercent: round2((1 - gameRtp("SevenUpDown")) * 100),
     resultRule: env.games.tableLeastPayout ? ("LEAST_PAYOUT" as const) : ("SEED" as const),
     soloRule: soloRuleView("sevenUpDown"),
   };

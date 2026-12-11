@@ -6,6 +6,7 @@ import { fairRandomFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 export type ChickenRoadDifficultyKey = "EASY" | "MEDIUM" | "HARD" | "HARDCORE";
 
 /**
@@ -41,7 +42,7 @@ function floor2(n: number): number {
  */
 function multiplierAt(config: { surviveProb: number }, step: number): number {
   if (step <= 0) return 1;
-  return Math.max(floor2(env.games.rtp / Math.pow(config.surviveProb, step)), env.games.minWinMultiplier);
+  return Math.max(floor2(gameRtp("ChickenRoad") / Math.pow(config.surviveProb, step)), env.games.minWinMultiplier);
 }
 
 export function getChickenRoadConfig() {

@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { assertTableAppShowsRules, leastPayoutOutcome, stakedByKey } from "./leastPayout";
 import { keepsOwnResult, soloRuleView } from "./soloRuleService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * European roulette: one ball, a single-zero wheel of 37 pockets (0-36).
  * Shared rounds on fixed wall-clock slots, same shape as Andar Bahar: bets
@@ -73,7 +74,7 @@ function floor2(n: number): number {
  * `count` of the 37 pockets: multiplier * P(win) = the shared rtp, rounded
  * down so the edge is never smaller than advertised. */
 export function multiplierForCount(count: number): number {
-  return floor2((env.games.tableRtp * POCKETS) / count);
+  return floor2((gameRtp("Roulette") * POCKETS) / count);
 }
 
 export function multiplierFor(key: string): number {
@@ -267,9 +268,9 @@ export function getRouletteConfig() {
     roundSeconds: ROUND_SECONDS,
     betSeconds: BET_SECONDS,
     resultAtSeconds: RESULT_AT_SECONDS,
-    rtpPercent: round2(env.games.tableRtp * 100),
-    // The odds shown are the fair odds less this tax (Win Go's rule: see env.games.tableRtp).
-    taxPercent: round2((1 - env.games.tableRtp) * 100),
+    rtpPercent: round2(gameRtp("Roulette") * 100),
+    // The odds shown are the fair odds less this tax (Win Go's rule: see gameRtp("Roulette")).
+    taxPercent: round2((1 - gameRtp("Roulette")) * 100),
     redNumbers: RED_NUMBERS,
     // Total return per unit staked, by how many numbers the bet covers.
     multipliers: Object.fromEntries([1, 2, 3, 4, 6, 12, 18].map((c) => [c, multiplierForCount(c)])),

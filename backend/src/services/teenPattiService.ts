@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { assertTableAppShowsRules, leastPayoutByKind, stakedByKey } from "./leastPayout";
 import { keepsOwnResult, soloRuleView } from "./soloRuleService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * "Teen Patti 20-20": three cards each to Player A and Player B from one
  * deck; the better Teen Patti hand wins. Hand order: Trail > Pure Sequence
@@ -123,7 +124,7 @@ function winChance(area: Area): number {
  * the shared rtp on every bet, rounded down so the edge is never smaller
  * than advertised. */
 export function multiplierFor(area: Area): number {
-  return floor2(env.games.tableRtp / winChance(area));
+  return floor2(gameRtp("TeenPatti") / winChance(area));
 }
 
 export type Winner = "PLAYER_A" | "PLAYER_B" | "TIE";
@@ -343,9 +344,9 @@ export function getTeenPattiConfig() {
     roundSeconds: ROUND_SECONDS,
     betSeconds: BET_SECONDS,
     resultAtSeconds: RESULT_AT_SECONDS,
-    rtpPercent: round2(env.games.tableRtp * 100),
-    // The odds shown are the fair odds less this tax (Win Go's rule: see env.games.tableRtp).
-    taxPercent: round2((1 - env.games.tableRtp) * 100),
+    rtpPercent: round2(gameRtp("TeenPatti") * 100),
+    // The odds shown are the fair odds less this tax (Win Go's rule: see gameRtp("TeenPatti")).
+    taxPercent: round2((1 - gameRtp("TeenPatti")) * 100),
     multipliers: Object.fromEntries(AREAS.map((a) => [a, multiplierFor(a)])),
     resultRule: env.games.tableLeastPayout ? ("LEAST_PAYOUT" as const) : ("SEED" as const),
     soloRule: soloRuleView("teenPatti"),
