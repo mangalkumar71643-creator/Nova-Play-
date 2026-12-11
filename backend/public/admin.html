@@ -2011,7 +2011,11 @@
     messages: loadMessages,
     'deposit-offer': loadDepositOffer,
     promotion: function () { loadPromotion(); loadPopups(); loadWeeklyBonus(); loadInviteBonus(); },
-    'promo-pages': function () { loadPromoPages(); },
+    'promo-pages': function () {
+      // Coming back to this menu always shows the list of promotions (with Edit page on each), never a leftover banner step; unsaved work is kept.
+      if (pw && !pw.dirty) { pw = null; pwShow(false); document.body.classList.remove('pw-building'); }
+      loadPromoPages();
+    },
     popups: loadPopups,
     slider: function () { loadPopups(); loadAppDownloadUrl(); },
     'category-slider': loadPopups,
@@ -6038,9 +6042,9 @@
         ? '<span class="pw-badge ok">&#10003; Page: ' + page.blocks.length + ' block' + (page.blocks.length === 1 ? '' : 's') + (page.active ? '' : ' (hidden)') + '</span>'
         : p.buttonTarget ? '<span class="pw-badge no">Opens ' + escapeHtml(gameName(p.buttonTarget)) + ' (no page)</span>' : '<span class="pw-badge no">No page yet</span>';
       return '<div class="pw-item">' +
-        '<img src="' + API + p.imageUrl + '" alt="" />' +
+        '<img src="' + API + p.imageUrl + '" alt="" data-pw-page="' + p.id + '" style="cursor:pointer;" title="Edit its page" />' +
         '<div style="flex:1;min-width:0;">' +
-          '<div class="item-title">' + escapeHtml(p.title) + '</div>' +
+          '<div class="item-title" data-pw-page="' + p.id + '" style="cursor:pointer;">' + escapeHtml(p.title) + '</div>' +
           '<div>' + (p.active ? '<span class="pw-badge ok">Showing in the app</span>' : '<span class="pw-badge off">Hidden</span>') + pageBadge + '</div>' +
           '<div class="item-actions" style="margin-top:8px;">' +
             '<button class="btn small" data-pw-page="' + p.id + '">' + (page ? 'Edit page' : 'Make its page') + '</button>' +
@@ -6120,8 +6124,8 @@
     var go = function () {
       var page = id ? pagesCache.find(function (p) { return p.id === id; }) : null;
       if (id && !page) { showAlert('That page was deleted.'); return; }
-      pw = { mode: 'page', step: 2, banner: null, page: page ? pwEditable(page) : { id: null, title: '', background: 'dark', active: true, blocks: [] }, pic: null, dirty: false, bad: -1, from: from };
       switchTab('promo-pages');
+      pw = { mode: 'page', step: 2, banner: null, page: page ? pwEditable(page) : { id: null, title: '', background: 'dark', active: true, blocks: [] }, pic: null, dirty: false, bad: -1, from: from };
       pwShow(true);
       pwRender();
       scrollPageTop();
