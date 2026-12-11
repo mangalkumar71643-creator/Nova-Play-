@@ -53,6 +53,7 @@ import * as customPageService from "../services/customPageService";
 import * as giftCodeService from "../services/giftCodeService";
 import { getAppVersionSettings, getGameSettings, getSupportTelegramUrl, MAX_MAX_PAYOUT, MIN_MAX_PAYOUT, newerVersion, SERVED_APK_VERSION, setAppDownloadUrl, setLatestAppVersion, setMaxPayout, setSupportTelegramUrl } from "../services/settingsService";
 import { SOLO_GAME_KEYS, listSoloRules, setSoloRules } from "../services/soloRuleService";
+import { MAX_RTP_PERCENT, MIN_RTP_PERCENT, RTP_GAMES, RTP_GROUPS, listRtpControl, setRtpControl } from "../services/rtpControl";
 
 /** A player UID: a positive whole number that fits the database column (a bigger one made a 500). */
 const isUid = (n: number) => Number.isInteger(n) && n > 0 && n <= 2147483647;
@@ -1284,6 +1285,25 @@ router.put(
   asyncHandler(async (req, res) => {
     const { rules } = soloRulesSchema.parse(req.body);
     res.json(await setSoloRules(rules));
+  })
+);
+
+// --- RTP control: the return-to-player of a group of games, or of one game (rtpControl.ts) ---
+
+router.get("/rtp-control", (_req, res) => {
+  res.json(listRtpControl());
+});
+
+const rtpPercentSchema = z.number().min(MIN_RTP_PERCENT).max(MAX_RTP_PERCENT).nullable();
+const rtpControlSchema = z.object({
+  groups: z.record(z.enum(RTP_GROUPS.map((g) => g.key) as [string, ...string[]]), rtpPercentSchema).optional(),
+  games: z.record(z.enum(RTP_GAMES.map((g) => g.key) as [string, ...string[]]), rtpPercentSchema).optional(),
+});
+router.put(
+  "/rtp-control",
+  asyncHandler(async (req, res) => {
+    const body = rtpControlSchema.parse(req.body);
+    res.json(await setRtpControl(body as Parameters<typeof setRtpControl>[0]));
   })
 );
 

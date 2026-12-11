@@ -13,6 +13,7 @@ import { env } from "../config/env";
 import { fairRandomFloat, generateServerSeed, hashServerSeed } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 
+import { gameEdge } from "./rtpControl";
 /** No new bets once the rocket has lifted off — same anti-abuse idea as
  * Win Go's LOCK_SECONDS, but here it's just "the betting window". */
 const BETTING_DURATION_SECONDS = 6;
@@ -31,7 +32,7 @@ const GROWTH_RATE = Math.log(2) / 5;
 /** House edge baked into the crash-point distribution itself (see
  * crashMultiplierFromSeed): cashing out at any target m succeeds with
  * probability (1 - edge) / m, so every strategy returns the shared rtp. */
-const HOUSE_EDGE = env.games.crashHouseEdge;
+const houseEdge = () => gameEdge("Rocket");
 
 const MIN_AUTO_CASHOUT = 1.01;
 
@@ -70,7 +71,7 @@ function periodNumberFor(bettingStartTime: Date): string {
  */
 function crashMultiplierFromSeed(serverSeed: string, periodNumber: string): number {
   const r = fairRandomFloat(serverSeed, periodNumber, 0);
-  const raw = (1 - HOUSE_EDGE) / (1 - r);
+  const raw = (1 - houseEdge()) / (1 - r);
   // Floored, never rounded up: rounding could lift the crash point (and
   // every auto cash-out at it) above the value the edge was proven for.
   return Math.max(1, Math.floor(raw * 100) / 100);
@@ -441,7 +442,7 @@ export function getRocketConfig() {
     bettingDurationSeconds: BETTING_DURATION_SECONDS,
     resultPauseSeconds: RESULT_PAUSE_SECONDS,
     growthRate: GROWTH_RATE,
-    houseEdgePercent: HOUSE_EDGE * 100,
+    houseEdgePercent: houseEdge() * 100,
     minAutoCashout: MIN_AUTO_CASHOUT,
   };
 }

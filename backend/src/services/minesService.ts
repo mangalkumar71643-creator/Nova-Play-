@@ -6,6 +6,7 @@ import { fairRandomFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 export const TILE_COUNT = 25;
 export const MIN_MINES = 1;
 export const MAX_MINES = 24;
@@ -33,7 +34,7 @@ export function multiplierFor(mineCount: number, safeRevealed: number): number {
   for (let i = 0; i < safeRevealed; i++) {
     survive *= (TILE_COUNT - mineCount - i) / (TILE_COUNT - i);
   }
-  return Math.max(floor2(env.games.rtp / survive), env.games.minWinMultiplier);
+  return Math.max(floor2(gameRtp("Mines") / survive), env.games.minWinMultiplier);
 }
 
 /**

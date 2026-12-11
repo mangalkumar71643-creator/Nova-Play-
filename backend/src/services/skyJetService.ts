@@ -19,6 +19,7 @@ import { env } from "../config/env";
 import { fairGameFloat, fairRandomFloat, generateServerSeed, hashServerSeed } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 
+import { gameEdge } from "./rtpControl";
 /** No new bets once the jet has taken off — same anti-abuse idea as
  * Win Go's LOCK_SECONDS, but here it's just "the betting window". */
 const BETTING_DURATION_SECONDS = 6;
@@ -40,7 +41,7 @@ const GROWTH_RATE = Math.log(2) / 5;
  * so the house keeps env.games.crashHouseEdge in all, like the other crash
  * games. */
 const JACKPOT_SHARE = 0.01;
-const HOUSE_EDGE = env.games.crashHouseEdge + JACKPOT_SHARE;
+const houseEdge = () => gameEdge("SkyJet") + JACKPOT_SHARE;
 /** A bet of this stake would hit the jackpot every time; ₹10 hits 1 in 5,000. */
 const JACKPOT_ODDS_STAKE = 50000;
 const JACKPOT_ID = "skyjet";
@@ -82,7 +83,7 @@ function periodNumberFor(bettingStartTime: Date): string {
  */
 function crashMultiplierFromSeed(serverSeed: string, periodNumber: string): number {
   const r = fairRandomFloat(serverSeed, periodNumber, 0);
-  const raw = (1 - HOUSE_EDGE) / (1 - r);
+  const raw = (1 - houseEdge()) / (1 - r);
   // Floored, never rounded up: rounding could lift the crash point (and
   // every auto cash-out at it) above the value the edge was proven for.
   return Math.max(1, Math.floor(raw * 100) / 100);
@@ -521,8 +522,8 @@ export function getSkyJetConfig() {
     bettingDurationSeconds: BETTING_DURATION_SECONDS,
     resultPauseSeconds: RESULT_PAUSE_SECONDS,
     growthRate: GROWTH_RATE,
-    houseEdgePercent: Math.round((HOUSE_EDGE - JACKPOT_SHARE) * 100),
-    crashEdgePercent: Math.round(HOUSE_EDGE * 100),
+    houseEdgePercent: Math.round((houseEdge() - JACKPOT_SHARE) * 100),
+    crashEdgePercent: Math.round(houseEdge() * 100),
     jackpotSharePercent: JACKPOT_SHARE * 100,
     jackpotOddsStake: JACKPOT_ODDS_STAKE,
     minAutoCashout: MIN_AUTO_CASHOUT,

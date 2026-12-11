@@ -6,6 +6,7 @@ import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * Coin Flip: the player calls heads or tails, one flip at a time, and can
  * cash out after any right call. A wrong call loses the bet. After n right
@@ -33,11 +34,11 @@ function floor4(n: number): number {
 }
 
 export function multiplierAt(wins: number): number {
-  return wins <= 0 ? 0 : floor4(env.games.rtp * 2 ** wins);
+  return wins <= 0 ? 0 : floor4(gameRtp("CoinFlip") * 2 ** wins);
 }
 
 function cashValue(stake: number, wins: number): number {
-  return Math.min(floor2(stake * env.games.rtp * 2 ** wins), env.games.maxPayout);
+  return Math.min(floor2(stake * gameRtp("CoinFlip") * 2 ** wins), env.games.maxPayout);
 }
 
 /** Flip i lands floor(HMAC(serverSeed, "<clientSeed>:flip:<nonce>:<i>") x 2): 0 heads, 1 tails. */
@@ -68,7 +69,7 @@ export function getCoinFlipConfig() {
     maxFlips: MAX_FLIPS,
     // multipliers[wins - 1]
     multipliers: Array.from({ length: MAX_FLIPS }, (_, i) => multiplierAt(i + 1)),
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("CoinFlip") * 100),
   };
 }
 

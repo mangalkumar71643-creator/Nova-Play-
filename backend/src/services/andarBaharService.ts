@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { assertTableAppShowsRules, leastPayoutOutcome, stakedByKey } from "./leastPayout";
 import { keepsOwnResult, soloRuleView } from "./soloRuleService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * "Andar Bahar": a Joker card is turned up, then cards are dealt one at a
  * time, Andar first, then Bahar, alternately, until one matches the
@@ -76,7 +77,7 @@ function winChance(area: Area): number {
  * the shared rtp on every bet, rounded down so the edge is never smaller
  * than advertised. */
 export function multiplierFor(area: Area): number {
-  return floor2(env.games.tableRtp / winChance(area));
+  return floor2(gameRtp("AndarBahar") / winChance(area));
 }
 
 export type Winner = "ANDAR" | "BAHAR";
@@ -310,9 +311,9 @@ export function getAndarBaharConfig() {
     roundSeconds: ROUND_SECONDS,
     betSeconds: BET_SECONDS,
     resultAtSeconds: RESULT_AT_SECONDS,
-    rtpPercent: round2(env.games.tableRtp * 100),
-    // The odds shown are the fair odds less this tax (Win Go's rule: see env.games.tableRtp).
-    taxPercent: round2((1 - env.games.tableRtp) * 100),
+    rtpPercent: round2(gameRtp("AndarBahar") * 100),
+    // The odds shown are the fair odds less this tax (Win Go's rule: see gameRtp("AndarBahar")).
+    taxPercent: round2((1 - gameRtp("AndarBahar")) * 100),
     multipliers: Object.fromEntries(AREAS.map((a) => [a, multiplierFor(a)])),
     resultRule: env.games.tableLeastPayout ? ("LEAST_PAYOUT" as const) : ("SEED" as const),
     soloRule: soloRuleView("andarBahar"),

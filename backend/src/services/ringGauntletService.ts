@@ -5,6 +5,7 @@ import { env } from "../config/env";
 import { fairRandomFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
+import { gameRtp } from "./rtpControl";
 import {
   CURRENT_PAYTABLE,
   MAX_PART_CASHOUTS,
@@ -58,7 +59,7 @@ function publicSegment(seg: SegmentInfo) {
 
 /** The game as new rounds play it (the current odds table). */
 export function getRingGauntletConfig() {
-  const rtp = env.games.rtp;
+  const rtp = gameRtp("RingGauntlet");
   return {
     minStake: env.games.minStake,
     maxStake: env.games.maxStake,
@@ -95,7 +96,7 @@ function canPartCashout(round: RoundRow): boolean {
 /** The round as the app gets it. The serverSeed never leaves: it is the player's live fairness seed, shared by every
  * round until they rotate it, and showing it would let them compute every segment ahead of time. */
 function toPublicRound(round: RoundRow) {
-  const rtp = env.games.rtp;
+  const rtp = gameRtp("RingGauntlet");
   const paytable = paytableOf(round.paytable);
   const table = ringTable(round.ring as RingKey, rtp, paytable);
   const next = round.status === "PENDING" ? table[round.currentStep] : undefined;
@@ -202,7 +203,7 @@ function tryNextSegment(round: RoundRow): Settlement {
   const ring = round.ring as RingKey;
   // The round's own odds table: a round started on an older table finishes on it.
   const paytable = paytableOf(round.paytable);
-  const table = ringTable(ring, env.games.rtp, paytable);
+  const table = ringTable(ring, gameRtp("RingGauntlet"), paytable);
   const step = round.currentStep + 1;
   const stake = Number(round.stake);
   const share = Number(round.share);
@@ -331,7 +332,7 @@ export async function autoRingGauntletRound(userId: string, stake: number, ring:
   const { serverSeed, serverSeedHash, clientSeed, nonce } = await nextRoundSeedMaterial(userId);
   const outcome = playRing(
     ring,
-    env.games.rtp,
+    gameRtp("RingGauntlet"),
     target,
     (step) => segmentRoll(serverSeed, clientSeed, nonce, step),
     () => bonusRoll(serverSeed, clientSeed, nonce),

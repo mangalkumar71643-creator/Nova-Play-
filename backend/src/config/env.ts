@@ -37,19 +37,26 @@ export const env = {
     // crashHouseEdge and the shared-table games tableRtp below). Owner's
     // request, 2026-11-16: every game whose result comes from the player's or
     // round's own seed is at a 10% house edge (it was 25% here).
-    rtp: Number(process.env.GAME_RTP ?? 0.9),
+    // Admin -> RTP control can move it for all the games of the group at once (runtimeSettings.rtp.groups.instant); a single game's own setting is read with gameRtp() (rtpControl.ts).
+    get rtp(): number {
+      return runtimeSettings.rtp?.groups?.instant ?? Number(process.env.GAME_RTP ?? 0.9);
+    },
     // Dragon Tiger, Andar Bahar, Teen Patti, Roulette and Baccarat set their
     // multipliers from this: 0.98, the fair odds less the 2% tax that every
     // least-payout game takes (as Win Go, K3, 5D and Jhandi Munda do; owner's
     // request, 2026-11-23; it was 0.85). Under tableLeastPayout the result is
     // picked by the bets, so their real return is lower than this.
-    tableRtp: Number(process.env.TABLE_GAME_RTP ?? 0.98),
+    get tableRtp(): number {
+      return runtimeSettings.rtp?.groups?.table ?? Number(process.env.TABLE_GAME_RTP ?? 0.98);
+    },
     // The least a win can pay in Mines, Chicken Road, Dragon Tower, Pump,
     // Hi-Lo and Dice, so a win never returns less than the stake. Their
     // easiest picks (win chance above rtp) return more than rtp as a result.
     minWinMultiplier: Number(process.env.MIN_WIN_MULTIPLIER ?? 1.01),
     // 7 Up Down has its own setting; it is 0.98 too since 2026-11-23 (it ran its own, higher edge, 0.85, before).
-    sevenUpDownRtp: Number(process.env.SEVEN_UP_DOWN_RTP ?? 0.98),
+    get sevenUpDownRtp(): number {
+      return runtimeSettings.rtp?.groups?.sevenUp ?? Number(process.env.SEVEN_UP_DOWN_RTP ?? 0.98);
+    },
     // Win pays out at this multiple of the stake; win probability is derived
     // from rtp / winMultiplier so the long-run expected value matches rtp.
     winMultiplier: Number(process.env.GAME_WIN_MULTIPLIER ?? 2),
@@ -57,7 +64,10 @@ export const env = {
     // Airship, Big Catch, Cosmonaut, Night Racer, Sky Jet incl. its jackpot)
     // and Vortex: 0.10 = players get 90% back over time (owner's request,
     // 2026-11-16; it was 0.15, and 0.25 before 2026-10-23). Each game shows it.
-    crashHouseEdge: Number(process.env.CRASH_HOUSE_EDGE ?? 0.1),
+    get crashHouseEdge(): number {
+      const rtp = runtimeSettings.rtp?.groups?.crash;
+      return rtp !== undefined ? Math.round((1 - rtp) * 10000) / 10000 : Number(process.env.CRASH_HOUSE_EDGE ?? 0.1);
+    },
     // Win Go result rule. Off: the number comes from the round's server
     // seed. On ("true"): the least-staked rule (winGoService.leastStakedNumber),
     // which the app's How to play shows from 1.0.24 — only turn it on once

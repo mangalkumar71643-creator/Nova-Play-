@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 import { Choice, HiloState, MAX_SKIPS, chanceOf, choicesFor, current, play, start } from "./hiloEngine";
 
+import { gameRtp } from "./rtpControl";
 export const ACTIONS = ["HIGHER", "LOWER", "SAME", "SKIP", "CASHOUT"] as const;
 export type HiloAction = (typeof ACTIONS)[number];
 const ROUND_CHANGED = "This round changed in the meantime — please refresh.";
@@ -35,11 +36,11 @@ export function cardStream(serverSeed: string, clientSeed: string, nonce: number
 /** Cash-out multiplier for a product of 1/chance (the house edge taken
  * once), never under env.games.minWinMultiplier. */
 export function multiplierOf(raw: number): number {
-  return Math.max(floor4(env.games.rtp * raw), env.games.minWinMultiplier);
+  return Math.max(floor4(gameRtp("Hilo") * raw), env.games.minWinMultiplier);
 }
 
 function cashValue(stake: number, raw: number): number {
-  return Math.min(floor2(stake * Math.max(env.games.rtp * raw, env.games.minWinMultiplier)), env.games.maxPayout);
+  return Math.min(floor2(stake * Math.max(gameRtp("Hilo") * raw, env.games.minWinMultiplier)), env.games.maxPayout);
 }
 
 type RoundRow = Prisma.HiloRoundGetPayload<Record<string, never>>;
@@ -73,7 +74,7 @@ export function getHiloConfig() {
     maxStake: env.games.maxStake,
     maxPayout: env.games.maxPayout,
     maxSkips: MAX_SKIPS,
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("Hilo") * 100),
   };
 }
 

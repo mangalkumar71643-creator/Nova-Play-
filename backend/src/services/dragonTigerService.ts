@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { assertTableAppShowsRules, leastPayoutOutcome, stakedByKey } from "./leastPayout";
 import { keepsOwnResult, soloRuleView } from "./soloRuleService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * "Dragon Tiger": one card to Dragon, one to Tiger, higher rank wins (Ace
  * low, King high, suits don't rank). Shared rounds on fixed wall-clock
@@ -49,7 +50,7 @@ function winChance(area: Area): number {
  * the shared rtp on every bet. Dragon / Tiger bets lose on a tie. Rounded
  * down so the edge is never smaller than advertised. */
 export function multiplierFor(area: Area): number {
-  return floor2(env.games.tableRtp / winChance(area));
+  return floor2(gameRtp("DragonTiger") / winChance(area));
 }
 
 export type Winner = "DRAGON" | "TIGER" | "TIE";
@@ -258,9 +259,9 @@ export function getDragonTigerConfig() {
     roundSeconds: ROUND_SECONDS,
     betSeconds: BET_SECONDS,
     resultAtSeconds: RESULT_AT_SECONDS,
-    rtpPercent: round2(env.games.tableRtp * 100),
-    // The odds shown are the fair odds less this tax (Win Go's rule: see env.games.tableRtp).
-    taxPercent: round2((1 - env.games.tableRtp) * 100),
+    rtpPercent: round2(gameRtp("DragonTiger") * 100),
+    // The odds shown are the fair odds less this tax (Win Go's rule: see gameRtp("DragonTiger")).
+    taxPercent: round2((1 - gameRtp("DragonTiger")) * 100),
     multipliers: Object.fromEntries(AREAS.map((a) => [a, multiplierFor(a)])),
     resultRule: env.games.tableLeastPayout ? ("LEAST_PAYOUT" as const) : ("SEED" as const),
     soloRule: soloRuleView("dragonTiger"),

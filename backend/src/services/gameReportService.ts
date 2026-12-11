@@ -1,5 +1,6 @@
 import { prisma } from "../db/prismaClient";
 import { LOTTERY_RTP } from "./lotteryHouse";
+import { gameEdge } from "./rtpControl";
 import { env } from "../config/env";
 import { fortuneSixRtp } from "./fortuneSixService";
 import { GEM_WHEEL_NAME } from "./gemWheelEngine";
@@ -175,11 +176,10 @@ export async function getGameReport() {
     if (category === "Retired") return null;
     if (key === "FortuneSix") return 1 - fortuneSixRtp();
     if (category === "Lottery") return 1 - LOTTERY_RTP;
-    if (category === "Crash") return env.games.crashHouseEdge;
-    if (["AndarBahar", "TeenPatti", "DragonTiger", "Baccarat", "Roulette"].includes(key)) return 1 - env.games.tableRtp;
-    if (key === "SevenUpDown") return 1 - env.games.sevenUpDownRtp;
+    if (category === "Crash") return gameEdge(key);
+    if (["AndarBahar", "TeenPatti", "DragonTiger", "Baccarat", "Roulette", "SevenUpDown"].includes(key)) return gameEdge(key);
     if (key === "TeenPattiClub") return Math.max(0.05, env.games.teenPattiClubRake);
-    if (["Dice", "Limbo", "RedButton", "Plinko", "Keno", "Hilo", "Mines", "ChickenRoad", "RingGauntlet", "DragonTower", "Pump", "CoinFlip"].includes(key)) return 1 - env.games.rtp;
+    if (["Dice", "Limbo", "RedButton", "Plinko", "Keno", "Hilo", "Mines", "ChickenRoad", "RingGauntlet", "DragonTower", "Pump", "CoinFlip"].includes(key)) return gameEdge(key);
     return null;
   };
   const targetEdge = (key: string, category: string) => {

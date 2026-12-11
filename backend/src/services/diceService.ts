@@ -6,6 +6,7 @@ import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * Dice: a roll from 0.00 to 100.00 (10,001 equally likely results). The
  * player picks a target and Roll Over (win if the roll is above it) or
@@ -41,7 +42,7 @@ export function winChance(target: number, rollOver: boolean): number {
 
 export function multiplierFor(chance: number): number {
   // A win never pays under env.games.minWinMultiplier (high chances).
-  return Math.max(floor4((env.games.rtp * 100) / chance), env.games.minWinMultiplier);
+  return Math.max(floor4((gameRtp("Dice") * 100) / chance), env.games.minWinMultiplier);
 }
 
 type DiceBetRow = Prisma.DiceBetGetPayload<Record<string, never>>;
@@ -60,7 +61,7 @@ export function getDiceConfig() {
     minChance: MIN_CHANCE,
     minWinMultiplier: env.games.minWinMultiplier,
     maxChance: MAX_CHANCE,
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("Dice") * 100),
   };
 }
 

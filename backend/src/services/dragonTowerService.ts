@@ -6,6 +6,7 @@ import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * Dragon Tower: a tower of ROWS levels. Each level has `tiles` tiles, `eggs`
  * of which hide a dragon egg (safe) and the rest a skull. The player picks
@@ -49,12 +50,12 @@ function rawAt(difficulty: Difficulty, level: number): number {
 }
 
 export function multiplierAt(difficulty: Difficulty, level: number): number {
-  return level <= 0 ? 0 : Math.max(floor4(env.games.rtp * rawAt(difficulty, level)), env.games.minWinMultiplier);
+  return level <= 0 ? 0 : Math.max(floor4(gameRtp("DragonTower") * rawAt(difficulty, level)), env.games.minWinMultiplier);
 }
 
 function cashValue(stake: number, difficulty: Difficulty, level: number): number {
   // A win never pays under env.games.minWinMultiplier.
-  return Math.min(floor2(stake * Math.max(env.games.rtp * rawAt(difficulty, level), env.games.minWinMultiplier)), env.games.maxPayout);
+  return Math.min(floor2(stake * Math.max(gameRtp("DragonTower") * rawAt(difficulty, level), env.games.minWinMultiplier)), env.games.maxPayout);
 }
 
 /**
@@ -103,7 +104,7 @@ export function getDragonTowerConfig() {
     difficulties: DIFFICULTIES,
     // multipliers[difficulty][level - 1]
     multipliers,
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("DragonTower") * 100),
   };
 }
 

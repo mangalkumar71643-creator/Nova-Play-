@@ -6,6 +6,7 @@ import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 
+import { gameRtp } from "./rtpControl";
 /**
  * Limbo: the player picks a target multiplier, the round draws a result
  * multiplier and the bet wins stake x target when the result reaches the
@@ -34,7 +35,7 @@ export function maxTarget(): number {
 /** The result multiplier for these seeds, rounded down to 2 decimals. */
 export function resultFor(serverSeed: string, clientSeed: string, nonce: number): number {
   const r = fairGameFloat(serverSeed, clientSeed, "limbo", nonce);
-  const x = env.games.rtp / (1 - r);
+  const x = gameRtp("Limbo") / (1 - r);
   return Math.min(Math.max(Math.floor(x * 100) / 100, 1), MAX_RESULT);
 }
 
@@ -53,7 +54,7 @@ export function getLimboConfig() {
     maxPayout: env.games.maxPayout,
     minTarget: MIN_TARGET,
     maxTarget: maxTarget(),
-    rtpPercent: round2(env.games.rtp * 100),
+    rtpPercent: round2(gameRtp("Limbo") * 100),
   };
 }
 

@@ -7,6 +7,7 @@ import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
 import { assertAppAtLeast } from "./leastPayout";
 
+import { gameRtp } from "./rtpControl";
 export type VortexElement = "WATER" | "EARTH" | "FIRE";
 export type VortexSymbol = VortexElement | "WIND" | "SKULL";
 
@@ -70,7 +71,7 @@ function winAmount(bet: number, multiplier: number): number {
 }
 
 function rtp(): number {
-  return 1 - env.games.crashHouseEdge;
+  return gameRtp("Vortex");
 }
 
 /** What a ring with `level` sections filled is worth, as a multiple of the bet. */
