@@ -30,6 +30,7 @@ export async function getPlayerReport(uid: number) {
       isBanned: true,
       banReason: true,
       isSelfExcluded: true,
+      passwordHash: true,
       referrerId: true,
       payoutAccountHolderName: true,
       payoutAccountNumber: true,
@@ -84,6 +85,7 @@ export async function getPlayerReport(uid: number) {
       isBanned: user.isBanned,
       banReason: user.banReason,
       isSelfExcluded: user.isSelfExcluded,
+      hasPassword: !!user.passwordHash,
       invitedBy: inviter ? { uid: inviter.uid, name: [inviter.firstName, inviter.lastName].filter(Boolean).join(" ") } : null,
       invited,
       bank: user.payoutAccountNumber
