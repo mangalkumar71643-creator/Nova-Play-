@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "crypto";
+import { createHash, randomInt, timingSafeEqual } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db/prismaClient";
 import { ApiError } from "../middleware/errorHandler";
@@ -367,11 +367,39 @@ export async function changePlayerPassword(userId: string, currentPassword: stri
   return { ok: true as const };
 }
 
-/** The admin sets a player's password (forgotten, or an old account that has none). */
-export async function adminSetPlayerPassword(uid: number, password: string) {
+/** The admin types their own password again before touching a player's: an open panel alone is not enough.
+ * Wrong tries are counted and paused like a login (400/429, not 401: the panel signs out on 401). */
+async function assertAdminPassword(adminId: string, password: string) {
+  const admin = await prisma.user.findUnique({ where: { id: adminId }, select: { role: true, passwordHash: true, failedLogins: true, loginLockedUntil: true } });
+  if (!admin || admin.role !== "ADMIN" || !admin.passwordHash) throw new ApiError(403, "Admins only");
+  if (admin.loginLockedUntil && admin.loginLockedUntil > new Date()) {
+    const mins = Math.ceil((admin.loginLockedUntil.getTime() - Date.now()) / 60000);
+    throw new ApiError(429, `Too many wrong passwords. Try again in ${mins} minute${mins === 1 ? "" : "s"}.`);
+  }
+  if (!(await comparePassword(password, admin.passwordHash))) {
+    const { failedLogins } = await prisma.user.update({ where: { id: adminId }, data: { failedLogins: { increment: 1 } }, select: { failedLogins: true } });
+    if (failedLogins >= MAX_FAILED_LOGINS) {
+      await prisma.user.update({ where: { id: adminId }, data: { failedLogins: 0, loginLockedUntil: new Date(Date.now() + LOGIN_LOCK_MS) } });
+    }
+    throw new ApiError(400, "Your admin password is wrong.");
+  }
+  if (admin.failedLogins || admin.loginLockedUntil) await prisma.user.update({ where: { id: adminId }, data: { failedLogins: 0, loginLockedUntil: null } });
+}
+
+/** 8 letters and digits, none that look alike (0/o, 1/l/i). */
+function makePassword() {
+  const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+  return Array.from({ length: 8 }, () => chars[randomInt(chars.length)]).join("");
+}
+
+/** The admin sets a player's password (forgotten, or an old account that has none), or has one made. The answer is
+ * the only time it can be read: only its hash is saved. */
+export async function adminSetPlayerPassword(adminId: string, adminPassword: string, uid: number, chosen?: string) {
+  await assertAdminPassword(adminId, adminPassword);
+  const password = chosen ?? makePassword();
   assertPasswordOk(password);
   const user = await prisma.user.findUnique({ where: { uid }, select: { id: true, role: true } });
   if (!user || user.role === "ADMIN") throw new ApiError(404, "No player with that UID.");
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password), failedLogins: 0, loginLockedUntil: null } });
-  return { ok: true };
+  return { ok: true, password };
 }

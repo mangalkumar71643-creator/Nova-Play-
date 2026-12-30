@@ -413,14 +413,19 @@ router.get(
   })
 );
 
-/** Sets a player's login password (a player who can't get the SMS code to set it themselves). */
-const playerPasswordSchema = z.object({ password: z.string().min(6, "Use at least 6 characters.").max(72).refine((p) => p.trim().length > 0, "A password can't be only spaces.") });
+/** Sets a player's login password (a player who can't get the SMS code to set it themselves); with no password given, one is
+ * made. The admin's own password is needed each time. */
+const playerPasswordSchema = z.object({
+  adminPassword: z.string({ required_error: "Enter your admin password." }).min(1, "Enter your admin password.").max(200),
+  password: z.string().min(6, "Use at least 6 characters.").max(72).refine((p) => p.trim().length > 0, "A password can't be only spaces.").optional(),
+});
 router.post(
   "/users/by-uid/:uid/password",
   asyncHandler(async (req, res) => {
     const uid = Number(req.params.uid);
     if (!isUid(uid)) throw new ApiError(400, "Enter a valid UID.");
-    res.json(await adminSetPlayerPassword(uid, playerPasswordSchema.parse(req.body).password));
+    const { adminPassword, password } = playerPasswordSchema.parse(req.body);
+    res.set("Cache-Control", "no-store").json(await adminSetPlayerPassword(req.user!.userId, adminPassword, uid, password));
   })
 );
 

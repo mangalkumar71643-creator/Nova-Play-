@@ -622,6 +622,7 @@
           <div class="form-row">
             <input id="pwUid" inputmode="numeric" placeholder="Player UID" />
             <input id="pwNew" placeholder="New password (6+ characters)" maxlength="72" />
+            <input id="pwAdmin" type="password" autocomplete="new-password" placeholder="Your admin password" />
             <button class="btn" id="pwSet" style="flex:0 0 auto;">Set</button>
           </div>
           <div class="item-meta" id="pwStatus"></div>
@@ -3718,11 +3719,13 @@
   });
 
   // ---------- Password reset requests: the admin gives a one-time code ----------
-  // Buttons that open the phone's SMS app or WhatsApp with the player's number and the code filled in; the admin only presses Send.
   function resetLinks(phone, code) {
+    return code ? sendLinks(phone, 'Your NovaPlay password reset code is ' + code + '. It is valid for 15 minutes. Do not share it with anyone.') : '';
+  }
+  // Buttons that open the phone's SMS app or WhatsApp with the player's number and the text filled in; the admin only presses Send.
+  function sendLinks(phone, text) {
     var digits = String(phone || '').replace(/\D/g, '').slice(-10);
-    if (digits.length !== 10 || !code) return '';
-    var text = 'Your NovaPlay password reset code is ' + code + '. It is valid for 15 minutes. Do not share it with anyone.';
+    if (digits.length !== 10) return '';
     var enc = encodeURIComponent(text);
     return '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">' +
       '<a class="btn" style="text-decoration:none;" href="sms:+91' + digits + '?body=' + enc + '">Send SMS</a>' +
@@ -3775,10 +3778,12 @@
     var uid = document.getElementById('pwUid').value.trim();
     var pw = document.getElementById('pwNew').value;
     if (!/^\d+$/.test(uid)) { status.textContent = 'Enter the player UID.'; return; }
+    var mine = document.getElementById('pwAdmin').value;
     if (pw.length < 6) { status.textContent = 'Use a password of at least 6 characters.'; return; }
+    if (!mine) { status.textContent = 'Enter your admin password.'; return; }
     btn.disabled = true;
-    api('/admin/users/by-uid/' + encodeURIComponent(uid) + '/password', { method: 'POST', body: JSON.stringify({ password: pw }) })
-      .then(function () { status.textContent = 'Done. UID ' + uid + ' can now log in with this password.'; document.getElementById('pwNew').value = ''; })
+    api('/admin/users/by-uid/' + encodeURIComponent(uid) + '/password', { method: 'POST', body: JSON.stringify({ adminPassword: mine, password: pw }) })
+      .then(function () { status.textContent = 'Done. UID ' + uid + ' can now log in with this password.'; document.getElementById('pwNew').value = document.getElementById('pwAdmin').value = ''; })
       .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; })
       .finally(function () { btn.disabled = false; });
   });
@@ -4772,6 +4777,13 @@
         row('Players they invited', String(p.invited)) +
         row('Bank account', p.bank ? escapeHtml(p.bank.holder || '') + ' · ' + escapeHtml(p.bank.account) + ' · ' + escapeHtml(p.bank.ifsc || '') : 'not added') +
         '</div></div>';
+      var pass = '<div class="card"><div class="card-head"><h2>🔒 Login password</h2>' +
+        (p.hasPassword ? '<span class="pill approved">SET</span>' : '<span class="pill pending">NOT SET</span>') + '</div>' +
+        '<div id="prPassBox" data-uid="' + p.uid + '" data-phone="' + escapeHtml(p.phone || '') + '">' +
+        '<div class="item-meta" style="margin:-6px 0 12px;">The password a player chose is saved locked: nobody can read it, not even here. If they forgot it, make a new one. Their old password stops working, and the new one is shown to you once.</div>' +
+        '<div class="form-row"><input id="prPassAdmin" type="password" autocomplete="new-password" placeholder="Your admin password" />' +
+        '<button class="btn" id="prPassMake" style="flex:0 0 auto;">Make a new password</button></div>' +
+        '<div class="item-meta" id="prPassStatus"></div></div></div>';
       var stats = '<div class="stat-grid">' +
         statCardHtml('wallet', 'Balance', fmtMoney(w.balance), fmtMoney(w.withdrawable) + ' withdrawable') +
         statCardHtml('wallet', 'Deposited', fmtMoney(m.deposited), m.deposits + ' deposit(s)' + (m.depositsOpen ? ' · ' + m.depositsOpen + ' open' : '')) +
@@ -4805,9 +4817,31 @@
             return '<tr><td>' + prDate(h.at) + '</td><td>' + (PR_TYPE[h.type] || h.type) + '</td><td>' + fmtMoney(h.amount) + '</td><td><span class="pill ' + cls + '">' + h.status + '</span></td><td class="item-meta">' + escapeHtml(h.ref || '') + (h.utr ? '<br/>UTR ' + escapeHtml(h.utr) : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>'
         : '<div class="empty">Nothing yet.</div>') + '</div>';
-      document.getElementById('prBody').innerHTML = profile + prChecksHtml(r) + stats + walletBox + games + recent + hist;
+      document.getElementById('prBody').innerHTML = profile + pass + prChecksHtml(r) + stats + walletBox + games + recent + hist;
     }).catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; });
   }
+  // A new password for the player: the admin's own password first, then the new one is shown until Hide (or the page is left).
+  function prMakePassword() {
+    var box = document.getElementById('prPassBox'), btn = document.getElementById('prPassMake');
+    var status = document.getElementById('prPassStatus'), mine = document.getElementById('prPassAdmin');
+    if (btn.disabled) return;
+    if (!mine.value) { status.textContent = 'Enter your admin password.'; return; }
+    btn.disabled = true;
+    status.textContent = 'Making it…';
+    api('/admin/users/by-uid/' + box.getAttribute('data-uid') + '/password', { method: 'POST', body: JSON.stringify({ adminPassword: mine.value }) }).then(function (r) {
+      box.innerHTML = '<div class="item-meta">New password for UID <b>' + box.getAttribute('data-uid') + '</b>:</div>' +
+        '<div id="prPassNew" style="font-size:30px;font-weight:800;letter-spacing:3px;margin:8px 0;font-family:monospace;user-select:all;">' + escapeHtml(r.password) + '</div>' +
+        '<div class="item-meta">Send it to the player now: it is not shown again. They can change it in the app (Profile).</div>' +
+        '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;"><button class="btn" id="prPassCopy">Copy</button><button class="btn secondary" id="prPassHide">Hide</button></div>' +
+        sendLinks(box.getAttribute('data-phone'), 'Your new NovaPlay password is ' + r.password + ' . Log in with your mobile number and change it in Profile. Do not share it with anyone.');
+    }).catch(function (err) { if (err.authError) { doLogout(); return; } btn.disabled = false; mine.value = ''; status.textContent = err.message; });
+  }
+  document.getElementById('prBody').addEventListener('click', function (e) {
+    if (e.target.id === 'prPassMake') prMakePassword();
+    else if (e.target.id === 'prPassCopy') wdCopy(document.getElementById('prPassNew').textContent, e.target);
+    else if (e.target.id === 'prPassHide') loadPlayerReport();
+  });
+  document.getElementById('prBody').addEventListener('keydown', function (e) { if (e.target.id === 'prPassAdmin' && e.key === 'Enter') prMakePassword(); });
   document.getElementById('prShow').addEventListener('click', loadPlayerReport);
   document.getElementById('prUid').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadPlayerReport(); });
   document.addEventListener('click', function (e) {
