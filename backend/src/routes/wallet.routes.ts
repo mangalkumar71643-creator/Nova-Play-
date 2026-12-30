@@ -225,9 +225,9 @@ router.put(
   })
 );
 
-// The app's own rule (WithdrawScreen's MIN_WITHDRAW, shown as "Min: ₹100"), kept here too so no request gets round it.
+// The app's own rule (WithdrawScreen's MIN_WITHDRAW, shown as "Min: ₹200"), kept here too so no request gets round it.
 // (Fractions of a paisa are refused for every request in app.ts.)
-export const MIN_WITHDRAWAL = 100;
+export const MIN_WITHDRAWAL = 200;
 const DUPLICATE_WITHDRAWAL_WINDOW_MS = 60_000;
 const withdrawSchema = z.object({ amount: z.number().finite().min(MIN_WITHDRAWAL, `The minimum withdrawal is ₹${MIN_WITHDRAWAL}.`) });
 
