@@ -5,5 +5,10 @@ def redirect = { RepositoryHandler repos ->
     if (r.url.toString().contains("repo.maven.apache.org")) r.url = MIRROR
   }
 }
-beforeSettings { s -> redirect(s.pluginManagement.repositories); redirect(s.buildscript.repositories) }
+beforeSettings { s ->
+  redirect(s.pluginManagement.repositories); redirect(s.buildscript.repositories)
+  // The Gradle plugin portal (the only plugin repo unless settings.gradle names others) sends Central's files to
+  // repo.maven.apache.org too: ask the mirror first.
+  s.pluginManagement.repositories { maven { url = MIRROR }; google(); gradlePluginPortal() }
+}
 allprojects { redirect(buildscript.repositories); redirect(repositories) }
