@@ -20,8 +20,8 @@ import { withPopupSound } from '../sound/ui';
 import TapPressable from '../components/TapPressable';
 
 const CARD_TEXT_COLOR = '#5C3A0E';
-const MIN_WITHDRAW = 100;
-const QUICK_AMOUNTS = [100, 300, 500, 1000, 2000, 5000, 10000, 20000, 35000];
+const MIN_WITHDRAW = 200; // the server refuses less too (MIN_WITHDRAWAL in wallet.routes.ts)
+const QUICK_AMOUNTS = [200, 300, 500, 1000, 2000, 5000, 10000, 20000, 35000];
 
 export default function WithdrawScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
