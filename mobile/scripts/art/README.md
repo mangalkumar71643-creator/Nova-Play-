@@ -26,6 +26,8 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   each game's own pieces: `node scripts/art/build.js ringgauntlet/icon turbosevens/icon jaguar/icon gemwheel/icon teenpatticlub/icon
   bullwheel/icon bisonways/icon garuda/icon redbutton/icon`. Fonts: Lilita One and Titan One in `tiles/fonts/` (SIL OFL 1.1, licence
   next to them) plus the games' own fonts.
+* `lottery-tiles/` makes the Home tiles of Win Go, K3 and 5D (since app 1.0.155): one set of green cards, the name on top, GO at the bottom, and
+  our own 3D balls and dice in the middle, modelled and rendered with Blender (`make_objects.py`), then `node scripts/art/build.js lottery-tiles`.
 * `teenpatticlub/` draws the back of the cards (`card-back`), the emblem and the felt grain of the table, and the Home tile of Teen Patti Club
   (the card faces and the chips are drawn live by the app, as SVG, so they stay sharp at any size).
 * `ringgauntlet/` draws the wheel's plate (bezel, three recessed tracks, grooves), the four sentinels (one per ring and the lost one), the PLAY
