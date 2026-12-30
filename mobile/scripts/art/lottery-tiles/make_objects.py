@@ -151,7 +151,7 @@ def light(at, size, power, color=(1, 1, 1)):
     o.rotation_euler = (mathutils.Vector((0, 0, 0)) - o.location).to_track_quat('-Z', 'Y').to_euler()
 
 
-GREEN, RED, VIOLET, BLUE = (30, 190, 70), (232, 14, 32), (118, 26, 204), (14, 84, 226)
+GREEN, RED, VIOLET = (30, 190, 70), (232, 14, 32), (118, 26, 204)
 if which == 'wingo':
     ball('red', RED, '8', (0.05, 0, .35), 2.12, (-6, 4, 6))
     ball('green', GREEN, '3', (-2.95, -.5, -.95), 1.38, (4, -6, -10))
@@ -161,7 +161,7 @@ elif which == 'k3':
     die('right', 6, 2, 4, (2.15, .6, .75), 1.02, (22, 16, -38))
     die('front', 5, 1, 3, (.05, -1.2, -1.15), 1.38, (27, 4, -28))
 else:
-    ball('blue', BLUE, '5D', (.15, 0, .05), 2.05, (-4, -4, 4))
+    ball('green', GREEN, '5D', (.15, 0, .05), 2.05, (-4, -4, 4))
     ring((.15, 0, .05), 3.30, .13, (15, -15, 0), (1.0, .66, .16))
     ball('violet', VIOLET, '7', (-2.75, .9, 1.75), 1.16, (-6, -7, -10))
     ball('red', RED, '2', (2.75, -1.6, -1.70), 1.22, (6, 7, 12))
