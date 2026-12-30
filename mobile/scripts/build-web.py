@@ -66,17 +66,16 @@ Image.open(MOBILE / "assets" / "brand" / "icon-maskable-512.png").convert("RGBA"
 #    runs inside it (the frame's page is this same index.html, opened inside the iframe, where it is not "top");
 #  - on a phone: the app runs full screen, with phone-friendly meta tags and no scrollbars or text selection;
 #  - the loading screen (web-boot.html), up at once while the app's code downloads: its style in the head, the screen
-#    just before the app's root element. Its picture is the app's own (the same file the app's loading screen shows).
+#    just before the app's root element. Its pictures are the app's own (the same files the app's loading screen shows).
 html = (TMP / "index.html").read_text()
-boot_bg = sorted((TMP / "assets").rglob("boot-bg*.webp"))
-assert len(boot_bg) == 1, f"the loading screen's picture should be in the export once: {boot_bg}"
 app_version = json.loads((MOBILE / "app.json").read_text())["expo"]["version"]
-boot = (
-    (MOBILE / "scripts" / "web-boot.html").read_text()
-    .replace("__BG__", "/" + boot_bg[0].relative_to(TMP).as_posix())
-    .replace("__VERSION__", app_version)
-)
-assert not re.search(r"__(LOGO|ASPECT|VERSION)__", boot)
+boot = (MOBILE / "scripts" / "web-boot.html").read_text().replace("__VERSION__", app_version)
+for name in ["scene", "top", "top2", "smoke", "logo", *(f"col{i}" for i in range(8))]:
+    stem = name.replace("col", "col-")
+    found = sorted(p for p in (TMP / "assets").rglob("bootwall/*.webp") if p.name.split(".")[0] == stem)
+    assert len(found) == 1, f"the loading screen's picture {stem} should be in the export once: {found}"
+    boot = boot.replace(f"__{name.upper()}__", "/" + found[0].relative_to(TMP).as_posix())
+assert not re.search(r"__[A-Z0-9]+__", boot)
 boot_head, boot_body = boot.split("<!--BODY-->")
 boot_head = re.sub(r"<!--.*?-->", "", boot_head, flags=re.S).strip()
 shell = (MOBILE / "scripts" / "web-shell.html").read_text()
