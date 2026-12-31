@@ -96,6 +96,13 @@ signed with its own private key, which is **not** in this (public) repository: `
 storePassword, keyAlias, keyPassword) points to it. Built without that file, the APK gets a debug key and does not install over the app on
 the owner's phone (they must uninstall it first). The app shows the alerts of `adminAlertService.ts` itself (`Alerts.kt`): it signs up with
 Google Play services under the server's VAPID key, like Chrome does, so there is no Firebase project and nothing runs in the background.
+Since 1.6 its package is `com.novaplay.adminpanel` (green icon), so it installs next to the older app (`com.novaplay.admin`, red icon).
+
+Finger login of the admin panel (`services/passkeyService.ts`): a passkey, kept in the admin's Google account, for the address
+`novaplay-server.vercel.app` only (moving the panel to another address makes the saved ones useless; the password still works). The admin app
+may use it because `/.well-known/assetlinks.json` names its package and signing key: **after a change of either, update `ADMIN_APP` in
+`passkeyService.ts`**, or finger login stops working inside the app (Chrome is not affected). For tests on this computer start the server
+with `PANEL_ORIGIN=http://localhost:<port>`.
 
 **Keeping the app small** (about 30 MB): the pictures are WEBP at quality 80 at most (`mobile/scripts/art/to_webp.py` caps what the art
 builder writes; `python3 mobile/scripts/art/shrink_webp.py` does the same for pictures already in `mobile/assets`). The fonts are small
@@ -108,7 +115,7 @@ makes the app load it instead of the 1.3 MB full font). **After adding an icon, 
 
 | Feature | Server | App | Admin panel |
 | --- | --- | --- | --- |
-| Login (phone OTP for players, email/password for admin) | `routes/auth.routes.ts`, `services/authService.ts`, `services/otpService.ts` | `screens/LoginScreen.tsx`, `OtpScreen.tsx` | Settings → Change login |
+| Login (phone OTP for players, email/password or finger for admin) | `routes/auth.routes.ts`, `services/authService.ts`, `services/otpService.ts`, `services/passkeyService.ts` | `screens/LoginScreen.tsx`, `OtpScreen.tsx` | Settings → Change login, Finger login |
 | Wallet, withdrawals, history, balance records | `routes/wallet.routes.ts`, `services/paymentService.ts` | `screens/WalletScreen.tsx`, `DepositScreen.tsx`, `WithdrawScreen.tsx`, `HistoryScreen.tsx`, `BalanceRecordsScreen.tsx` | Transactions (withdrawal approval) |
 | Winnings-only withdrawals | `Wallet.unplayedDeposit` + trigger in `prisma/seed.ts` | — | — |
 | Games (about 40, each its own service) | `services/*Service.ts`, `routes/*.routes.ts` | `screens/*Screen.tsx`, tiles in `components/GameTile.tsx` | Games, Reports |

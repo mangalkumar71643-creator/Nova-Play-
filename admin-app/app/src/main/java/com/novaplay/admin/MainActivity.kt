@@ -23,6 +23,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import android.widget.Toast
 
 private const val ADMIN_URL = "https://novaplay-server.vercel.app/admin.html"
@@ -72,6 +74,22 @@ class MainActivity : AppCompatActivity() {
     private var onPanel = false
 
     private var loadFailed = false
+
+    // The web view can ask the phone for the panel's finger login (a passkey in the admin's Google account).
+    @Volatile
+    private var fingerSupported = false
+
+    private fun allowFingerLogin(): Boolean = try {
+        // Passkeys need Android 9, and a web view that knows them.
+        if (Build.VERSION.SDK_INT >= 28 && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(webView.settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
+            WebSettingsCompat.getWebAuthenticationSupport(webView.settings) != WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_NONE
+        } else {
+            false
+        }
+    } catch (_: Exception) {
+        false
+    }
 
     private fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
 
@@ -277,6 +295,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Tells the admin panel page (window.NovaFinger) if its finger login works in this app on this phone. */
+    inner class NovaFingerBridge {
+        @JavascriptInterface
+        fun supported(): Boolean = fingerSupported
+    }
+
     // An alert was tapped: its page of the panel. A panel that is already open goes there by itself.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -312,6 +336,8 @@ class MainActivity : AppCompatActivity() {
         webView.settings.javaScriptEnabled = true
         webView.addJavascriptInterface(NovaSmsBridge(), "NovaSms")
         webView.addJavascriptInterface(NovaAlertsBridge(), "NovaAlerts")
+        fingerSupported = allowFingerLogin()
+        webView.addJavascriptInterface(NovaFingerBridge(), "NovaFinger")
         Alerts.onChange = { tellPageAlertsChanged() }
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true

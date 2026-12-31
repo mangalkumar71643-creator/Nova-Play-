@@ -90,6 +90,7 @@ import { refreshSettingsIfStale } from "./services/settingsService";
 import { sweepAll } from "./services/gatewayService";
 import { seedEventPacksOnce } from "./services/eventPacksService";
 import { checkStuckDeposits } from "./services/adminAlertService";
+import { ASSET_LINKS } from "./services/passkeyService";
 
 export const app = express();
 
@@ -119,6 +120,11 @@ app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 app.use(express.static(resolve(__dirname, "../public")));
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
+
+app.get("/.well-known/assetlinks.json", (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=3600");
+  res.json(ASSET_LINKS);
+});
 
 // MAINTENANCE=1 (Vercel env): every API call is turned away while the server
 // is being moved or upgraded, so nothing is written meanwhile. The admin
