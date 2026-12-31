@@ -7,6 +7,9 @@ import { requireAuth } from "../middleware/auth";
 import { prisma } from "../db/prismaClient";
 import { changeAdminCredentials, loginWithPhonePassword, registerWithPhonePassword, resetAdminWithKey, sanitizeUser } from "../services/authService";
 
+import { addPasskeyByLink, linkPasskeyOptions, loginPasskeyOptions, loginWithPasskey } from "../services/passkeyService";
+import { passkeyAnswerSchema, passkeySavedSchema } from "../services/passkeySchemas";
+
 const router = Router();
 
 const registerSchema = z.object({
@@ -71,6 +74,40 @@ router.post(
   asyncHandler(async (req, res) => {
     const input = adminResetSchema.parse(req.body);
     res.json(await resetAdminWithKey(input));
+  })
+);
+
+// --- Finger login of the admin panel (passkeyService.ts). Saving one from a logged-in panel is in admin.routes.ts. ---
+
+router.post(
+  "/passkey/login/options",
+  asyncHandler(async (_req, res) => {
+    res.json(await loginPasskeyOptions());
+  })
+);
+
+router.post(
+  "/passkey/login",
+  asyncHandler(async (req, res) => {
+    const { state, response } = passkeyAnswerSchema.parse(req.body);
+    res.json(await loginWithPasskey(state, response));
+  })
+);
+
+/** The one-time link of POST /admin/passkeys/link, opened in Chrome. */
+router.post(
+  "/passkey/link/options",
+  asyncHandler(async (req, res) => {
+    const { code } = z.object({ code: z.string().min(1).max(100) }).parse(req.body);
+    res.json(await linkPasskeyOptions(code));
+  })
+);
+
+router.post(
+  "/passkey/link",
+  asyncHandler(async (req, res) => {
+    const { state, response } = passkeySavedSchema.parse(req.body);
+    res.json(await addPasskeyByLink(state, response, String(req.get("user-agent") ?? "")));
   })
 );
 

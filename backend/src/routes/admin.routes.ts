@@ -23,6 +23,8 @@ import {
 } from "../services/depositBonusService";
 import { getAutoPayoutSettings, MAX_AUTO_PAYOUT_MAX, setAutoPayoutSettings } from "../services/autoPayoutService";
 import { getPromotionConfig, MAX_TASKS, setPromotionConfig, TASK_CATEGORIES, TILE_CATALOG, type TileKey } from "../services/promotionService";
+import { addPasskey, listPasskeys, makePasskeyLink, passkeyOptions, removePasskey } from "../services/passkeyService";
+import { passkeySavedSchema } from "../services/passkeySchemas";
 import { adminSignupBonus, freeBonusBank, MAX_SIGNUP_BONUS, setSignupBonusConfig } from "../services/signupBonusService";
 import { adminInviteBonus, MAX_INVITE_PEOPLE, MAX_INVITE_TIERS, setInviteBonusConfig } from "../services/inviteBonusService";
 import { adminDepositBanner, setDepositBannerConfig } from "../services/depositBannerService";
@@ -1011,6 +1013,45 @@ router.post(
   "/alerts/test",
   asyncHandler(async (_req, res) => {
     res.json(await notifyAdmins({ title: "🔔 NovaPlay alerts are on", body: "You'll get new accounts, withdrawals, support messages and stuck deposits here. Tap to open Problems.", tag: "test" }));
+  })
+);
+
+// --- Finger login of this panel (passkeyService.ts); logging in with it is in auth.routes.ts ---
+
+router.get(
+  "/passkeys",
+  asyncHandler(async (req, res) => {
+    res.json(await listPasskeys(req.user!.userId));
+  })
+);
+
+router.post(
+  "/passkeys/options",
+  asyncHandler(async (req, res) => {
+    res.json(await passkeyOptions(req.user!.userId));
+  })
+);
+
+router.post(
+  "/passkeys",
+  asyncHandler(async (req, res) => {
+    const { state, response } = passkeySavedSchema.parse(req.body);
+    res.json(await addPasskey(req.user!.userId, state, response, String(req.get("user-agent") ?? "")));
+  })
+);
+
+/** A one-time link to save the finger in Chrome, for an admin app that can't (before 1.6). */
+router.post(
+  "/passkeys/link",
+  asyncHandler(async (req, res) => {
+    res.json(await makePasskeyLink(req.user!.userId));
+  })
+);
+
+router.delete(
+  "/passkeys/:id",
+  asyncHandler(async (req, res) => {
+    res.json(await removePasskey(req.user!.userId, req.params.id));
   })
 );
 

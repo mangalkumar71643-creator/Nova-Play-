@@ -6,11 +6,13 @@ android {
     compileSdk 36
 
     defaultConfig {
-        applicationId "com.novaplay.admin"
+        // Since 1.6 a new app for the phone: it installs next to an older one (com.novaplay.admin, whose signing key is
+        // lost). The server names this package and the key for the finger login: passkeyService.ts, ADMIN_APP.
+        applicationId "com.novaplay.adminpanel"
         minSdk 26
         targetSdk 35
-        versionCode 6
-        versionName "1.5"
+        versionCode 7
+        versionName "1.6"
     }
 
     // The release key is not in the repository (it is public): admin-app/release-key.properties names the key file and
@@ -53,6 +55,10 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    // The panel's finger login (passkeys) inside the web view, through Google Play services.
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.credentials:credentials:1.6.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
     // Alerts as this app's own notifications (Alerts.kt): Web Push through Google Play services, no Firebase project.
     implementation 'org.unifiedpush.android:connector:3.3.6'
     implementation 'org.unifiedpush.android:embedded-fcm-distributor:3.1.0'

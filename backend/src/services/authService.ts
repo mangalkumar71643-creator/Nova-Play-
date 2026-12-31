@@ -1,6 +1,6 @@
 import { grantSignupBonus } from "./signupBonusService";
 import { createHash, randomInt, timingSafeEqual } from "crypto";
-import { Prisma } from "@prisma/client";
+import { Prisma, type User } from "@prisma/client";
 import { prisma } from "../db/prismaClient";
 import { ApiError } from "../middleware/errorHandler";
 import { comparePassword, hashPassword } from "../utils/password";
@@ -76,6 +76,11 @@ export async function loginUser(email: string, password: string) {
   // Email and password are for the admin panel only; players log in with their mobile number.
   if (user.role !== "ADMIN") throw new ApiError(403, "Log in with your mobile number in the app.");
   assertNotBanned(user);
+  return openAdminSession(user);
+}
+
+/** The admin proved who they are (password, or a finger: passkeyService.ts). */
+export async function openAdminSession(user: User) {
   await markSignedIn(user.id);
   const token = signToken({ userId: user.id, role: user.role });
   return { user: sanitizeUser(user), token };

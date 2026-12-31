@@ -45,3 +45,24 @@ export function verifyChatToken(token: string): ChatTokenPayload {
   }
   return payload;
 }
+
+// The question a finger login (passkeyService.ts) has to answer, kept by the browser between the two requests. Signed,
+// so it can't be changed, and scoped, so it can't be used as a session.
+export interface PasskeyState {
+  scope: "passkey-login" | "passkey-save";
+  challenge: string;
+  /** Saving a finger: for this admin. */
+  userId?: string;
+  /** Saving through a one-time link: its AdminPasskeyTicket. */
+  ticket?: string;
+}
+
+export function signPasskeyState(state: PasskeyState): string {
+  return jwt.sign(state, env.jwtSecret, { expiresIn: "5m" });
+}
+
+export function verifyPasskeyState(token: string, scope: PasskeyState["scope"]): PasskeyState {
+  const state = jwt.verify(token, env.jwtSecret) as PasskeyState;
+  if (state.scope !== scope || typeof state.challenge !== "string") throw new Error("Invalid token scope");
+  return state;
+}

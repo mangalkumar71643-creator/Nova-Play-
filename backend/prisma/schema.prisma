@@ -2471,6 +2471,30 @@ model AdminPushSubscription {
   createdAt DateTime @default(now())
 }
 
+/// Finger login of the admin panel (passkeyService.ts): the public half of a passkey. The private half never leaves the
+/// admin's Google account / phone, so nothing here can be used to log in.
+model AdminPasskey {
+  id           String    @id @default(uuid())
+  userId       String
+  credentialId String    @unique
+  publicKey    Bytes
+  counter      BigInt    @default(0)
+  transports   String    @default("")
+  name         String
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  @@index([userId])
+}
+
+/// One-time codes of the finger login, by their SHA-256: a "save my finger in Chrome" link still unused (userId set;
+/// the row goes when it is used), or a login already answered (userId empty; the row stays, so it can't be replayed).
+model AdminPasskeyTicket {
+  id        String   @id
+  userId    String?
+  expiresAt DateTime
+}
+
 /// Messages to one player in the app's Notifications (Personal) and as a
 /// popup when they open the app: money the admin added (playerNotificationService.ts).
 model PlayerNotification {
