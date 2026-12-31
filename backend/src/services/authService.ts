@@ -12,6 +12,7 @@ import { consumeOtp, issueAdminCode, verifyOtp as verifyOtpCode } from "./otpSer
 import { enqueueSms, purgeOldSms } from "./smsGatewayService";
 import { getSmsProvider } from "./smsService";
 import { findInviter, linkInvitee } from "./agentService";
+import { istDayStart } from "./vipService";
 
 function randomFiveDigitUid(): number {
   return Math.floor(10000 + Math.random() * 90000);
@@ -170,6 +171,30 @@ function assertPasswordOk(password: string) {
   if (password.length > 72) throw new ApiError(400, "That password is too long (72 characters at most).");
 }
 
+/** Tells the admin's phones about a just-made account (never stops the sign-up); tapping it opens the player's report. */
+async function alertNewPlayer(p: { uid: number | null; phone: string; signupBonus: number; inviterId: string | null }) {
+  try {
+    const [inviter, today] = await Promise.all([
+      p.inviterId ? prisma.user.findUnique({ where: { id: p.inviterId }, select: { uid: true } }) : null,
+      prisma.user.count({ where: { role: "USER", createdAt: { gte: istDayStart() } } }),
+    ]);
+    const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+    await alertAdmins({
+      title: `🆕 New account: ${p.phone.replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")}`,
+      body: [
+        `UID ${p.uid ?? "—"} · ${time}`,
+        p.signupBonus > 0 ? `✅ Signup bonus ₹${p.signupBonus} given` : "Signup bonus not given",
+        inviter ? `Invited by UID ${inviter.uid ?? "—"}` : "No invite code",
+        `New accounts today: ${today}`,
+      ].join("\n"),
+      tag: `signup-${p.uid ?? p.phone}`,
+      page: p.uid != null ? `player-report-${p.uid}` : "users",
+    });
+  } catch (err) {
+    console.error("[alerts] new player:", (err as Error).message);
+  }
+}
+
 export async function registerWithPhonePassword(phoneInput: string, password: string, inviteCode?: string) {
   const phone = toE164(phoneInput);
   assertPasswordOk(password);
@@ -205,7 +230,7 @@ export async function registerWithPhonePassword(phoneInput: string, password: st
   }
   if (inviterId) await linkInvitee(inviterId, user.id);
   const signupBonus = await grantSignupBonus(user.id);
-  await markSignedIn(user.id);
+  await Promise.all([markSignedIn(user.id), alertNewPlayer({ uid: user.uid, phone, signupBonus, inviterId })]);
   return { user: sanitizeUser(user), token: signToken({ userId: user.id, role: user.role }), isNewUser: true, signupBonus };
 }
 

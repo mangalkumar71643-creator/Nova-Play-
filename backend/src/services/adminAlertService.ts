@@ -4,7 +4,7 @@ import { UPI_PROVIDERS } from "./gatewayService";
 
 /**
  * Alerts on the admin's phone (Web Push), like a calendar reminder: a new
- * withdrawal request, a player writing to support, and a UPI deposit still
+ * player account, a withdrawal request, a player writing to support, and a UPI deposit still
  * open STUCK_ALERT_MINUTES after its payment page was opened. Ordinary
  * deposits send nothing. Turned on per phone/browser from the panel's
  * Settings page; tapping an alert opens the panel's Problems page.
@@ -62,10 +62,14 @@ type LoggedAlert = { at: string; title: string; body: string; sent: number; fail
 async function logAlert(entry: LoggedAlert) {
   console.log(`[alerts] "${entry.title}" -> sent ${entry.sent}/${entry.phones}${entry.failed ? `, ${entry.failed} failed` : ""}`);
   try {
-    const row = await prisma.setting.findUnique({ where: { key: ALERT_LOG_KEY } });
-    const list: LoggedAlert[] = row ? JSON.parse(row.value) : [];
-    const value = JSON.stringify([entry, ...list].slice(0, 30));
-    await prisma.setting.upsert({ where: { key: ALERT_LOG_KEY }, update: { value }, create: { key: ALERT_LOG_KEY, value } });
+    // One writer at a time, so alerts sent at the same moment all stay in the list.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ALERT_LOG_KEY}))`;
+      const row = await tx.setting.findUnique({ where: { key: ALERT_LOG_KEY } });
+      const list: LoggedAlert[] = row ? JSON.parse(row.value) : [];
+      const value = JSON.stringify([entry, ...list].slice(0, 60));
+      await tx.setting.upsert({ where: { key: ALERT_LOG_KEY }, update: { value }, create: { key: ALERT_LOG_KEY, value } });
+    });
   } catch (err) {
     console.error("[alerts] could not log:", (err as Error).message);
   }

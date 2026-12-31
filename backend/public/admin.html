@@ -1592,7 +1592,7 @@
         <div class="card" id="settingsCard" style="max-width:420px;"></div>
         <div class="card" style="max-width:520px;">
           <div class="card-head"><h2>🔔 Phone alerts</h2></div>
-          <div class="item-meta" style="margin:-6px 0 10px;">Get a notification on this phone, like a calendar reminder, when a player asks for a withdrawal, writes to support, or a deposit gets stuck (not for ordinary deposits). Tapping it opens the right page. Works in Chrome even when it's closed; turn it on once on each phone you use.</div>
+          <div class="item-meta" style="margin:-6px 0 10px;">Get a notification on this phone, like a calendar reminder, when a new player makes an account, a player asks for a withdrawal or writes to support, or a deposit gets stuck (not for ordinary deposits). Tapping it opens the right page. Works in Chrome even when it's closed; turn it on once on each phone you use.</div>
           <div class="form-row">
             <button class="btn" id="alertsOn" style="flex:0 0 auto;">Turn on alerts on this phone</button>
             <button class="btn secondary" id="alertsTest" style="flex:0 0 auto;">Send a test alert</button>
@@ -1853,7 +1853,7 @@
     document.getElementById('profileAvatar').textContent = me ? initials(me.firstName, me.lastName) : 'A';
     // Opened from an alert (admin.html#problems): straight to that page.
     var wanted = (location.hash || '').slice(1);
-    switchTab(wanted && document.getElementById('panel-' + wanted) ? wanted : 'dashboard');
+    if (!openAlertPage(wanted)) switchTab('dashboard');
     if (location.hash) history.replaceState(null, '', location.pathname);
     refreshBellBadge();
     refreshAlertsUi();
@@ -4725,15 +4725,15 @@
             return '<div style="padding:6px 0;border-bottom:1px solid var(--border);">' +
               '<b style="color:var(--text)">' + escapeHtml(a.title) + '</b> <span class="pill ' + (ok ? 'approved' : 'failed') + '">' +
               (a.phones === 0 ? 'no phone had alerts on' : a.sent + ' of ' + a.phones + ' phone(s)' + (a.failed ? ', ' + a.failed + ' failed' : '')) + '</span>' +
-              '<br/>' + new Date(a.at).toLocaleString('en-IN') + ' · ' + escapeHtml(a.body) + '</div>';
+              '<br/>' + new Date(a.at).toLocaleString('en-IN') + '<br/>' + escapeHtml(a.body).replace(/\n/g, '<br/>') + '</div>';
           }).join('')
-        : 'No alerts sent yet. A withdrawal request, a support message or a stuck deposit will show up here.';
+        : 'No alerts sent yet. A new account, a withdrawal request, a support message or a stuck deposit will show up here.';
       status.innerHTML = (on ? '<b style="color:var(--green)">✓ Alerts are on for this phone.</b>' : 'Alerts are off for this phone.') +
         ' ' + r[1].devices + ' phone(s)/browser(s) get alerts.' +
         (Notification.permission === 'denied' ? ' Notifications are blocked for this site: allow them in Chrome\'s site settings, then try again.' : '');
       nudge.style.display = on ? 'none' : 'block';
       nudge.innerHTML = on ? '' : '<div class="card" style="border-color:var(--green);"><div class="item-title">🔔 Get alerts on this phone</div>' +
-        '<div class="item-meta">Withdrawals, support messages and stuck deposits — straight to your phone, like a reminder.</div>' +
+        '<div class="item-meta">New accounts, withdrawals, support messages and stuck deposits — straight to your phone, like a reminder.</div>' +
         '<button class="btn small" data-alerts-on style="margin-top:10px;">Turn on alerts</button></div>';
       // Like an installed app: ask for alerts by itself on this phone (Chrome
       // shows its one-tap "Allow notifications?"), once per visit; already
@@ -4764,7 +4764,7 @@
       return api('/admin/alerts/subscribe', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON() }) });
     }).then(function () {
       return quiet ? null : api('/admin/alerts/test', { method: 'POST' });
-    }).then(function () { refreshAlertsUi(); if (!quiet) showAlert('Alerts are on for this phone: withdrawals, support messages and stuck deposits will come as notifications. A test alert was just sent.'); })
+    }).then(function () { refreshAlertsUi(); if (!quiet) showAlert('Alerts are on for this phone: new accounts, withdrawals, support messages and stuck deposits will come as notifications. A test alert was just sent.'); })
       .catch(function (err) {
         if (err.authError) return doLogout();
         // The browser couldn't sign up with its push service (an in-app browser, or no Google services).
@@ -4791,7 +4791,7 @@
   // An alert tapped while the panel is already open: the service worker asks for that page.
   if (pushSupported) {
     navigator.serviceWorker.addEventListener('message', function (e) {
-      if (e.data && e.data.openTab && document.getElementById('panel-' + e.data.openTab)) switchTab(e.data.openTab);
+      if (e.data) openAlertPage(e.data.openTab);
     });
   }
 
@@ -4827,6 +4827,14 @@
     var warnings = lines.filter(function (l) { return l.indexOf('⚠️') >= 0; }).length;
     return '<div class="card"' + (warnings ? ' style="border-color:#ff6b6b;"' : '') + '><div class="card-head"><h2>' + (warnings ? '⚠️ ' + warnings + ' thing(s) to check' : '✅ Account looks fine') + '</h2></div>' +
       '<div style="font-size:13px;">' + lines.join('') + '</div></div>';
+  }
+  // The page an alert opens: a menu page ("problems"), or one player's report ("player-report-12345").
+  function openAlertPage(page) {
+    var player = /^player-report-(\d+)$/.exec(page || '');
+    if (player) { openPlayerReport(player[1]); return true; }
+    if (!page || !document.getElementById('panel-' + page)) return false;
+    switchTab(page);
+    return true;
   }
   function openPlayerReport(uid) {
     document.getElementById('prUid').value = uid;
