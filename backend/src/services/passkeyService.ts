@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { AuthenticationResponseJSON, AuthenticatorTransportFuture, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { prisma } from "../db/prismaClient";
@@ -13,10 +13,9 @@ import { openAdminSession } from "./authService";
  * still there after the admin app was uninstalled, or on a new phone with the same Google account. The phone asks for
  * the finger (or its screen lock) and signs our one-time question; the server only has the public key.
  *
- * The first finger needs no password (the owner didn't know it): it is put on the login page, which shows a number, and
- * the admin types that number in a panel that is still logged in (an admin app that can't save fingers itself). Anyone can
- * open the login page, so without that number typed in, nothing they put there gets in. Once a finger has logged in, that
- * way is closed for good (Setting "fingerLoginUsed") and every further finger needs the password, in Settings.
+ * The first finger needs no password (the owner didn't know it): it is put on the login page and is in at once. Anyone can
+ * open the login page, so that works only for a short time after a panel that is still logged in was opened (the admin app on
+ * the same phone). With the first finger that way closes, and every further finger needs the password, in Settings.
  * The admin's phones get an alert each time a finger is saved.
  */
 
@@ -42,10 +41,11 @@ export const ASSET_LINKS = [
 ];
 
 const MAX_PASSKEYS = 10;
+/** Set by the first finger login ever: from then on the way without the password never opens again. */
 const USED_KEY = "fingerLoginUsed";
-const ASK_MINUTES = 15;
-/** Fingers waiting for approval at one time: the login page is public, so it can't fill the table. */
-const MAX_WAITING = 20;
+/** "<admin's id> <until, ms>": the login page may add the first finger, for the admin whose panel was opened last. */
+const OPEN_KEY = "fingerLoginOpen";
+const OPEN_MINUTES = 30;
 /** The same for every finger, so putting it again replaces the passkey in the Google account instead of adding one. */
 const USER_HANDLE = new Uint8Array(createHash("sha256").update("novaplay-admin").digest());
 
@@ -89,15 +89,33 @@ export async function removePasskey(userId: string, id: string) {
 
 const transportsOf = (v: string) => (v ? (v.split(",") as AuthenticatorTransportFuture[]) : undefined);
 
-/** No finger has logged in yet: the first one may still be added without the password. */
-async function firstFingerOpen() {
-  return !(await prisma.setting.findUnique({ where: { key: USED_KEY } }));
+/** No finger saved, and none ever logged in: the first one may be added without the password. */
+async function firstFingerFree() {
+  const [used, saved] = await Promise.all([prisma.setting.findUnique({ where: { key: USED_KEY } }), prisma.adminPasskey.count()]);
+  return !used && saved === 0;
 }
 
-/** For the login page: whether to offer "add my finger" or "log in with finger". */
+/** The logged-in panel's list. Showing it also opens the login page for the first finger, for OPEN_MINUTES. */
+export async function panelPasskeys(userId: string) {
+  const [list, free] = await Promise.all([listPasskeys(userId), firstFingerFree()]);
+  if (free) {
+    const value = `${userId} ${Date.now() + OPEN_MINUTES * 60_000}`;
+    await prisma.setting.upsert({ where: { key: OPEN_KEY }, update: { value }, create: { key: OPEN_KEY, value } });
+  }
+  return { list, free, minutes: OPEN_MINUTES };
+}
+
+/** Whose first finger the login page may add now. */
+async function openFor() {
+  const row = await prisma.setting.findUnique({ where: { key: OPEN_KEY } });
+  const [userId, until] = (row?.value ?? "").split(" ");
+  return row && Number(until) > Date.now() && (await firstFingerFree()) ? { userId, value: row.value } : null;
+}
+
+/** For the login page: "add my finger" (free; open: right now) or "log in with finger". */
 export async function passkeyStatus() {
-  const [open, saved] = await Promise.all([firstFingerOpen(), prisma.adminPasskey.count()]);
-  return { open, saved: saved > 0 };
+  const [free, open] = await Promise.all([firstFingerFree(), openFor()]);
+  return { free, open: !!open };
 }
 
 async function creationOptions(exclude: { credentialId: string; transports: string }[]) {
@@ -142,12 +160,17 @@ async function checkCreated(challenge: string, response: RegistrationResponseJSO
 
 type NewPasskey = Awaited<ReturnType<typeof checkCreated>>;
 
-async function storePasskey(userId: string, passkey: NewPasskey, alsoDo: Prisma.PrismaPromise<unknown>[] = []) {
+/** first: the login page's permission (OPEN_KEY's value), which this uses up. */
+async function storePasskey(userId: string, passkey: NewPasskey, first?: string) {
   if ((await prisma.adminPasskey.count({ where: { userId } })) >= MAX_PASSKEYS) {
     throw new ApiError(400, `Only ${MAX_PASSKEYS} finger logins can be saved. Remove an old one in Settings first.`);
   }
   try {
-    await prisma.$transaction([...alsoDo, prisma.adminPasskey.create({ data: { userId, ...passkey } })]);
+    await prisma.$transaction(async (tx) => {
+      const used = await tx.setting.deleteMany({ where: { key: OPEN_KEY, ...(first ? { value: first } : {}) } });
+      if (first && !used.count) throw new ApiError(409, CLOSED);
+      await tx.adminPasskey.create({ data: { userId, ...passkey } });
+    });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") throw new ApiError(409, "This finger login is already saved.");
     throw err;
@@ -158,15 +181,14 @@ async function storePasskey(userId: string, passkey: NewPasskey, alsoDo: Prisma.
     tag: "passkey",
     page: "settings",
   });
-  return listPasskeys(userId);
 }
 
-/** From a logged-in panel on the phone itself. After the first finger login: with the password. */
+/** From a logged-in panel on the phone itself. Every finger after the first: with the password. */
 export async function passkeyOptions(userId: string, password: string | undefined) {
   const user = await adminById(userId);
   if (password) {
     if (!user.passwordHash || !(await comparePassword(password, user.passwordHash))) throw new ApiError(400, "Current password is wrong.");
-  } else if (!(await firstFingerOpen())) {
+  } else if (!(await firstFingerFree())) {
     throw new ApiError(400, "Enter the admin password to add a finger.");
   }
   const options = await creationOptions(await prisma.adminPasskey.findMany({ where: { userId } }));
@@ -175,60 +197,31 @@ export async function passkeyOptions(userId: string, password: string | undefine
 
 export async function addPasskey(userId: string, stateToken: string, response: RegistrationResponseJSON, userAgent: string) {
   const state = readState(stateToken, "passkey-save");
-  if (state.userId !== userId || !(state.password || (await firstFingerOpen()))) throw new ApiError(400, "Please try again.");
+  if (state.userId !== userId || !(state.password || (await firstFingerFree()))) throw new ApiError(400, "Please try again.");
   await adminById(userId);
-  return storePasskey(userId, await checkCreated(state.challenge, response, userAgent));
+  await storePasskey(userId, await checkCreated(state.challenge, response, userAgent));
+  return listPasskeys(userId);
 }
 
-// --- The first finger, put on the login page and approved in a logged-in panel ---
+// --- The first finger, on the login page ---
 
-const CLOSED = "A finger is already in use. Log in, then add another one in Settings with the password.";
+const CLOSED = "Open your NovaPlay Admin app first (the one that is already logged in), then come back here and try again.";
 
-export async function askPasskeyOptions() {
-  if (!(await firstFingerOpen())) throw new ApiError(409, CLOSED);
+export async function firstPasskeyOptions() {
+  const open = await openFor();
+  if (!open) throw new ApiError(409, CLOSED);
   const options = await creationOptions([]);
-  return { options, state: signPasskeyState({ scope: "passkey-ask", challenge: options.challenge }) };
+  return { options, state: signPasskeyState({ scope: "passkey-first", challenge: options.challenge, userId: open.userId }) };
 }
 
-export async function askPasskey(stateToken: string, response: RegistrationResponseJSON, userAgent: string) {
-  const state = readState(stateToken, "passkey-ask");
-  if (!(await firstFingerOpen())) throw new ApiError(409, CLOSED);
-  const passkey = await checkCreated(state.challenge, response, userAgent);
-  await prisma.adminPasskeyRequest.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  if ((await prisma.adminPasskeyRequest.count()) >= MAX_WAITING) throw new ApiError(429, "Too many tries. Please wait 15 minutes.");
-  const secret = randomBytes(24).toString("base64url");
-  const expiresAt = new Date(Date.now() + ASK_MINUTES * 60_000);
-  // Every waiting finger has its own number (unique), so the number typed in the panel can only mean one of them.
-  for (let tries = 0; ; tries++) {
-    const code = String(randomInt(1000, 10_000));
-    try {
-      await prisma.adminPasskeyRequest.create({ data: { id: sha256(secret), code, ...passkey, expiresAt } });
-      return { code, secret, expiresAt };
-    } catch (err) {
-      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") || tries >= 5) throw err;
-    }
-  }
-}
-
-/** The login page asks this while it shows the number. */
-export async function askedPasskeyStatus(secret: string) {
-  const asked = await prisma.adminPasskeyRequest.findUnique({ where: { id: sha256(secret) } });
-  return { state: asked?.approvedAt ? "approved" : asked && asked.expiresAt > new Date() ? "waiting" : "ended" };
-}
-
-/** The number typed in the logged-in panel. */
-export async function approvePasskey(userId: string, code: string) {
-  await adminById(userId);
-  if (!(await firstFingerOpen())) throw new ApiError(409, CLOSED);
-  const now = new Date();
-  const asked = await prisma.adminPasskeyRequest.findFirst({ where: { code, approvedAt: null, expiresAt: { gt: now } } });
-  if (!asked) throw new ApiError(400, "This number is wrong or too old. Put your finger on the website again and type the new number.");
-  const { credentialId, publicKey, counter, transports, name } = asked;
-  return storePasskey(userId, { credentialId, publicKey: Buffer.from(publicKey), counter, transports, name }, [
-    // Fingers added before that never logged in: this one took their place in the Google account.
-    prisma.adminPasskey.deleteMany({ where: { userId, lastUsedAt: null } }),
-    prisma.adminPasskeyRequest.update({ where: { id: asked.id }, data: { approvedAt: now } }),
-  ]);
+/** Saves it and logs the admin in. */
+export async function addFirstPasskey(stateToken: string, response: RegistrationResponseJSON, userAgent: string) {
+  const state = readState(stateToken, "passkey-first");
+  const open = await openFor();
+  if (!open || open.userId !== state.userId) throw new ApiError(409, CLOSED);
+  const user = await adminById(open.userId);
+  await storePasskey(user.id, await checkCreated(state.challenge, response, userAgent), open.value);
+  return openAdminSession(user);
 }
 
 // --- Logging in ---

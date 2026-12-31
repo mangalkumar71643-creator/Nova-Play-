@@ -7,7 +7,7 @@ import { requireAuth } from "../middleware/auth";
 import { prisma } from "../db/prismaClient";
 import { changeAdminCredentials, loginWithPhonePassword, registerWithPhonePassword, resetAdminWithKey, sanitizeUser } from "../services/authService";
 
-import { askedPasskeyStatus, askPasskey, askPasskeyOptions, loginPasskeyOptions, loginWithPasskey, passkeyStatus } from "../services/passkeyService";
+import { addFirstPasskey, firstPasskeyOptions, loginPasskeyOptions, loginWithPasskey, passkeyStatus } from "../services/passkeyService";
 import { passkeyAnswerSchema, passkeySavedSchema } from "../services/passkeySchemas";
 
 const router = Router();
@@ -101,27 +101,19 @@ router.get(
   })
 );
 
-/** The first finger, put on the login page: it waits until its number is typed in a logged-in panel (POST /admin/passkeys/approve). */
+/** The admin's first finger, without the password: only shortly after a logged-in panel was opened (passkeyService). */
 router.post(
-  "/passkey/ask/options",
+  "/passkey/first/options",
   asyncHandler(async (_req, res) => {
-    res.json(await askPasskeyOptions());
+    res.json(await firstPasskeyOptions());
   })
 );
 
 router.post(
-  "/passkey/ask",
+  "/passkey/first",
   asyncHandler(async (req, res) => {
     const { state, response } = passkeySavedSchema.parse(req.body);
-    res.json(await askPasskey(state, response, String(req.get("user-agent") ?? "")));
-  })
-);
-
-router.post(
-  "/passkey/ask/status",
-  asyncHandler(async (req, res) => {
-    const { secret } = z.object({ secret: z.string().min(1).max(100) }).parse(req.body);
-    res.json(await askedPasskeyStatus(secret));
+    res.json(await addFirstPasskey(state, response, String(req.get("user-agent") ?? "")));
   })
 );
 
