@@ -75,8 +75,11 @@
   #loginError { color: #ff8a8a; font-size: 13px; margin-top: 12px; min-height: 16px; }
   .finger-msg { color: #ff8a8a; font-size: 13px; margin-top: 10px; }
   .finger-msg:empty { display: none; }
-  /* Opened by the one-time "save my finger" link: only that, no password form. */
-  .login-card.finger-link > *:not(.login-logo):not(#fingerSave) { display: none !important; }
+  /* The number of a finger just put on the login page, to type in the admin app. */
+  .finger-number { font-size: 46px; font-weight: 800; letter-spacing: 12px; text-indent: 12px; text-align: center; color: var(--green); margin: 10px 0; }
+  .finger-type { display: flex; gap: 8px; margin-top: 10px; max-width: 300px; }
+  .finger-type input { flex: 1; min-width: 0; margin: 0; }
+  .finger-type input[data-finger-number] { font-size: 20px; font-weight: 700; letter-spacing: 6px; text-align: center; }
   .or-line { display: flex; align-items: center; gap: 10px; margin-top: 18px; font-size: 12px; color: var(--text-muted); }
   .or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
 
@@ -494,15 +497,15 @@
         <div class="login-sub">CONTROL PANEL</div>
       </div>
     </div>
-    <div id="fingerSave" style="display:none;">
-      <div class="item-title">👆 Save your finger login</div>
-      <div class="page-sub" style="margin:8px 0 0;">Your phone will ask to save a <b>passkey</b> in your Google account. Agree, then put your finger. After that the admin panel opens with your finger, also in a newly installed admin app.</div>
-      <button id="fingerSaveBtn" class="btn full">Save my finger</button>
-      <div class="finger-msg" id="fingerSaveMsg"></div>
-    </div>
     <div id="fingerLogin" style="display:none;">
       <button id="fingerLoginBtn" class="btn full" style="margin-top:0;font-size:15px;padding:14px;">👆 Log in with finger</button>
+      <div id="fingerWait" style="display:none;">
+        <div class="item-title">One step left. Your number:</div>
+        <div class="finger-number" id="fingerNumber"></div>
+        <div class="item-meta">1. Open your <b>NovaPlay Admin app</b> (the one that is already logged in).<br/>2. On its Dashboard, type this number in the green box and tap <b>OK</b>.<br/>3. Come back here.</div>
+      </div>
       <div class="finger-msg" id="fingerLoginMsg"></div>
+      <div id="fingerAgain" style="display:none;margin-top:12px;text-align:center;"><a href="#" id="fingerAgainLink" style="color:var(--text-muted);font-size:13px;">Finger not found on this phone? Add it again</a></div>
       <div class="or-line">or with the password</div>
     </div>
     <div class="page-sub" id="staffLine" style="margin-bottom:0;">Staff login required.</div>
@@ -4798,88 +4801,114 @@
     }).then(function (r) {
       me = r.user;
       setToken(r.token);
-      fingerLinkDone();
       showApp();
     }).catch(function (err) { msg.textContent = fingerError(err); })
       .finally(function () { btn.disabled = false; });
   }
+  // The login page's one finger button: "add" while the admin has no finger yet, "wait" while the number of a finger just put
+  // is on the screen, otherwise "login".
+  var fingerMode = 'login';
+  var fingerTimer = null;
+  // The number survives going to the admin app and back, also when the phone closed this page meanwhile.
+  function fingerAsked(v) {
+    try {
+      if (v === undefined) {
+        var a = JSON.parse(localStorage.getItem('novaplay_finger_asked') || 'null');
+        return a && new Date(a.expiresAt) > new Date() ? a : null;
+      }
+      if (v) localStorage.setItem('novaplay_finger_asked', JSON.stringify(v)); else localStorage.removeItem('novaplay_finger_asked');
+    } catch (e) { /* no storage: the number is on the screen all the same */ }
+    return v;
+  }
+  function setFingerMode(mode, asked) {
+    fingerMode = mode;
+    clearInterval(fingerTimer);
+    var btn = document.getElementById('fingerLoginBtn');
+    btn.textContent = mode === 'add' ? '👆 Add my finger' : '👆 Log in with finger';
+    btn.style.display = mode === 'wait' ? 'none' : 'block';
+    document.getElementById('fingerWait').style.display = mode === 'wait' ? 'block' : 'none';
+    document.getElementById('fingerAgain').style.display = 'none';
+    if (mode !== 'wait') return;
+    document.getElementById('fingerNumber').textContent = asked.code;
+    fingerTimer = setInterval(function () { if (!document.hidden) checkFingerAsked(asked); }, 3000);
+    checkFingerAsked(asked);
+  }
+  function checkFingerAsked(asked) {
+    postJson('/auth/passkey/ask/status', { secret: asked.secret }).then(function (r) {
+      if (fingerMode !== 'wait' || r.state === 'waiting') return;
+      fingerAsked(null);
+      var done = r.state === 'approved';
+      setFingerMode(done ? 'login' : 'add');
+      fingerSay(done ? '✓ Your finger is added. Now tap the button and put your finger.' : 'The number was not typed in time. Please add your finger again.', done);
+    }).catch(function () { /* asked again in 3 seconds */ });
+  }
+  function fingerSay(text, good) {
+    var msg = document.getElementById('fingerLoginMsg');
+    msg.style.color = good ? 'var(--green)' : '';
+    msg.textContent = text;
+  }
   function showFingerLogin() {
-    document.getElementById('fingerLogin').style.display = fingerWorksHere() ? 'block' : 'none';
-    document.getElementById('staffLine').style.display = fingerWorksHere() ? 'none' : 'block';
-  }
-  document.getElementById('fingerLoginBtn').addEventListener('click', function () { fingerLogin(this, document.getElementById('fingerLoginMsg')); });
-
-  // The one-time link of an older admin app, opened in Chrome (admin.html#finger=CODE): save the finger here, then
-  // try it at once. The code leaves the address bar, so it isn't kept in the history.
-  var fingerCode = null;
-  var fingerSaved = false;
-  function openFingerLink() {
-    var m = /^#finger=([\w-]+)$/.exec(location.hash);
-    if (!m) return false;
-    history.replaceState(null, '', location.pathname);
-    fingerCode = m[1];
-    fingerSaved = false;
-    showLogin();
-    document.querySelector('.login-card').classList.add('finger-link');
-    document.getElementById('fingerSave').style.display = 'block';
-    document.getElementById('fingerSaveBtn').textContent = 'Save my finger';
-    document.getElementById('fingerSaveBtn').style.display = fingerWorksHere() ? 'block' : 'none';
-    document.getElementById('fingerSaveMsg').textContent = fingerWorksHere() ? '' : 'This browser can\'t save a finger login. Open the link in the Chrome app.';
-    return true;
-  }
-  function fingerLinkDone() {
-    fingerCode = null;
-    document.querySelector('.login-card').classList.remove('finger-link');
-    document.getElementById('fingerSave').style.display = 'none';
-  }
-  document.getElementById('fingerSaveBtn').addEventListener('click', function () {
-    var btn = this, msg = document.getElementById('fingerSaveMsg');
-    if (fingerSaved) { fingerLogin(btn, msg); return; }
+    var works = fingerWorksHere();
+    document.getElementById('fingerLogin').style.display = works ? 'block' : 'none';
+    document.getElementById('staffLine').style.display = works ? 'none' : 'block';
+    if (!works) return;
+    fingerSay('');
+    var asked = fingerAsked();
+    if (asked) { setFingerMode('wait', asked); return; }
+    setFingerMode('login');
+    var btn = document.getElementById('fingerLoginBtn');
     btn.disabled = true;
-    msg.style.color = '';
-    msg.textContent = '';
-    postJson('/auth/passkey/link/options', { code: fingerCode }).then(fingerCreate).then(function (a) { return postJson('/auth/passkey/link', a); })
-      .catch(function (err) {
-        // Saved on this phone before: nothing left to do but try it.
-        if (err.name !== 'InvalidStateError') throw err;
-      })
-      .then(function () {
-        fingerSaved = true;
-        msg.style.color = 'var(--green)';
-        msg.textContent = '✓ Your finger is saved. Try it now: tap the button and put your finger.';
-        btn.textContent = '👆 Log in with finger';
-      })
-      .catch(function (err) { msg.textContent = fingerError(err); })
+    fetch(API + '/auth/passkey/status').then(function (r) { return r.json(); }).then(function (st) {
+      if (!st.open) return;
+      if (!st.saved) setFingerMode('add');
+      else document.getElementById('fingerAgain').style.display = 'block';
+    }).catch(function () { /* stays "Log in with finger" */ }).finally(function () { btn.disabled = false; });
+  }
+  function askFinger() {
+    var btn = document.getElementById('fingerLoginBtn');
+    btn.disabled = true;
+    fingerSay('');
+    postJson('/auth/passkey/ask/options').then(fingerCreate).then(function (a) { return postJson('/auth/passkey/ask', a); })
+      .then(function (asked) { fingerAsked(asked); setFingerMode('wait', asked); })
+      .catch(function (err) { fingerSay(err && err.name === 'NotAllowedError' ? 'Your finger was not added: it was cancelled or took too long. Please try again.' : fingerError(err)); })
       .finally(function () { btn.disabled = false; });
+  }
+  document.getElementById('fingerLoginBtn').addEventListener('click', function () {
+    if (fingerMode === 'add') { askFinger(); return; }
+    fingerSay('');
+    fingerLogin(this, document.getElementById('fingerLoginMsg'));
   });
-  // The link pasted into a tab that already shows the panel only changes the #part: no new page load.
-  window.addEventListener('hashchange', openFingerLink);
+  document.getElementById('fingerAgainLink').addEventListener('click', function (e) { e.preventDefault(); askFinger(); });
 
   // Settings → Finger login, and the card on the Dashboard while no finger is saved (or the admin app is an old one).
+  // While no finger has logged in yet (open), the first one needs no password: it is added here, or on the login page and its
+  // number typed here. After that every further finger needs the password.
+  var fingerOpen = false;
   function refreshFingerUi() {
-    api('/admin/passkeys').then(showFingers).catch(function (err) { if (err.authError) doLogout(); });
+    clearInterval(fingerTimer); // logged in with the password while a number was on the login page
+    api('/admin/passkeys').then(function (r) { fingerOpen = r.open; showFingers(r.list); }).catch(function (err) { if (err.authError) doLogout(); });
+  }
+  function fingerNumberBox() {
+    return '<div class="finger-type"><input data-finger-number inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" aria-label="Number from the website" /><button class="btn small" data-finger-approve>OK</button></div>' +
+      '<div style="margin-top:8px;color:#ffb86b;">Type only a number you see on your own phone. That finger can then open this panel.</div>';
   }
   function fingerSteps(saved) {
+    var site = '<b>' + escapeHtml(location.host) + '/admin.html</b>';
     if (oldFingerApp) {
-      return saved
-        ? '<b style="color:var(--green);">✓ Your finger is saved.</b> Now get the new admin app (green icon). It installs next to this one, so don\'t delete this app yet:' +
-          '<br/>1. In Chrome open <b>' + escapeHtml(location.host) + '/download/NovaPlayAdmin.apk</b> and install it.<br/>2. Open it and tap <b>Log in with finger</b>.<br/>3. Only when you are in: delete this old app (red icon).' +
-          '<div style="margin-top:10px;"><button class="btn secondary small" data-finger-link>Finger not found there? Save it in Chrome again</button></div>'
-        : 'Save your finger first, no password needed. Then you can install the new admin app, or delete this one, and log in with your finger.' +
-          '<div style="margin-top:10px;"><button class="btn small" data-finger-link>Make my Chrome link</button></div>';
+      if (!saved) return fingerOpen ? '1. Open ' + site + ' in Chrome.<br/>2. Tap <b>Add my finger</b> and put your finger.<br/>3. Type the number it shows:' + fingerNumberBox() : 'Add a finger in Chrome: log in there with the password, then Settings → Finger login.';
+      return '<b style="color:var(--green);">✓ Your finger is added.</b> Go back to the website and tap <b>Log in with finger</b>.' +
+        '<br/><br/>Then get the new admin app (green icon). It installs next to this one, so don\'t delete this app yet:' +
+        '<br/>1. In Chrome open <b>' + escapeHtml(location.host) + '/download/NovaPlayAdmin.apk</b> and install it.<br/>2. Open it and tap <b>Log in with finger</b>.<br/>3. Only when you are in: delete this old app (red icon).' +
+        (fingerOpen ? '<br/><br/>Added your finger on the website again? Type the new number:' + fingerNumberBox() : '');
     }
+    var number = fingerOpen ? '<div style="margin-top:14px;">Added your finger on the login page? Type the number it shows:' + fingerNumberBox() + '</div>' : '';
     if (!FINGER_HOST) return 'Finger login works on novaplay-server.vercel.app/admin.html. Open the panel there.';
-    if (!fingerWorksHere()) return inAdminApp ? 'This phone can\'t do it yet: update "Android System WebView" and "Google Chrome" in the Play Store, then open this app again.' : 'This browser can\'t save a finger login. Use Chrome on your phone.';
-    return '<button class="btn small" data-finger-add>' + (saved ? 'Save it on this phone too' : 'Save my finger') + '</button>';
+    if (!fingerWorksHere()) return (inAdminApp ? 'This phone can\'t do it yet: update "Android System WebView" and "Google Chrome" in the Play Store, then open this app again.' : 'This browser can\'t save a finger login. Use Chrome on your phone.') + number;
+    if (fingerOpen) return '<button class="btn small" data-finger-add>' + (saved ? 'Add it on this phone too' : 'Add my finger') + '</button>' + number;
+    return 'To add another finger, type the admin password:<div class="finger-type"><input type="password" data-finger-password autocomplete="current-password" placeholder="Password" aria-label="Admin password" /><button class="btn small" data-finger-add>Add finger</button></div>';
   }
-  var fingerCount = 0;
-  function showFingers(list) {
+  function showFingers(list, done) {
     var saved = list.length > 0;
-    var steps = fingerSteps(saved);
-    // A link just made stays on the screen until a new finger is saved.
-    var linkOpen = !!document.querySelector('.finger-link-box') && list.length <= fingerCount;
-    fingerCount = list.length;
-    if (!linkOpen) document.getElementById('fingerCard').innerHTML = '<div class="item-meta">' + steps + '</div>';
     document.getElementById('fingerList').innerHTML = saved
       ? list.map(function (p) {
           return '<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border);"><div style="flex:1;"><b style="color:var(--text)">' + escapeHtml(p.name) + '</b><br/>Saved ' + new Date(p.createdAt).toLocaleString('en-IN') +
@@ -4887,38 +4916,36 @@
             '<button class="btn secondary small" data-finger-remove="' + escapeHtml(p.id) + '">Remove</button></div>';
         }).join('')
       : 'No finger saved yet.';
+    // Something half typed stays: this also runs each time the app comes back to the front.
+    var typing = Array.prototype.some.call(document.querySelectorAll('[data-finger-number], [data-finger-password]'), function (i) { return i.value; });
+    if (typing && !done) return;
+    var steps = fingerSteps(saved);
+    document.getElementById('fingerCard').innerHTML = '<div class="item-meta">' + steps + '</div>';
     var nudge = document.getElementById('dashboardFingerNudge');
     var show = oldFingerApp || (!saved && fingerWorksHere());
-    if (!linkOpen) {
-      nudge.style.display = show ? 'block' : 'none';
-      nudge.innerHTML = show ? '<div class="card" style="border-color:var(--green);"><div class="item-title">👆 ' + (oldFingerApp && saved ? 'New admin app' : 'Log in with your finger') + '</div><div class="item-meta">' +
-        (oldFingerApp ? '' : 'Save your finger once. Then the panel opens without the password, also after the app was deleted and installed again.<div style="height:10px;"></div>') + steps + '</div></div>' : '';
-    }
+    nudge.style.display = show ? 'block' : 'none';
+    nudge.innerHTML = show ? '<div class="card" style="border-color:var(--green);"><div class="item-title">👆 Log in with your finger</div><div class="item-meta" style="margin-top:6px;">' +
+      (oldFingerApp ? '' : 'Add your finger once. Then the panel opens without the password, also after the app was deleted and installed again.<div style="height:10px;"></div>') + steps + '</div></div>' : '';
   }
   function fingerFail(err) { if (err.authError) doLogout(); else showAlert(fingerError(err)); }
   document.addEventListener('click', function (e) {
-    var add = e.target.closest('[data-finger-add]'), link = e.target.closest('[data-finger-link]');
-    var remove = e.target.closest('[data-finger-remove]'), copy = e.target.closest('[data-finger-copy]');
+    var add = e.target.closest('[data-finger-add]'), approve = e.target.closest('[data-finger-approve]');
+    var remove = e.target.closest('[data-finger-remove]');
     if (add) {
+      var password = add.parentNode.querySelector('[data-finger-password]');
+      if (password && !password.value) { showAlert('Type the admin password first.'); return; }
       add.disabled = true;
-      api('/admin/passkeys/options', { method: 'POST' }).then(fingerCreate)
+      api('/admin/passkeys/options', { method: 'POST', body: JSON.stringify(password ? { password: password.value } : {}) }).then(fingerCreate)
         .then(function (a) { return api('/admin/passkeys', { method: 'POST', body: JSON.stringify(a) }); })
-        .then(function (list) { showFingers(list); showAlert('Your finger is saved. Next time tap "Log in with finger" on the login page.'); })
+        .then(function (list) { showFingers(list, true); showAlert('Your finger is saved. Next time tap "Log in with finger" on the login page.'); })
         .catch(fingerFail).finally(function () { add.disabled = false; });
-    } else if (link) {
-      link.disabled = true;
-      api('/admin/passkeys/link', { method: 'POST' }).then(function (r) {
-        var html = '<div class="finger-link-box"><b style="color:var(--text)">1.</b> Copy this link:' +
-          '<input readonly value="' + escapeHtml(r.url) + '" style="margin:6px 0;font-size:12px;" onclick="this.select()" />' +
-          '<button class="btn small" data-finger-copy="' + escapeHtml(r.url) + '">Copy link</button>' +
-          '<div style="margin-top:10px;"><b style="color:var(--text)">2.</b> Open <b>Chrome</b>, paste it in the address bar and open it.</div>' +
-          '<div style="margin-top:6px;"><b style="color:var(--text)">3.</b> Tap <b>Save my finger</b>, agree, put your finger. Then come back here.</div>' +
-          '<div style="margin-top:8px;color:#ffb86b;">Works once, for ' + r.minutes + ' minutes. Send it to nobody: whoever opens it can save their own finger.</div></div>';
-        link.closest('.item-meta').innerHTML = html;
-      }).catch(fingerFail).finally(function () { link.disabled = false; });
-    } else if (copy) {
-      wdCopyFallback(copy.getAttribute('data-finger-copy'));
-      copy.textContent = 'Copied ✓';
+    } else if (approve) {
+      var number = approve.parentNode.querySelector('input').value.trim();
+      if (!/^\d{4}$/.test(number)) { showAlert('Type the 4 digits shown on the website.'); return; }
+      approve.disabled = true;
+      api('/admin/passkeys/approve', { method: 'POST', body: JSON.stringify({ code: number }) })
+        .then(function (list) { showFingers(list, true); showAlert('Your finger is added. Go back to the website and tap "Log in with finger".'); })
+        .catch(fingerFail).finally(function () { approve.disabled = false; });
     } else if (remove) {
       askConfirm('Remove this finger login? Without one you need the password to log in.').then(function (ok) {
         if (!ok) return;
@@ -4926,8 +4953,12 @@
       });
     }
   });
-  // Back from Chrome, where the finger was saved.
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && me && token) refreshFingerUi(); });
+  // Back from the other app: the finger may have been added or approved there.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    if (me && token) refreshFingerUi();
+    else if (fingerMode === 'wait' && fingerAsked()) checkFingerAsked(fingerAsked());
+  });
 
   // ---------- Phone alerts (Web Push, adminAlertService.ts + admin-sw.js) ----------
   var pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -7877,9 +7908,7 @@
   }
 
   // ---------- Boot ----------
-  if (openFingerLink()) {
-    token = null;
-  } else if (getToken()) {
+  if (getToken()) {
     token = getToken();
     api('/auth/me').then(function (user) { me = user; showApp(); }).catch(function () { doLogout(); });
   } else {

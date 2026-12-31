@@ -2487,12 +2487,26 @@ model AdminPasskey {
   @@index([userId])
 }
 
-/// One-time codes of the finger login, by their SHA-256: a "save my finger in Chrome" link still unused (userId set;
-/// the row goes when it is used), or a login already answered (userId empty; the row stays, so it can't be replayed).
+/// Finger logins already answered (SHA-256 of the question), so an answer can't be replayed. userId is not used any more
+/// (a one-time link had it for a few hours); the column stays, because "prisma db push" refuses to drop one with data in it.
 model AdminPasskeyTicket {
   id        String   @id
   userId    String?
   expiresAt DateTime
+}
+
+/// A finger put on the login page, waiting until the logged-in admin types its number in the panel. id is the SHA-256 of a
+/// secret only the asking browser has. It becomes an AdminPasskey when approved; the row goes after expiresAt.
+model AdminPasskeyRequest {
+  id           String    @id
+  code         String    @unique
+  credentialId String
+  publicKey    Bytes
+  counter      BigInt
+  transports   String
+  name         String
+  approvedAt   DateTime?
+  expiresAt    DateTime
 }
 
 /// Messages to one player in the app's Notifications (Personal) and as a

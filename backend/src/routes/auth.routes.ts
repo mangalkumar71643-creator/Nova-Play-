@@ -7,7 +7,7 @@ import { requireAuth } from "../middleware/auth";
 import { prisma } from "../db/prismaClient";
 import { changeAdminCredentials, loginWithPhonePassword, registerWithPhonePassword, resetAdminWithKey, sanitizeUser } from "../services/authService";
 
-import { addPasskeyByLink, linkPasskeyOptions, loginPasskeyOptions, loginWithPasskey } from "../services/passkeyService";
+import { askedPasskeyStatus, askPasskey, askPasskeyOptions, loginPasskeyOptions, loginWithPasskey, passkeyStatus } from "../services/passkeyService";
 import { passkeyAnswerSchema, passkeySavedSchema } from "../services/passkeySchemas";
 
 const router = Router();
@@ -94,20 +94,34 @@ router.post(
   })
 );
 
-/** The one-time link of POST /admin/passkeys/link, opened in Chrome. */
+router.get(
+  "/passkey/status",
+  asyncHandler(async (_req, res) => {
+    res.json(await passkeyStatus());
+  })
+);
+
+/** The first finger, put on the login page: it waits until its number is typed in a logged-in panel (POST /admin/passkeys/approve). */
 router.post(
-  "/passkey/link/options",
-  asyncHandler(async (req, res) => {
-    const { code } = z.object({ code: z.string().min(1).max(100) }).parse(req.body);
-    res.json(await linkPasskeyOptions(code));
+  "/passkey/ask/options",
+  asyncHandler(async (_req, res) => {
+    res.json(await askPasskeyOptions());
   })
 );
 
 router.post(
-  "/passkey/link",
+  "/passkey/ask",
   asyncHandler(async (req, res) => {
     const { state, response } = passkeySavedSchema.parse(req.body);
-    res.json(await addPasskeyByLink(state, response, String(req.get("user-agent") ?? "")));
+    res.json(await askPasskey(state, response, String(req.get("user-agent") ?? "")));
+  })
+);
+
+router.post(
+  "/passkey/ask/status",
+  asyncHandler(async (req, res) => {
+    const { secret } = z.object({ secret: z.string().min(1).max(100) }).parse(req.body);
+    res.json(await askedPasskeyStatus(secret));
   })
 );
 

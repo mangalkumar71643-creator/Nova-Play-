@@ -49,12 +49,13 @@ export function verifyChatToken(token: string): ChatTokenPayload {
 // The question a finger login (passkeyService.ts) has to answer, kept by the browser between the two requests. Signed,
 // so it can't be changed, and scoped, so it can't be used as a session.
 export interface PasskeyState {
-  scope: "passkey-login" | "passkey-save";
+  /** login; save: from a logged-in panel; ask: from the login page, to be approved in the panel. */
+  scope: "passkey-login" | "passkey-save" | "passkey-ask";
   challenge: string;
-  /** Saving a finger: for this admin. */
+  /** Saving a finger from the panel: for this admin. */
   userId?: string;
-  /** Saving through a one-time link: its AdminPasskeyTicket. */
-  ticket?: string;
+  /** ... who also gave the password. */
+  password?: boolean;
 }
 
 export function signPasskeyState(state: PasskeyState): string {
