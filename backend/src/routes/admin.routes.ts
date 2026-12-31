@@ -23,7 +23,7 @@ import {
 } from "../services/depositBonusService";
 import { getAutoPayoutSettings, MAX_AUTO_PAYOUT_MAX, setAutoPayoutSettings } from "../services/autoPayoutService";
 import { getPromotionConfig, MAX_TASKS, setPromotionConfig, TASK_CATEGORIES, TILE_CATALOG, type TileKey } from "../services/promotionService";
-import { addPasskey, approvePasskey, listPasskeys, passkeyOptions, passkeyStatus, removePasskey } from "../services/passkeyService";
+import { addPasskey, panelPasskeys, passkeyOptions, removePasskey } from "../services/passkeyService";
 import { passkeySavedSchema } from "../services/passkeySchemas";
 import { adminSignupBonus, freeBonusBank, MAX_SIGNUP_BONUS, setSignupBonusConfig } from "../services/signupBonusService";
 import { adminInviteBonus, MAX_INVITE_PEOPLE, MAX_INVITE_TIERS, setInviteBonusConfig } from "../services/inviteBonusService";
@@ -1021,8 +1021,7 @@ router.post(
 router.get(
   "/passkeys",
   asyncHandler(async (req, res) => {
-    const [list, status] = await Promise.all([listPasskeys(req.user!.userId), passkeyStatus()]);
-    res.json({ list, open: status.open });
+    res.json(await panelPasskeys(req.user!.userId));
   })
 );
 
@@ -1039,15 +1038,6 @@ router.post(
   asyncHandler(async (req, res) => {
     const { state, response } = passkeySavedSchema.parse(req.body);
     res.json(await addPasskey(req.user!.userId, state, response, String(req.get("user-agent") ?? "")));
-  })
-);
-
-/** The number the login page shows after a finger was put there: that finger may log in from now on. */
-router.post(
-  "/passkeys/approve",
-  asyncHandler(async (req, res) => {
-    const { code } = z.object({ code: z.string().regex(/^\d{4}$/, "Type the 4 digits shown on the website.") }).parse(req.body);
-    res.json(await approvePasskey(req.user!.userId, code));
   })
 );
 

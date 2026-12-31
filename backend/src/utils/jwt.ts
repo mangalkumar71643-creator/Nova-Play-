@@ -49,10 +49,10 @@ export function verifyChatToken(token: string): ChatTokenPayload {
 // The question a finger login (passkeyService.ts) has to answer, kept by the browser between the two requests. Signed,
 // so it can't be changed, and scoped, so it can't be used as a session.
 export interface PasskeyState {
-  /** login; save: from a logged-in panel; ask: from the login page, to be approved in the panel. */
-  scope: "passkey-login" | "passkey-save" | "passkey-ask";
+  /** login; save: from a logged-in panel; first: the admin's first finger, from the login page. */
+  scope: "passkey-login" | "passkey-save" | "passkey-first";
   challenge: string;
-  /** Saving a finger from the panel: for this admin. */
+  /** Saving a finger: for this admin. */
   userId?: string;
   /** ... who also gave the password. */
   password?: boolean;

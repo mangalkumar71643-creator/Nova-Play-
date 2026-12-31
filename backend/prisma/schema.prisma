@@ -2495,20 +2495,6 @@ model AdminPasskeyTicket {
   expiresAt DateTime
 }
 
-/// A finger put on the login page, waiting until the logged-in admin types its number in the panel. id is the SHA-256 of a
-/// secret only the asking browser has. It becomes an AdminPasskey when approved; the row goes after expiresAt.
-model AdminPasskeyRequest {
-  id           String    @id
-  code         String    @unique
-  credentialId String
-  publicKey    Bytes
-  counter      BigInt
-  transports   String
-  name         String
-  approvedAt   DateTime?
-  expiresAt    DateTime
-}
-
 /// Messages to one player in the app's Notifications (Personal) and as a
 /// popup when they open the app: money the admin added (playerNotificationService.ts).
 model PlayerNotification {
