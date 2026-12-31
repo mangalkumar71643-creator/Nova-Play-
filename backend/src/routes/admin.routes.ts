@@ -218,6 +218,45 @@ router.get(
   })
 );
 
+/**
+ * The Dashboard's chart: money in, money out and new players for each of the
+ * last days (India time), every day listed even when nothing happened. Counts
+ * the same rows as the totals above.
+ */
+router.get(
+  "/dashboard-trend",
+  asyncHandler(async (req, res) => {
+    const days = Math.min(30, Math.max(7, Math.floor(Number(req.query.days)) || 14));
+    const since = Prisma.sql`(date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') - make_interval(days => ${days - 1}::int)) AT TIME ZONE 'Asia/Kolkata' AT TIME ZONE 'UTC'`;
+    const [money, joined, dayList] = await Promise.all([
+      prisma.$queryRaw<{ day: string; deposits: unknown; withdrawals: unknown }[]>`
+        SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
+               COALESCE(SUM(amount) FILTER (WHERE type = 'DEPOSIT' AND "reversedAt" IS NULL), 0) AS deposits,
+               COALESCE(SUM(amount) FILTER (WHERE type = 'WITHDRAWAL'), 0) AS withdrawals
+        FROM "Transaction"
+        WHERE type IN ('DEPOSIT', 'WITHDRAWAL') AND status = 'COMPLETED' AND "createdAt" >= ${since}
+        GROUP BY 1`,
+      prisma.$queryRaw<{ day: string; players: bigint }[]>`
+        SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day, COUNT(*) AS players
+        FROM "User" WHERE "createdAt" >= ${since}
+        GROUP BY 1`,
+      prisma.$queryRaw<{ day: string }[]>`
+        SELECT to_char((now() AT TIME ZONE 'Asia/Kolkata')::date - g, 'YYYY-MM-DD') AS day
+        FROM generate_series(0, ${days - 1}::int) AS g ORDER BY 1`,
+    ]);
+    const byDay = new Map(money.map((m) => [m.day, m]));
+    const newBy = new Map(joined.map((j) => [j.day, Number(j.players)]));
+    res.json({
+      days: dayList.map(({ day }) => ({
+        day,
+        deposits: Number(byDay.get(day)?.deposits ?? 0),
+        withdrawals: Number(byDay.get(day)?.withdrawals ?? 0),
+        newPlayers: newBy.get(day) ?? 0,
+      })),
+    });
+  })
+);
+
 type DayRow = { day: string; staked: unknown; paid: unknown; bets: bigint; players: bigint };
 
 /**
