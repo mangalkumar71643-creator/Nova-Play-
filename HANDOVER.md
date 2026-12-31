@@ -102,7 +102,9 @@ Finger login of the admin panel (`services/passkeyService.ts`): a passkey, kept 
 `novaplay-server.vercel.app` only (moving the panel to another address makes the saved ones useless; the password still works). The admin app
 may use it because `/.well-known/assetlinks.json` names its package and signing key: **after a change of either, update `ADMIN_APP` in
 `passkeyService.ts`**, or finger login stops working inside the app (Chrome is not affected). For tests on this computer start the server
-with `PANEL_ORIGIN=http://localhost:<port>`.
+with `PANEL_ORIGIN=http://localhost:<port>`. The first finger is added on the login page without the password: the page shows a 4-digit number
+that has to be typed in a panel that is still logged in (Dashboard card), so a stranger's finger never gets in. The first finger login closes
+that way for good (`Setting` "fingerLoginUsed"; deleting that row opens it again) and more fingers then need the password (Settings).
 
 **Keeping the app small** (about 30 MB): the pictures are WEBP at quality 80 at most (`mobile/scripts/art/to_webp.py` caps what the art
 builder writes; `python3 mobile/scripts/art/shrink_webp.py` does the same for pictures already in `mobile/assets`). The fonts are small
