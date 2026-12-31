@@ -5,3 +5,7 @@ local.properties
 .idea/
 .cxx/
 .kotlin/
+# The signing key and its passwords: never in the (public) repository.
+release-key.properties
+*.keystore
+*.jks

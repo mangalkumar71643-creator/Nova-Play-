@@ -1592,13 +1592,14 @@
         <div class="card" id="settingsCard" style="max-width:420px;"></div>
         <div class="card" style="max-width:520px;">
           <div class="card-head"><h2>🔔 Phone alerts</h2></div>
-          <div class="item-meta" style="margin:-6px 0 10px;">Get a notification on this phone, like a calendar reminder, when a new player makes an account, a player asks for a withdrawal or writes to support, or a deposit gets stuck (not for ordinary deposits). Tapping it opens the right page. Works in Chrome even when it's closed; turn it on once on each phone you use.</div>
+          <div class="item-meta" style="margin:-6px 0 10px;">Get a notification on this phone, like a calendar reminder, when a new player makes an account, a player asks for a withdrawal or writes to support, or a deposit gets stuck (not for ordinary deposits). Tapping it opens the right page. Works in the NovaPlay Admin app and in Chrome, even when they're closed; turn it on once on each phone you use.</div>
           <div class="form-row">
             <button class="btn" id="alertsOn" style="flex:0 0 auto;">Turn on alerts on this phone</button>
             <button class="btn secondary" id="alertsTest" style="flex:0 0 auto;">Send a test alert</button>
             <button class="btn secondary" id="alertsOff" style="flex:0 0 auto;">Turn off here</button>
           </div>
           <div class="item-meta" id="alertsStatus"></div>
+          <div class="item-meta" id="alertsAppHint" style="margin-top:8px;"></div>
           <div style="font-weight:700;margin:14px 0 6px;">Recent alerts</div>
           <div id="alertsRecent" class="item-meta">—</div>
         </div>
@@ -4708,37 +4709,130 @@
     if (!pushSupported) return Promise.resolve(null);
     return navigator.serviceWorker.getRegistration('/').then(function (reg) { return reg ? reg.pushManager.getSubscription() : null; });
   }
+  // The NovaPlay Admin app 1.5+ shows the alerts itself, as its own notifications (admin-app Alerts.kt).
+  var nativeAlerts = window.NovaAlerts && typeof window.NovaAlerts.status === 'function' ? window.NovaAlerts : null;
+  var oldAdminApp = !nativeAlerts && !!window.NovaSms;
+  function nativeStatus() { try { return JSON.parse(nativeAlerts.status()) || {}; } catch (e) { return {}; } }
+  // "Turn off here" stays off: without this the next visit would turn the alerts on again by itself.
+  function alertsKeptOff(v) {
+    try {
+      if (v === undefined) return localStorage.getItem('novaAlertsOff') === '1';
+      if (v) localStorage.setItem('novaAlertsOff', '1'); else localStorage.removeItem('novaAlertsOff');
+    } catch (e) {}
+    return !!v;
+  }
+  function recentAlertsHtml(recent) {
+    return recent.length
+      ? recent.map(function (a) {
+          var ok = a.phones > 0 && a.sent === a.phones;
+          return '<div style="padding:6px 0;border-bottom:1px solid var(--border);">' +
+            '<b style="color:var(--text)">' + escapeHtml(a.title) + '</b> <span class="pill ' + (ok ? 'approved' : 'failed') + '">' +
+            (a.phones === 0 ? 'no phone had alerts on' : a.sent + ' of ' + a.phones + ' phone(s)' + (a.failed ? ', ' + a.failed + ' failed' : '')) + '</span>' +
+            '<br/>' + new Date(a.at).toLocaleString('en-IN') + '<br/>' + escapeHtml(a.body).replace(/\n/g, '<br/>') + '</div>';
+        }).join('')
+      : 'No alerts sent yet. A new account, a withdrawal request, a support message or a stuck deposit will show up here.';
+  }
+  var ALERTS_NUDGE = '<div class="card" style="border-color:var(--green);"><div class="item-title">🔔 Get alerts on this phone</div>' +
+    '<div class="item-meta">New accounts, withdrawals, support messages and stuck deposits — straight to your phone, like a reminder.</div>' +
+    '<button class="btn small" data-alerts-on style="margin-top:10px;">Turn on alerts</button></div>';
+  function showNudge(html) {
+    var nudge = document.getElementById('dashboardAlertsNudge');
+    nudge.style.display = html ? 'block' : 'none';
+    nudge.innerHTML = html;
+  }
+
+  // ----- inside the admin app -----
+  var nativeByHand = false;   // "Turn on" was tapped: say how it went and send a test alert
+  var nativeRenewed = false;  // signed up again once in this visit, so a changed address reaches the server
+  var nativeSaved = '';       // the sign-up the server has from this visit
+  var nativeWait = null;
+  function nativeTurnOn(byHand) {
+    nativeByHand = nativeByHand || byHand;
+    nativeRenewed = true;
+    if (byHand) { alertsKeptOff(false); nativeSaved = ''; document.getElementById('alertsStatus').textContent = 'Turning on…'; }
+    return api('/admin/alerts').then(function (r) {
+      nativeAlerts.turnOn(r.publicKey);
+      clearTimeout(nativeWait);
+      nativeWait = setTimeout(function () { if (nativeByHand) { nativeByHand = false; refreshAlertsUi(); } }, 45000);
+    }).catch(function (err) {
+      nativeByHand = false;
+      if (err.authError) doLogout(); else document.getElementById('alertsStatus').textContent = err.message;
+    });
+  }
+  // The app calls this after every change (allowed, signed up, failed) and when it comes back to the front.
+  window.novaAlertsChanged = function () { if (nativeAlerts && me) refreshAlertsUi(); };
+  function refreshNativeAlertsUi() {
+    var st = nativeStatus();
+    var status = document.getElementById('alertsStatus');
+    var sub = st.subscription;
+    if (st.on && st.allowed && sub && !st.error && nativeSaved !== sub.endpoint) {
+      nativeSaved = sub.endpoint;
+      var byHand = nativeByHand;
+      nativeByHand = false;
+      api('/admin/alerts/subscribe', { method: 'POST', body: JSON.stringify({ subscription: sub }) }).then(function () {
+        nativeAlerts.saved(sub.endpoint);
+        // The phone's address changed: the old one goes, or an alert could come twice.
+        return st.saved && st.saved !== sub.endpoint ? api('/admin/alerts/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: st.saved }) }) : null;
+      }).then(function () {
+        return byHand ? api('/admin/alerts/test', { method: 'POST' }) : null;
+      }).then(function () {
+        refreshAlertsUi();
+        if (byHand) showAlert('Alerts are on in this app: new accounts, withdrawals, support messages and stuck deposits will come as notifications. A test alert was just sent.');
+      }).catch(function (err) {
+        nativeSaved = '';
+        if (err.authError) doLogout(); else status.textContent = err.message;
+      });
+      return;
+    }
+    api('/admin/alerts').then(function (r) {
+      var on = !!(st.on && st.allowed && sub);
+      document.getElementById('alertsRecent').innerHTML = recentAlertsHtml(r.recent || []);
+      var line = on ? '<b style="color:var(--green)">✓ Alerts are on in this app.</b>'
+        : st.on && st.allowed && !st.error && nativeByHand ? 'Turning on…'
+        : 'Alerts are off in this app.';
+      if (st.error) line += '<br/><b style="color:#ff8a8a;">' + escapeHtml(st.error) + '</b>';
+      else if (st.on && st.allowed && !sub && !nativeByHand) line += '<br/><b style="color:#ff8a8a;">Google Play services gave no answer yet. Check the internet and tap "Turn on alerts on this phone" again.</b>';
+      if (!st.allowed) line += '<br/>Notifications are not allowed for this app. <button class="btn secondary small" data-alerts-settings style="margin:6px 0;">Open the phone\'s settings</button><br/>';
+      status.innerHTML = line + ' ' + r.devices + ' phone(s)/browser(s) get alerts.';
+      showNudge(on || alertsKeptOff() ? '' : ALERTS_NUDGE);
+      if (st.error) nativeByHand = false;
+      // First visit in the app: ask by itself (one tap on "Allow"). Later visits: renew quietly.
+      if (!nativeRenewed && !alertsKeptOff() && (st.on || !alertsAutoTried)) {
+        var first = !st.on;
+        alertsAutoTried = true;
+        nativeTurnOn(first);
+      }
+    }).catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; });
+  }
+  document.addEventListener('click', function (e) { if (nativeAlerts && e.target.closest('[data-alerts-settings]')) nativeAlerts.openSettings(); });
+
   function refreshAlertsUi() {
     var status = document.getElementById('alertsStatus');
-    var nudge = document.getElementById('dashboardAlertsNudge');
+    var hint = document.getElementById('alertsAppHint');
+    if (nativeAlerts) return refreshNativeAlertsUi();
+    if (oldAdminApp) {
+      status.innerHTML = 'This is the old admin app: it can\'t show alerts.';
+      hint.innerHTML = 'The new admin app shows alerts as its own notifications. To get it, open <b>' + escapeHtml(location.host) + '/download/NovaPlayAdmin.apk</b> in Chrome to download it, uninstall this old app, then install the new one and log in.';
+      showNudge('<div class="card" style="border-color:var(--green);"><div class="item-title">🔔 New admin app with alerts</div><div class="item-meta">' + hint.innerHTML + '</div></div>');
+      return;
+    }
+    if (/Android/i.test(navigator.userAgent)) hint.innerHTML = 'Want them in the admin app instead of Chrome? <a href="/download/NovaPlayAdmin.apk" style="color:var(--gold,#F0B93D);">Download the NovaPlay Admin app</a>. When alerts are on there, tap "Turn off here" in Chrome, or each alert comes twice.';
     if (!pushSupported) {
-      status.textContent = 'This browser can\'t show alerts. Open the admin panel in Chrome on your phone (not inside another app) and turn them on there.';
-      nudge.style.display = 'none';
+      status.textContent = 'This browser can\'t show alerts. Use the NovaPlay Admin app, or open the admin panel in Chrome on your phone, and turn them on there.';
+      showNudge('');
       return;
     }
     Promise.all([currentPushSub(), api('/admin/alerts').catch(function () { return { devices: 0 }; })]).then(function (r) {
       var on = !!r[0] && Notification.permission === 'granted';
-      var recent = r[1].recent || [];
-      document.getElementById('alertsRecent').innerHTML = recent.length
-        ? recent.map(function (a) {
-            var ok = a.phones > 0 && a.sent === a.phones;
-            return '<div style="padding:6px 0;border-bottom:1px solid var(--border);">' +
-              '<b style="color:var(--text)">' + escapeHtml(a.title) + '</b> <span class="pill ' + (ok ? 'approved' : 'failed') + '">' +
-              (a.phones === 0 ? 'no phone had alerts on' : a.sent + ' of ' + a.phones + ' phone(s)' + (a.failed ? ', ' + a.failed + ' failed' : '')) + '</span>' +
-              '<br/>' + new Date(a.at).toLocaleString('en-IN') + '<br/>' + escapeHtml(a.body).replace(/\n/g, '<br/>') + '</div>';
-          }).join('')
-        : 'No alerts sent yet. A new account, a withdrawal request, a support message or a stuck deposit will show up here.';
+      document.getElementById('alertsRecent').innerHTML = recentAlertsHtml(r[1].recent || []);
       status.innerHTML = (on ? '<b style="color:var(--green)">✓ Alerts are on for this phone.</b>' : 'Alerts are off for this phone.') +
         ' ' + r[1].devices + ' phone(s)/browser(s) get alerts.' +
         (Notification.permission === 'denied' ? ' Notifications are blocked for this site: allow them in Chrome\'s site settings, then try again.' : '');
-      nudge.style.display = on ? 'none' : 'block';
-      nudge.innerHTML = on ? '' : '<div class="card" style="border-color:var(--green);"><div class="item-title">🔔 Get alerts on this phone</div>' +
-        '<div class="item-meta">New accounts, withdrawals, support messages and stuck deposits — straight to your phone, like a reminder.</div>' +
-        '<button class="btn small" data-alerts-on style="margin-top:10px;">Turn on alerts</button></div>';
+      showNudge(on || alertsKeptOff() ? '' : ALERTS_NUDGE);
       // Like an installed app: ask for alerts by itself on this phone (Chrome
       // shows its one-tap "Allow notifications?"), once per visit; already
       // allowed but not signed up (e.g. site data cleared): sign up quietly.
-      if (!on && Notification.permission !== 'denied' && !alertsAutoTried) {
+      if (!on && Notification.permission !== 'denied' && !alertsAutoTried && !alertsKeptOff()) {
         alertsAutoTried = true;
         enableAlerts({ quiet: Notification.permission === 'granted' });
       }
@@ -4748,7 +4842,9 @@
   function enableAlerts(opts) {
     var quiet = !!(opts && opts.quiet);
     var status = document.getElementById('alertsStatus');
+    if (nativeAlerts) { nativeTurnOn(true); return; }
     if (!pushSupported) { refreshAlertsUi(); return; }
+    if (!quiet) alertsKeptOff(false);
     status.textContent = 'Turning on…';
     Notification.requestPermission().then(function (perm) {
       if (perm !== 'granted') throw new Error('Notifications were not allowed. Allow them for this site in Chrome\'s settings, then try again.');
@@ -4769,7 +4865,7 @@
         if (err.authError) return doLogout();
         // The browser couldn't sign up with its push service (an in-app browser, or no Google services).
         status.textContent = /registration|push service|AbortError/i.test(String(err.message || err.name))
-          ? 'This browser could not turn alerts on. Open the admin panel in the Chrome app on your phone (not inside another app) and try again.'
+          ? 'This browser could not turn alerts on. Use the NovaPlay Admin app, or open the admin panel in the Chrome app on your phone, and try again.'
           : err.message;
       });
   }
@@ -4781,6 +4877,14 @@
       .catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
   });
   document.getElementById('alertsOff').addEventListener('click', function () {
+    alertsKeptOff(true);
+    if (nativeAlerts) {
+      var had = nativeStatus().subscription;
+      (had ? api('/admin/alerts/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: had.endpoint }) }) : Promise.resolve())
+        .then(function () { nativeSaved = ''; nativeByHand = false; nativeAlerts.turnOff(); refreshAlertsUi(); })
+        .catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+      return;
+    }
     currentPushSub().then(function (sub) {
       if (!sub) return refreshAlertsUi();
       return api('/admin/alerts/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint: sub.endpoint }) })
@@ -4836,6 +4940,10 @@
     switchTab(page);
     return true;
   }
+  // The admin app calls this when an alert is tapped while the panel is open. Not logged in yet: after the login.
+  window.novaOpenAlert = function (page) {
+    if (shell.style.display === 'block') openAlertPage(page); else location.hash = page;
+  };
   function openPlayerReport(uid) {
     document.getElementById('prUid').value = uid;
     switchTab('player-report');
