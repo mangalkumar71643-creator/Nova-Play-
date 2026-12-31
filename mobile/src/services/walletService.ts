@@ -59,7 +59,7 @@ function mapTransaction(tx: BackendTransaction): WalletTransaction {
   const isUpiDeposit = tx.type === 'DEPOSIT' && (tx.provider === 'stockpay' || tx.provider === 'stockpay_live');
   return {
     id: tx.id,
-    title: isUpiDeposit ? 'UPI Deposit' : TX_TITLES[tx.type],
+    title: isUpiDeposit ? 'UPI Deposit' : tx.provider === 'signup-bonus' ? 'Signup bonus' : TX_TITLES[tx.type],
     amount: signedAmount,
     type: signedAmount >= 0 ? 'earn' : 'spend',
     icon: isUpiDeposit ? 'contactless-payment' : TX_ICONS[tx.type],

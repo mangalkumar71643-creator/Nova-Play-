@@ -23,6 +23,7 @@ import {
 } from "../services/depositBonusService";
 import { getAutoPayoutSettings, MAX_AUTO_PAYOUT_MAX, setAutoPayoutSettings } from "../services/autoPayoutService";
 import { getPromotionConfig, MAX_TASKS, setPromotionConfig, TASK_CATEGORIES, TILE_CATALOG, type TileKey } from "../services/promotionService";
+import { adminSignupBonus, freeBonusBank, MAX_SIGNUP_BONUS, setSignupBonusConfig } from "../services/signupBonusService";
 import { adminInviteBonus, MAX_INVITE_PEOPLE, MAX_INVITE_TIERS, setInviteBonusConfig } from "../services/inviteBonusService";
 import { adminDepositBanner, setDepositBannerConfig } from "../services/depositBannerService";
 import { adminWeeklyBonus, MAX_WEEKLY_DEPOSIT, MAX_WEEKLY_TIERS, setWeeklyBonusConfig } from "../services/weeklyBonusService";
@@ -1369,6 +1370,35 @@ router.put(
     if (new Set(tiers.map((t) => t.deposit)).size !== tiers.length) throw new ApiError(400, "Two tiers have the same deposit.");
     for (const t of tiers) if (t.bonus > t.deposit) throw new ApiError(400, `A ₹${t.bonus} bonus for a ₹${t.deposit} deposit looks like a typo (more than the deposit itself).`);
     res.json(await setWeeklyBonusConfig({ enabled: body.enabled, tiers }));
+  })
+);
+
+// --- Signup Bonus (panel → Signup Bonus; signupBonusService.ts) ---
+
+router.get(
+  "/signup-bonus",
+  asyncHandler(async (_req, res) => {
+    res.json(await adminSignupBonus());
+  })
+);
+
+const signupBonusSchema = z.object({
+  enabled: z.boolean(),
+  amount: z.number().min(1, "The bonus must be at least ₹1.").max(MAX_SIGNUP_BONUS, `The bonus can be ₹${MAX_SIGNUP_BONUS} at most.`),
+});
+router.put(
+  "/signup-bonus",
+  asyncHandler(async (req, res) => {
+    const body = signupBonusSchema.parse(req.body);
+    res.json(await setSignupBonusConfig({ enabled: body.enabled, amount: Math.round(body.amount * 100) / 100 }));
+  })
+);
+
+/** Lets a bonus player tie a new bank account at their next withdrawal. */
+router.post(
+  "/signup-bonus/:uid/free-bank",
+  asyncHandler(async (req, res) => {
+    res.json(await freeBonusBank(z.coerce.number().int().positive().parse(req.params.uid)));
   })
 );
 

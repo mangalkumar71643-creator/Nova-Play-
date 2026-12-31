@@ -1059,6 +1059,34 @@
         </div>
       </div>
 
+      <div class="panel" id="panel-signup-bonus">
+        <h1 class="page-title">Signup Bonus</h1>
+        <div class="page-sub">Real money from you for every new player, the moment they make their account. They can play with it straight away.</div>
+        <div class="card" style="max-width:640px;">
+          <div class="card-head"><h2>Bonus for a new account</h2></div>
+          <div id="sbLive" class="item-meta" style="margin:-4px 0 14px;line-height:1.6;"></div>
+          <label class="item-meta" style="display:flex;gap:8px;align-items:center;margin-bottom:12px;cursor:pointer;">
+            <input type="checkbox" id="sbOn" style="width:auto;" /> Signup bonus on
+          </label>
+          <div class="item-title" style="margin:0 0 6px;">Bonus amount (₹)</div>
+          <div class="form-row"><input id="sbAmount" type="number" inputmode="decimal" min="1" step="1" placeholder="50" /></div>
+          <div class="form-row"><button class="btn" id="sbSave">Save</button></div>
+          <div class="item-meta" id="sbStatus"></div>
+          <div class="item-meta" style="margin-top:12px;line-height:1.7;">
+            &bull; A new game account gets it <b>once</b>. An old account never gets it.<br/>
+            &bull; The player has to bet the bonus once; after that the money can be withdrawn (from ₹200).<br/>
+            &bull; One game account withdraws to <b>one bank account</b>, and that bank account can't be used by another bonus account.<br/>
+            &bull; It is given only while new deposits are <b>Off</b> in Payment Gateways.<br/>
+            &bull; A new amount counts for accounts made after you save it.
+          </div>
+        </div>
+        <div class="card" style="max-width:640px;">
+          <div class="card-head"><h2>Given so far</h2></div>
+          <div id="sbGiven" class="item-meta" style="line-height:1.8;margin-bottom:10px;"></div>
+          <div id="sbRecent"></div>
+        </div>
+      </div>
+
       <div class="panel" id="panel-promotion">
         <h1 class="page-title">Promotion</h1>
         <div class="page-sub">The app's Promotion tab: the icon grid, the banner cards under it, and the Betting tasks players finish for a bonus.</div>
@@ -1913,6 +1941,7 @@
     { id: 'transactions', label: 'Withdrawals (old view)', icon: 'transactions' },
     { id: 'deposit-amounts', label: 'Deposit Amounts', icon: 'wallet' },
     { id: 'bonus', label: 'Bonus', icon: 'gift' },
+    { id: 'signup-bonus', label: 'Signup Bonus', icon: 'gift' },
     { id: 'deposit-offer', label: 'Deposit Offer', icon: 'gift' },
     { id: 'promotion', label: 'Promotion', icon: 'gift' },
     { id: 'promo-pages', label: 'Promotion Pages', icon: 'pages' },
@@ -2030,6 +2059,7 @@
     settings: function () { loadSettings(); loadSmsStatus(); loadSmsGateway(); loadIntegrations(); },
     'result-rules': function () { loadRtp(); loadSoloRules(); },
     'gateways': loadGateways,
+    'signup-bonus': loadSignupBonus,
     'game-all': function () {
       // A game picked from the menu shows its bets first, above the overview.
       var betsCard = document.getElementById('allGamesBetsCard');
@@ -3523,6 +3553,57 @@
     renderWb();
     document.getElementById('wbStatus').textContent = 'The 12 ready tiers are back. Press Save to keep them.';
   });
+  // --- Signup bonus (signupBonusService.ts) ---
+  var sb = null;
+  function renderSb() {
+    document.getElementById('sbOn').checked = !!sb.config.enabled;
+    document.getElementById('sbAmount').value = sb.config.amount;
+    document.getElementById('sbLive').innerHTML = sb.live
+      ? '<b style="color:#7dffb0;">Working now:</b> every new account gets ' + inr(sb.config.amount) + '.'
+      : !sb.config.enabled ? '<b style="color:#ffc46b;">Off:</b> new accounts get nothing.'
+      : '<b style="color:#ff8a8a;">Not being given:</b> new deposits are still on. Set “New deposits go through” to Off (paused) in Payment Gateways and press Save there.';
+    document.getElementById('sbGiven').innerHTML = 'Today: <b>' + sb.given.today.players + '</b> players, <b>' + inr(sb.given.today.amount) + '</b><br/>All time: <b>' + sb.given.allTime.players + '</b> players, <b>' + inr(sb.given.allTime.amount) + '</b>';
+    document.getElementById('sbRecent').innerHTML = sb.recent.map(function (r) {
+      return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(255,255,255,.07);">' +
+        '<div style="min-width:0;"><div class="item-title" style="margin:0;">UID ' + escapeHtml(String(r.uid == null ? '—' : r.uid)) + ' &middot; ' + inr(r.amount) + '</div>' +
+        '<div class="item-meta" style="line-height:1.6;">' + escapeHtml(r.phone || '') + '<br/>' + new Date(r.at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + '<br/>Balance ' + inr(r.balance) + ' &middot; ' + (r.bankEnding ? 'Bank ending ' + escapeHtml(r.bankEnding) : 'no withdrawal yet') + '</div></div>' +
+        (r.bankEnding && r.uid != null ? '<button class="btn secondary small" data-sb-free="' + Number(r.uid) + '" style="flex:none;width:auto;">Change bank</button>' : '') + '</div>';
+    }).join('') || '<div class="empty">Nobody has got it yet.</div>';
+    document.querySelectorAll('[data-sb-free]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var uid = b.getAttribute('data-sb-free');
+        askConfirm('Let UID ' + uid + ' use a new bank account?\n\nTheir next withdrawal goes to the bank account saved in their app, and that one is then fixed again.').then(function (ok) {
+          if (!ok) return;
+          b.disabled = true;
+          api('/admin/signup-bonus/' + uid + '/free-bank', { method: 'POST' })
+            .then(function (r) { sb = r; renderSb(); document.getElementById('sbStatus').textContent = 'UID ' + uid + ' can use a new bank account now.'; })
+            .catch(function (err) { b.disabled = false; if (err.authError) doLogout(); else document.getElementById('sbStatus').textContent = err.message; });
+        });
+      });
+    });
+  }
+  function loadSignupBonus() {
+    var status = document.getElementById('sbStatus');
+    status.textContent = '';
+    api('/admin/signup-bonus').then(function (r) { sb = r; renderSb(); })
+      .catch(function (err) { if (err.authError) doLogout(); else status.textContent = 'Could not load: ' + err.message; });
+  }
+  document.getElementById('sbSave').addEventListener('click', function () {
+    var btn = this, status = document.getElementById('sbStatus');
+    if (!sb) return;
+    var on = document.getElementById('sbOn').checked, amount = num(document.getElementById('sbAmount').value);
+    if (!(amount >= 1 && amount <= sb.maxAmount)) { status.textContent = 'Type an amount from ₹1 to ' + inr(sb.maxAmount) + '.'; return; }
+    askConfirm(on ? 'Give every new account ' + inr(amount) + ' of real money?\n\nIt comes out of your pocket.' : 'Switch the signup bonus off?\n\nNew accounts will get nothing.').then(function (ok) {
+      if (!ok) return;
+      btn.disabled = true;
+      status.textContent = 'Saving…';
+      api('/admin/signup-bonus', { method: 'PUT', body: JSON.stringify({ enabled: on, amount: amount }) })
+        .then(function (r) { sb = r; renderSb(); status.innerHTML = '<span style="color:#7dffb0;">Saved.</span>'; })
+        .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; })
+        .finally(function () { btn.disabled = false; });
+    });
+  });
+
   // --- New invitation bonus (inviteBonusService.ts) ---
   var ib = null;
   // an empty box reads as "not filled in", not as 0

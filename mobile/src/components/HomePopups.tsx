@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
 import { Image, Modal, Platform, View, useWindowDimensions } from 'react-native';
+import { useAlertOpen } from './AppAlert';
 import { Text } from './AppText';
 import { API_BASE_URL } from '../api/client';
 import { withPopupSound } from '../sound/ui';
@@ -75,6 +76,7 @@ export default function HomePopups() {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
   const booted = useBooted();
+  const alertOpen = useAlertOpen();
   const [queue, setQueue] = useState<HomePopup[]>([]);
   const [dontShow, setDontShow] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -120,8 +122,9 @@ export default function HomePopups() {
     setQueue((q) => q.slice(1));
   };
 
-  // Only over Home: a popup never comes up on top of a game the player opened (nor over the loading screen).
-  if (!current || !isFocused || !booted) return null;
+  // Only over Home: a popup never comes up on top of a game the player opened (nor over the loading screen or a message box,
+  // such as the signup bonus a new player has just been given).
+  if (!current || !isFocused || !booted || alertOpen) return null;
 
   // What the popup opens (a game, Deposit, a custom page or, on the website, the app download): its button and its picture open
   // it; this popup closes (its "Don't show again today" box still counts) and the ones after it are skipped for this launch.

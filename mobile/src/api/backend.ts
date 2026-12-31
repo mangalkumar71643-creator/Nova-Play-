@@ -25,6 +25,8 @@ export interface AuthResult {
   user: BackendUser;
   token: string;
   isNewUser: boolean;
+  /** ₹ given to a just-made account (Admin → Signup Bonus); 0 or missing when none. */
+  signupBonus?: number;
 }
 
 export function fetchBackendMe() {
