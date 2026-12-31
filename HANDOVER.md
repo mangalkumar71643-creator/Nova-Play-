@@ -91,7 +91,11 @@ The release build is signed with the debug keystore. Before any store
 release, create a real upload keystore and keep it safe — losing it means
 users can't update the app.
 
-Admin app: `cd admin-app && ./gradlew assembleRelease`.
+Admin app: `cd admin-app && ./gradlew assembleRelease`, then copy the APK to `backend/public/download/NovaPlayAdmin.apk`. Since 1.5 it is
+signed with its own private key, which is **not** in this (public) repository: `admin-app/release-key.properties` (git-ignored: storeFile,
+storePassword, keyAlias, keyPassword) points to it. Built without that file, the APK gets a debug key and does not install over the app on
+the owner's phone (they must uninstall it first). The app shows the alerts of `adminAlertService.ts` itself (`Alerts.kt`): it signs up with
+Google Play services under the server's VAPID key, like Chrome does, so there is no Firebase project and nothing runs in the background.
 
 **Keeping the app small** (about 30 MB): the pictures are WEBP at quality 80 at most (`mobile/scripts/art/to_webp.py` caps what the art
 builder writes; `python3 mobile/scripts/art/shrink_webp.py` does the same for pictures already in `mobile/assets`). The fonts are small

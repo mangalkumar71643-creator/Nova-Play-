@@ -3,20 +3,37 @@ apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace 'com.novaplay.admin'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId "com.novaplay.admin"
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName "1.4"
+        versionCode 6
+        versionName "1.5"
+    }
+
+    // The release key is not in the repository (it is public): admin-app/release-key.properties names the key file and
+    // its passwords. An update only installs over the app if it is signed with the same key.
+    def keyFile = rootProject.file('release-key.properties')
+    def key = new Properties()
+    if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile rootProject.file(key['storeFile'])
+                storePassword key['storePassword']
+                keyAlias key['keyAlias']
+                keyPassword key['keyPassword']
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug
         }
     }
 
@@ -24,8 +41,11 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
@@ -33,4 +53,7 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    // Alerts as this app's own notifications (Alerts.kt): Web Push through Google Play services, no Firebase project.
+    implementation 'org.unifiedpush.android:connector:3.3.6'
+    implementation 'org.unifiedpush.android:embedded-fcm-distributor:3.1.0'
 }

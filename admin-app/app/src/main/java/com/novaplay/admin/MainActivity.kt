@@ -55,6 +55,30 @@ class MainActivity : AppCompatActivity() {
     // Reading the SIM list, so the admin can choose the SIM that sends the texts.
     private val askPhoneState = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    // "Turn on alerts on this phone": Android 13+ asks "Allow notifications?" first, then the phone signs up (Alerts).
+    private var pendingAlertKey: String? = null
+    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        val key = pendingAlertKey
+        pendingAlertKey = null
+        if (key != null && Alerts.allowed(this)) {
+            Alerts.turnOn(this, key)
+        } else {
+            tellPageAlertsChanged()
+        }
+    }
+
+    // True while the web view shows our own panel; the alert bridge answers no other page.
+    @Volatile
+    private var onPanel = false
+
+    private var loadFailed = false
+
+    private fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }
+
+    private fun tellPageAlertsChanged() {
+        runOnUiThread { webView.evaluateJavascript("window.novaAlertsChanged && window.novaAlertsChanged()", null) }
+    }
+
     private fun hasPermission(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
 
     private fun openAppSettings() {
@@ -167,7 +191,7 @@ class MainActivity : AppCompatActivity() {
                 .put("lastPollCode", Prefs.lastPollCode(c))
                 .put("lastError", Prefs.lastError(c) ?: "")
                 .put("testResult", Prefs.testResult(c) ?: "")
-                .put("version", "1.4")
+                .put("version", appVersion())
                 .toString()
         }
 
@@ -204,6 +228,77 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** What the admin panel page calls (window.NovaAlerts) to get its alerts as this app's notifications. */
+    inner class NovaAlertsBridge {
+        /** JSON: on, allowed (notifications), error, subscription (for POST /admin/alerts/subscribe) and the app version. */
+        @JavascriptInterface
+        fun status(): String {
+            if (!onPanel) return "{}"
+            return org.json.JSONObject(Alerts.status(this@MainActivity)).put("version", appVersion()).toString()
+        }
+
+        /** vapidKey: the server's public key. The page hears window.novaAlertsChanged() when there is an answer. */
+        @JavascriptInterface
+        fun turnOn(vapidKey: String) {
+            if (!onPanel) return
+            runOnUiThread {
+                Alerts.ensureChannel(this@MainActivity)
+                if (Build.VERSION.SDK_INT >= 33 && !hasPermission(Manifest.permission.POST_NOTIFICATIONS)) {
+                    pendingAlertKey = vapidKey
+                    askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    Alerts.turnOn(this@MainActivity, vapidKey)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun turnOff() {
+            if (onPanel) Alerts.turnOff(this@MainActivity)
+        }
+
+        /** The server has this sign-up now. */
+        @JavascriptInterface
+        fun saved(endpoint: String) {
+            if (onPanel) Alerts.saved(this@MainActivity, endpoint)
+        }
+
+        /** The phone's notification settings of this app, when notifications are blocked. */
+        @JavascriptInterface
+        fun openSettings() {
+            if (!onPanel) return
+            runOnUiThread {
+                try {
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                } catch (_: Exception) {
+                    openAppSettings()
+                }
+            }
+        }
+    }
+
+    // An alert was tapped: its page of the panel. A panel that is already open goes there by itself.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val page = Alerts.safePage(intent.getStringExtra(Alerts.EXTRA_PAGE)) ?: return
+        webView.evaluateJavascript("!!(window.novaOpenAlert && (window.novaOpenAlert('$page'), true))") { done ->
+            if (done != "true") webView.loadUrl("$ADMIN_URL#$page")
+        }
+    }
+
+    override fun onDestroy() {
+        Alerts.onChange = null
+        try { unregisterReceiver(testSent) } catch (_: Exception) {}
+        super.onDestroy()
+    }
+
+    // Back from the phone's settings: notifications may be allowed or blocked now.
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) tellPageAlertsChanged()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -216,6 +311,8 @@ class MainActivity : AppCompatActivity() {
 
         webView.settings.javaScriptEnabled = true
         webView.addJavascriptInterface(NovaSmsBridge(), "NovaSms")
+        webView.addJavascriptInterface(NovaAlertsBridge(), "NovaAlerts")
+        Alerts.onChange = { tellPageAlertsChanged() }
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         // This is a live admin dashboard, not a static page — every open
@@ -223,9 +320,23 @@ class MainActivity : AppCompatActivity() {
         webView.settings.cacheMode = WebSettings.LOAD_NO_CACHE
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                loadFailed = false
+                onPanel = url != null && url.substringBefore('#').substringBefore('?') == ADMIN_URL
+                super.onPageStarted(view, url, favicon)
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 swipeRefresh.isRefreshing = false
+                // Dragging down must not reload the panel (a design being edited would be lost); its top bar has a
+                // Refresh button. Only when the page could not be opened (no internet) does pulling down try again.
+                swipeRefresh.isEnabled = loadFailed
+            }
+
+            override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) loadFailed = true
             }
         }
 
@@ -253,7 +364,8 @@ class MainActivity : AppCompatActivity() {
         // Always a fresh load — restoring saved WebView state after the OS
         // recreates this activity was showing whatever the panel looked
         // like the last time it was open, not what's live now.
-        webView.loadUrl(ADMIN_URL)
+        val page = if (savedInstanceState == null) Alerts.safePage(intent.getStringExtra(Alerts.EXTRA_PAGE)) else null
+        webView.loadUrl(if (page != null) "$ADMIN_URL#$page" else ADMIN_URL)
     }
 
     // Hides the OS status bar (clock, battery, signal icons) so the page's
