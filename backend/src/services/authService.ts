@@ -1,3 +1,4 @@
+import { grantSignupBonus } from "./signupBonusService";
 import { createHash, randomInt, timingSafeEqual } from "crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db/prismaClient";
@@ -203,8 +204,9 @@ export async function registerWithPhonePassword(phoneInput: string, password: st
     throw err;
   }
   if (inviterId) await linkInvitee(inviterId, user.id);
+  const signupBonus = await grantSignupBonus(user.id);
   await markSignedIn(user.id);
-  return { user: sanitizeUser(user), token: signToken({ userId: user.id, role: user.role }), isNewUser: true };
+  return { user: sanitizeUser(user), token: signToken({ userId: user.id, role: user.role }), isNewUser: true, signupBonus };
 }
 
 export async function loginWithPhonePassword(phoneInput: string, password: string) {

@@ -16,6 +16,7 @@ import { alertAdmins } from "../services/adminAlertService";
 import { tryAutoPayout } from "../services/autoPayoutService";
 import { feeLabel, istDayStart, vipTermsFor, WITHDRAWAL_FEE, withdrawalFee } from "../services/vipService";
 import { settleMyClubTable } from "../services/teenPattiClubService";
+import { tieBonusBank } from "../services/signupBonusService";
 
 const router = Router();
 
@@ -286,6 +287,9 @@ router.post(
       if (fee >= amount) {
         throw new ApiError(400, `The withdrawal fee would be ₹${fee.toFixed(2)} (${feeLabel(WITHDRAWAL_FEE)}), so withdraw more than that.`);
       }
+
+      // A player who got the signup bonus withdraws to one bank account, which no other such player uses.
+      await tieBonusBank(tx, userId, user.payoutAccountNumber!, user.payoutIfsc!);
 
       // The amount is deducted right away so the funds are earmarked and
       // can't be double-spent while the withdrawal is paid out (by itself,

@@ -1,6 +1,6 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Easing, Modal, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from './AppText';
 import { colors, gradients, radius, shadow, spacing, typography } from '../theme';
@@ -26,6 +26,19 @@ type Item = { id: number; title: string; message?: string; buttons: AppAlertButt
 let nextId = 1;
 let queue: Item[] = [];
 let listener: ((items: Item[]) => void) | null = null;
+const watchers = new Set<() => void>();
+function publish() {
+  listener?.(queue);
+  watchers.forEach((w) => w());
+}
+const watch = (w: () => void) => {
+  watchers.add(w);
+  return () => {
+    watchers.delete(w);
+  };
+};
+/** True while one of these popups is up (or waiting): the Home popups stay away until it is closed, so they never cover it. */
+export const useAlertOpen = () => useSyncExternalStore(watch, () => queue.length > 0, () => false);
 
 const SUCCESS = /\b(done|submitted|set|active|rotated|revealed|success|saved|credited)\b/i;
 const ERROR = /\b(failed|could not|invalid|incorrect|cancelled|not available|stopped|missing|restriction)\b/i;
@@ -50,12 +63,12 @@ export function showAlert(title: string, message?: string, buttons?: AppAlertBut
       highlight: options?.highlight,
     },
   ];
-  listener?.(queue);
+  publish();
 }
 
 function dismiss(id: number) {
   queue = queue.filter((i) => i.id !== id);
-  listener?.(queue);
+  publish();
 }
 
 const LOOKS: Record<AppAlertKind, { icon: keyof typeof MaterialCommunityIcons.glyphMap; ring: readonly [string, string]; color: string }> = {

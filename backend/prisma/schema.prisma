@@ -2533,6 +2533,19 @@ model WeeklyBonusClaim {
 }
 
 // The New Invitation Bonus (inviteBonusService.ts): one row per treasure chest a player has opened.
+// Signup Bonus: one row per new account that got it (signupBonusService.ts).
+model SignupBonusGrant {
+  userId      String    @id
+  amount      Decimal   @db.Decimal(12, 2)
+  // The bank account this player withdraws to ("HDFC:123456789"), tied at the first withdrawal. One bank account
+  // belongs to one bonus account.
+  bankAccount String?   @unique
+  bankTiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([createdAt])
+}
+
 model InviteBonusClaim {
   id        String   @id @default(uuid())
   userId    String

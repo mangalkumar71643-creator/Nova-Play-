@@ -170,7 +170,7 @@ async function ensureUnplayedDepositTrigger() {
     CREATE OR REPLACE FUNCTION novaplay_track_unplayed_deposit() RETURNS trigger AS $$
     BEGIN
       IF NEW.status = 'COMPLETED'
-         AND (NEW.type = 'DEPOSIT' OR (NEW.type = 'BONUS' AND NEW.provider IN ('admin-credit', 'gift-code', 'vip-upgrade', 'vip-weekly', 'agent-reward', 'betting-task', 'daily-bonus')))
+         AND (NEW.type = 'DEPOSIT' OR (NEW.type = 'BONUS' AND NEW.provider IN ('admin-credit', 'gift-code', 'vip-upgrade', 'vip-weekly', 'agent-reward', 'betting-task', 'daily-bonus', 'signup-bonus', 'invite-bonus', 'weekly-deposit-bonus')))
          AND (TG_OP = 'INSERT' OR OLD.status IS DISTINCT FROM 'COMPLETED') THEN
         UPDATE "Wallet" SET "unplayedDeposit" = "unplayedDeposit" + NEW.amount WHERE "userId" = NEW."userId";
       ELSIF TG_OP = 'INSERT' AND NEW.type IN ('GAME_STAKE', 'BET_STAKE') THEN

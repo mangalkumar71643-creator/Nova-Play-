@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { showAlert } from '../components/AppAlert';
 import {
   AuthResult,
   BackendUser,
@@ -155,7 +156,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const passwordRegister = useCallback(
     async (phoneNumber: string, password: string, inviteCode?: string): Promise<string | null> => {
       try {
-        await completeBackendLogin(phoneNumber, await registerWithPassword(phoneNumber, password, inviteCode));
+        const result = await registerWithPassword(phoneNumber, password, inviteCode);
+        await completeBackendLogin(phoneNumber, result);
+        if (result.signupBonus) {
+          const bonus = `₹${result.signupBonus.toLocaleString('en-IN')}`;
+          showAlert('Signup bonus', `It is in your wallet. Play any game with it! After betting ${bonus} once, you can withdraw your money (from ₹200).`, [{ text: 'Play now' }], {
+            kind: 'success',
+            highlight: bonus,
+          });
+        }
         return null;
       } catch (err) {
         return err instanceof Error ? err.message : 'Could not create your account. Please try again.';

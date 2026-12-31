@@ -5,6 +5,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
 import { Modal, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useAlertOpen } from './AppAlert';
 import { Text } from './AppText';
 import { DepositOffer, fetchDepositOffer } from '../api/backend';
 import { RootStackParamList } from '../navigation/types';
@@ -38,6 +39,7 @@ export default function DepositOfferPopup() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const isFocused = useIsFocused();
   const booted = useBooted();
+  const alertOpen = useAlertOpen();
   const { isAuthenticated } = useAuth();
   const { height } = useWindowDimensions();
   const [offer, setOffer] = useState<DepositOffer | null>(null);
@@ -68,8 +70,8 @@ export default function DepositOfferPopup() {
   }, [isAuthenticated]);
 
   // Only over Home: if the player went into a game from a popup's PLAY button, the offer waits for them to come back
-  // (and it never comes up over the loading screen).
-  if (!offer || !isFocused || !booted) return null;
+  // (and it never comes up over the loading screen or a message box).
+  if (!offer || !isFocused || !booted || alertOpen) return null;
 
   const close = () => {
     if (hideToday) AsyncStorage.setItem(HIDE_KEY, today()).catch(() => {});
