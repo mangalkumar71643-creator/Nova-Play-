@@ -1010,7 +1010,7 @@ router.post(
 router.post(
   "/alerts/test",
   asyncHandler(async (_req, res) => {
-    res.json(await notifyAdmins({ title: "🔔 NovaPlay alerts are on", body: "You'll get withdrawals, support messages and stuck deposits here. Tap to open Problems.", tag: "test" }));
+    res.json(await notifyAdmins({ title: "🔔 NovaPlay alerts are on", body: "You'll get new accounts, withdrawals, support messages and stuck deposits here. Tap to open Problems.", tag: "test" }));
   })
 );
 
