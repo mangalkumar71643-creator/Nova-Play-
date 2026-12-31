@@ -164,10 +164,13 @@ router.get(
   asyncHandler(async (_req, res) => {
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000);
 
     const [
       totalUsers,
       newUsers7d,
+      newUsersPrev7d,
+      weeks,
       totalDeposit,
       deposit7d,
       totalWithdrawal,
@@ -178,6 +181,23 @@ router.get(
     ] = await Promise.all([
         prisma.user.count(),
         prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
+        prisma.user.count({ where: { createdAt: { gte: twoWeeksAgo, lt: weekAgo } } }),
+        // The week before (for the "up / down" on the cards), and the games' own result: stakes minus winnings and
+        // refunds, the same sum as "Game profit" in Reports.
+        prisma.$queryRaw<{ depositPrev: unknown; withdrawalPrev: unknown; revenue: unknown; revenueWeek: unknown; revenuePrev: unknown; staked: unknown }[]>`
+          WITH t AS (
+            SELECT type, amount, "reversedAt", "createdAt",
+                   CASE WHEN type IN ('GAME_STAKE', 'BET_STAKE') THEN amount
+                        WHEN type IN ('GAME_PAYOUT', 'BET_PAYOUT', 'BET_REFUND') THEN -amount ELSE 0 END AS won
+            FROM "Transaction" WHERE status = 'COMPLETED'
+          )
+          SELECT COALESCE(SUM(amount) FILTER (WHERE type = 'DEPOSIT' AND "reversedAt" IS NULL AND "createdAt" >= ${twoWeeksAgo} AND "createdAt" < ${weekAgo}), 0) AS "depositPrev",
+                 COALESCE(SUM(amount) FILTER (WHERE type = 'WITHDRAWAL' AND "createdAt" >= ${twoWeeksAgo} AND "createdAt" < ${weekAgo}), 0) AS "withdrawalPrev",
+                 COALESCE(SUM(won), 0) AS revenue,
+                 COALESCE(SUM(won) FILTER (WHERE "createdAt" >= ${weekAgo}), 0) AS "revenueWeek",
+                 COALESCE(SUM(won) FILTER (WHERE "createdAt" >= ${twoWeeksAgo} AND "createdAt" < ${weekAgo}), 0) AS "revenuePrev",
+                 COALESCE(SUM(amount) FILTER (WHERE type IN ('GAME_STAKE', 'BET_STAKE')), 0) AS staked
+          FROM t`,
         prisma.transaction.aggregate({ where: { type: "DEPOSIT", status: "COMPLETED", reversedAt: null }, _sum: { amount: true } }),
         prisma.transaction.aggregate({
           where: { type: "DEPOSIT", status: "COMPLETED", reversedAt: null, createdAt: { gte: weekAgo } },
@@ -209,6 +229,13 @@ router.get(
       depositLast7Days: deposit7d._sum.amount ?? 0,
       totalWithdrawal: totalWithdrawal._sum.amount ?? 0,
       withdrawalLast7Days: withdrawal7d._sum.amount ?? 0,
+      newUsersPrev7Days: newUsersPrev7d,
+      depositPrev7Days: Number(weeks[0]?.depositPrev ?? 0),
+      withdrawalPrev7Days: Number(weeks[0]?.withdrawalPrev ?? 0),
+      totalRevenue: Number(weeks[0]?.revenue ?? 0),
+      revenueLast7Days: Number(weeks[0]?.revenueWeek ?? 0),
+      revenuePrev7Days: Number(weeks[0]?.revenuePrev ?? 0),
+      totalStaked: Number(weeks[0]?.staked ?? 0),
       activePlayers: activePlayerRows.length,
       playerBalanceTotal,
       pendingWithdrawalTotal,
@@ -219,22 +246,26 @@ router.get(
 );
 
 /**
- * The Dashboard's chart: money in, money out and new players for each of the
- * last days (India time), every day listed even when nothing happened. Counts
- * the same rows as the totals above.
+ * The Dashboard's chart: money in, money out, the games' result (revenue) and
+ * new players for each of the last days (India time, up to 400 for the "1Y"
+ * view), every day listed even when nothing happened. Counts the same rows as
+ * the totals above.
  */
 router.get(
   "/dashboard-trend",
   asyncHandler(async (req, res) => {
-    const days = Math.min(30, Math.max(7, Math.floor(Number(req.query.days)) || 14));
+    const days = Math.min(400, Math.max(7, Math.floor(Number(req.query.days)) || 14));
     const since = Prisma.sql`(date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') - make_interval(days => ${days - 1}::int)) AT TIME ZONE 'Asia/Kolkata' AT TIME ZONE 'UTC'`;
     const [money, joined, dayList] = await Promise.all([
-      prisma.$queryRaw<{ day: string; deposits: unknown; withdrawals: unknown }[]>`
+      prisma.$queryRaw<{ day: string; deposits: unknown; withdrawals: unknown; revenue: unknown }[]>`
         SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day,
                COALESCE(SUM(amount) FILTER (WHERE type = 'DEPOSIT' AND "reversedAt" IS NULL), 0) AS deposits,
-               COALESCE(SUM(amount) FILTER (WHERE type = 'WITHDRAWAL'), 0) AS withdrawals
+               COALESCE(SUM(amount) FILTER (WHERE type = 'WITHDRAWAL'), 0) AS withdrawals,
+               COALESCE(SUM(amount) FILTER (WHERE type IN ('GAME_STAKE', 'BET_STAKE')), 0)
+                 - COALESCE(SUM(amount) FILTER (WHERE type IN ('GAME_PAYOUT', 'BET_PAYOUT', 'BET_REFUND')), 0) AS revenue
         FROM "Transaction"
-        WHERE type IN ('DEPOSIT', 'WITHDRAWAL') AND status = 'COMPLETED' AND "createdAt" >= ${since}
+        WHERE type IN ('DEPOSIT', 'WITHDRAWAL', 'GAME_STAKE', 'BET_STAKE', 'GAME_PAYOUT', 'BET_PAYOUT', 'BET_REFUND')
+          AND status = 'COMPLETED' AND "createdAt" >= ${since}
         GROUP BY 1`,
       prisma.$queryRaw<{ day: string; players: bigint }[]>`
         SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day, COUNT(*) AS players
@@ -251,9 +282,76 @@ router.get(
         day,
         deposits: Number(byDay.get(day)?.deposits ?? 0),
         withdrawals: Number(byDay.get(day)?.withdrawals ?? 0),
+        revenue: Number(byDay.get(day)?.revenue ?? 0),
         newPlayers: newBy.get(day) ?? 0,
       })),
     });
+  })
+);
+
+/**
+ * The Dashboard's "Recent activity": the newest accounts, deposits,
+ * withdrawals, bonuses and support requests in one list, newest first. `at` is
+ * when the row was made (a withdrawal: when the player asked for it). A deposit
+ * opened over 30 minutes ago and still unpaid is a warning; younger ones are
+ * left out, most of them get paid.
+ */
+router.get(
+  "/recent-activity",
+  asyncHandler(async (req, res) => {
+    const take = Math.min(50, Math.max(3, Math.floor(Number(req.query.limit)) || 6));
+    const who = { select: { uid: true, firstName: true, lastName: true, phone: true } };
+    const row = { id: true, amount: true, type: true, status: true, provider: true, createdAt: true, user: who } as const;
+    const recent = (where: Prisma.TransactionWhereInput) =>
+      prisma.transaction.findMany({ where, orderBy: { createdAt: "desc" }, take, select: row });
+    const halfHourAgo = new Date(Date.now() - 30 * 60 * 1000);
+    const [users, paidIn, stuck, out, gifts, tickets] = await Promise.all([
+      prisma.user.findMany({
+        where: { role: "USER" },
+        orderBy: { createdAt: "desc" },
+        take,
+        select: { id: true, uid: true, firstName: true, lastName: true, phone: true, createdAt: true },
+      }),
+      recent({ type: "DEPOSIT", status: "COMPLETED", reversedAt: null }),
+      recent({ type: "DEPOSIT", status: "PENDING", reversedAt: null, createdAt: { lt: halfHourAgo } }),
+      recent({ type: "WITHDRAWAL" }),
+      recent({ type: { in: ["BONUS", "DEPOSIT_BONUS"] }, status: "COMPLETED" }),
+      prisma.supportTicket.findMany({
+        orderBy: { createdAt: "desc" },
+        take,
+        select: { id: true, topic: true, createdAt: true, user: who },
+      }),
+    ]);
+    const person = (u: { uid: number | null; firstName: string | null; lastName: string | null; phone: string | null }) => ({
+      uid: u.uid,
+      name: [u.firstName, u.lastName].filter(Boolean).join(" ") || u.phone || "",
+    });
+    const items = [
+      ...users.map((u) => ({ kind: "user", id: u.id, at: u.createdAt, ...person(u) })),
+      ...[...paidIn, ...stuck, ...out, ...gifts].map((t) => ({
+        kind: t.type === "WITHDRAWAL" ? "withdrawal" : t.type === "DEPOSIT" ? (t.status === "PENDING" ? "stuck" : "deposit") : "bonus",
+        id: t.id,
+        at: t.createdAt,
+        amount: Number(t.amount),
+        status: t.status,
+        provider: t.type === "DEPOSIT_BONUS" ? "deposit-bonus" : t.provider,
+        ...person(t.user),
+      })),
+      ...tickets.map((t) => ({ kind: "support", id: t.id, at: t.createdAt, topic: t.topic, ...person(t.user) })),
+    ];
+    items.sort((a, b) => b.at.getTime() - a.at.getTime());
+    res.json({ items: items.slice(0, take) });
+  })
+);
+
+/** The Dashboard's "Server status": this answer proves the server runs, `dbMs` that the database does and how fast. */
+router.get(
+  "/server-status",
+  asyncHandler(async (_req, res) => {
+    const start = process.hrtime.bigint();
+    await prisma.$queryRaw`SELECT 1`;
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ ok: true, dbMs: Math.max(1, Math.round(Number(process.hrtime.bigint() - start) / 1e6)), at: new Date() });
   })
 );
 
