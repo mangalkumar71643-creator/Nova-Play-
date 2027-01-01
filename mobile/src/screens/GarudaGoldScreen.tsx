@@ -1,10 +1,13 @@
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, ImageSourcePropType, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, ImageSourcePropType, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Polyline } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../components/AppText';
+import { Mover, Track, useClocks } from '../components/motion/Motion';
+import Runner, { RunnerHandle } from '../components/motion/Runner';
 import { ApiClientError } from '../api/client';
 import { GarudaGoldConfig, GarudaOutcome, GarudaSpinRow, fetchGarudaGoldConfig, fetchGarudaGoldHistory, spinGarudaGold } from '../api/backend';
 import { useGameState } from '../state/GameStateContext';
@@ -12,22 +15,21 @@ import { PlayOptions, SoundSet, setSoundEnabled, useSoundEnabled } from '../soun
 import type { SoundEvent } from '../sound/types';
 import { withTapSound } from '../sound/ui';
 import GarudaReel, { Img, ReelHandle } from './garuda/GarudaReel';
+import GarudaScene, { GarudaHandle, SKY } from './garuda/GarudaScene';
 import { GarudaInfoSheet } from './garuda/GarudaSheets';
-import { CoinShower } from './turbo/TurboFx';
 import { AutoSheet, BetSheet, GOLD, INK, money } from './turbo/TurboSheets';
 import { winLimit } from '../utils/limits';
 
 /*
  * Garuda Gold: a temple slot with three reels of tiles (five lines: the rows and the diagonals) and a fourth, red MULTIPLIER REEL whose
  * centre coin multiplies the spin's line wins. A NUDGE coin there lights the NUDGE lamp and nudges the reel on to 10x-500x on a winning
- * spin. EX costs 1.5 bets for a richer multiplier reel. The odds are in the backend (garudaGoldEngine.ts); the pictures come from
- * scripts/art/garuda and the reels, numbers, lines and lights are live.
+ * spin. EX costs 1.5 bets for a richer multiplier reel. The odds are in the backend (garudaGoldEngine.ts). The pictures are 3D renders of
+ * our own (scripts/art/garuda/b3d) round the owner's golden Garuda, who is alive (garuda/GarudaScene.tsx): he beats his wings when a spin
+ * starts, and his eyes flare up on a NUDGE and on a win. The reels, numbers, lines and lights are live.
  */
 
 const A = {
   bg: require('../../assets/garuda/bg.webp'),
-  scene: require('../../assets/garuda/scene.webp'),
-  hero: require('../../assets/garuda/hero.webp'),
   title: require('../../assets/garuda/title.webp'),
   nudgeOff: require('../../assets/garuda/nudge-off.webp'),
   nudgeOn: require('../../assets/garuda/nudge-on.webp'),
@@ -35,13 +37,76 @@ const A = {
   reelsBg: require('../../assets/garuda/reels-bg.webp'),
   multBg: require('../../assets/garuda/mult-bg.webp'),
   multWindow: require('../../assets/garuda/mult-window.webp'),
-  panel: require('../../assets/garuda/panel.webp'),
+  hit: require('../../assets/garuda/hit.webp'),
+  deck: require('../../assets/garuda/deck.webp'),
+  shade: require('../../assets/garuda/shade.webp'),
   spin: require('../../assets/garuda/spin.webp'),
-  spinLit: require('../../assets/garuda/spin-lit.webp'),
-  btn: require('../../assets/garuda/btn.webp'),
-  btnOn: require('../../assets/garuda/btn-on.webp'),
+  arrow: require('../../assets/garuda/spin-arrow.webp'),
+  arrowLit: require('../../assets/garuda/spin-arrow-lit.webp'),
+  bet: require('../../assets/garuda/btn-bet.webp'),
+  auto: require('../../assets/garuda/btn-auto.webp'),
+  autoOn: require('../../assets/garuda/btn-auto-on.webp'),
+  turbo: require('../../assets/garuda/btn-turbo.webp'),
+  turboOn: require('../../assets/garuda/btn-turbo-on.webp'),
+  info: require('../../assets/garuda/btn-info.webp'),
   exOff: require('../../assets/garuda/ex-off.webp'),
   exOn: require('../../assets/garuda/ex-on.webp'),
+};
+const HALO = require('../../assets/garuda/halo.webp');
+const RAYS = require('../../assets/garuda/rays.webp');
+const PIECE = require('../../assets/garuda/coin-piece.webp');
+
+// ---------- what moves, and how (components/motion) ----------
+const steps = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n);
+/** The light that breathes round the spin button while it waits for a press. */
+const BREATH = { breath: 2200 };
+const GLOW: Track[] = [
+  { clock: 'waiting', at: [0, 1], opacity: (v) => v },
+  { clock: 'breath', at: steps(24), opacity: (t) => 0.5 - 0.25 * Math.cos(2 * Math.PI * t), scale: (t) => 0.99 - 0.05 * Math.cos(2 * Math.PI * t) },
+];
+/** The win's lights and coins and the press of the button run once, when they are told to. */
+const NO_ROUNDS = {};
+const PRESSED: Track[] = [{ clock: 'press', at: [0, 1], scale: (v) => 1 - 0.07 * v }];
+/** The NUDGE lamp blinks while it is lit. */
+const BLINK = { blink: 500 };
+const LAMP_LIGHT: Track[] = [
+  { clock: 'lit', at: [0, 1], opacity: (v) => v },
+  { clock: 'blink', at: [0, 0.26, 0.6, 1], opacity: (v) => (v === 0 || v === 1 ? 0.45 : 1) },
+];
+/** The winning tiles and lines flare up four times and stay lit; the gold window beats in the same way when its coin counts. */
+const FLARES = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4];
+const SHINE: Track[] = [{ clock: 'lines', at: FLARES, opacity: (v) => (v % 1 ? 1 : v === 0 ? 0 : v === 4 ? 0.85 : 0.4) }];
+const WINDOW_BEAT: Track[] = [{ clock: 'window', at: FLARES, scale: (v) => (v % 1 ? 1.07 : 1) }];
+/** The way of a spring from 0 to 1: quickly there, a little past it and back. */
+const spring = (t: number) => 1 - Math.exp(-7 * t) * (Math.cos(11 * t) + (7 / 11) * Math.sin(11 * t));
+const POP: Track[] = [{ clock: 'badge', at: steps(30), scale: (t) => 0.4 + 0.6 * spring(t), opacity: (t) => Math.min(1, 4 * t) }];
+const BIG_POP: Track[] = [{ clock: 'big', at: steps(30), scale: (t) => 0.3 + 0.7 * spring(t), opacity: (t) => Math.min(1, 5 * t) }];
+const BIG_RAYS: Track[] = [
+  { clock: 'big', at: [0, 1], opacity: (v) => v },
+  { clock: 'shower', at: [0, 1], rotate: (v) => 70 * v },
+];
+/** The gold pieces that rain on a big win: where each falls, its size, when it starts, how often it turns over on its way. */
+const RAIN = Array.from({ length: 26 }, (_, i) => ({ x: ((i * 41) % 100) / 100, size: 20 + ((i * 3) % 4) * 6, wait: ((i * 7) % 10) / 24, turns: 2 + i * 0.11 }));
+const RAIN_MS = 2800;
+const FALL = 0.58;
+/** How far down a piece is, a part `t` of its way through the fall: faster and faster. */
+const fall = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : 0.45 * t + 0.55 * t * t);
+/** The moving parts of the rain in a field `w` x `h` pixels, the pieces `k` pixels a unit. */
+function rainOf(w: number, h: number, k: number) {
+  return RAIN.map(({ x, size, wait, turns }) => {
+    const d = size * k;
+    const tracks: Track[] = [
+      { clock: 'shower', at: [...(wait ? [0] : []), ...steps(8).map((t) => wait + FALL * t), 1], y: (v) => fall((v - wait) / FALL) * (h + 2 * d) },
+      { clock: 'shower', at: steps(Math.round(turns * 14)), scaleX: (v) => Math.cos(2 * Math.PI * turns * v) },
+    ];
+    return { box: { left: x * (w - d), top: -d, width: d, height: d }, tracks };
+  });
+}
+
+const TITLES: Record<string, ImageSourcePropType> = {
+  'BIG WIN': require('../../assets/garuda/win-big.webp'),
+  'MEGA WIN': require('../../assets/garuda/win-mega.webp'),
+  'SUPER WIN': require('../../assets/garuda/win-super.webp'),
 };
 const IMAGES: Record<string, Img> = {
   WILD: require('../../assets/garuda/sym-wild.webp'),
@@ -68,20 +133,21 @@ const IMAGES: Record<string, Img> = {
 
 // ---------- layout (units of a 412-wide machine, scaled to the phone) ----------
 const U_W = 412;
-const U_H = 730;
-const SCENE_H = 300;
-const TITLE_Y = 288;
-const LAMP = { x: 304, y: 294, w: 100, h: 36 };
-const FRAME_Y = 334;
-const REELS = { x: 16, y: 342, w: 294, h: 228 };
+/** The name plate and the reels' frame under it; the lamp, the reels and the gold window are measured from the name plate's top. */
+const TITLE_H = 46;
+const FRAME_H = 240;
+const LAMP = { x: 306, y: 4, w: 100, h: 38 };
+const REELS = { x: 16, y: TITLE_H + 6, w: 294, h: 228 };
 const CELL_W = 98;
 const CELL_H = 76;
-const MULT = { x: 320, y: 342, w: 76, h: 228 };
+const MULT = { x: 320, y: REELS.y, w: 76, h: 228 };
 const COIN_ROW = MULT.h / 5;
-const COIN_SIZE = 52;
-const WINDOW = { x: MULT.x - 3, y: MULT.y + COIN_ROW * 2.5 - 26, w: 82, h: 52 };
-const PANEL_Y = 582;
-const SPIN_C = { x: 206, y: 658 };
+const COIN = { w: 56, h: 52 };
+const WINDOW = { x: MULT.x + MULT.w / 2 - 44, y: MULT.y + MULT.h / 2 - 29, w: 88, h: 58 };
+/** The least room for the scene (below the header) and for the controls; a taller phone shares what is left between the two. */
+const SCENE_MIN = 232;
+const DECK_MIN = 148;
+const DECK_ART = 330;
 const LINES = [
   [0, 0, 0],
   [1, 1, 1],
@@ -93,6 +159,8 @@ const LINES = [
 const BET_LEVELS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
 const DEFAULT_BET = 10;
 const TOAST_MS = 2200;
+/** One round of the spin button's arrow. */
+const TURN_MS = 620;
 const SYMBOL_FILLERS = ['J', 'Q', 'K', 'A', 'J', 'Q', 'EMERALD', 'SAPPHIRE', 'RUBY', 'WILD', 'K', 'J', 'Q', 'A'];
 const COIN_FILLERS = ['X1', 'X2', 'X3', 'X1', 'X5', 'X2', 'X10', 'X1', 'X3', 'X15', 'X2', 'X20', 'X1', 'X25', 'NUDGE', 'X50', 'X2', 'X100'];
 const NUDGE_PATH = ['X10', 'X15', 'X20', 'X25', 'X50', 'X100', 'X500'];
@@ -171,11 +239,11 @@ export default function GarudaGoldScreen() {
   const runRef = useRef<() => void>(() => {});
   const reelRefs = [useRef<ReelHandle>(null), useRef<ReelHandle>(null), useRef<ReelHandle>(null), useRef<ReelHandle>(null)];
   const shownRef = useRef<string[][]>(START_ROWS);
-  const pressSpin = useRef(new Animated.Value(0)).current;
-  const lineGlow = useRef(new Animated.Value(0)).current;
-  const windowGlow = useRef(new Animated.Value(0)).current;
-  const badgeAnim = useRef(new Animated.Value(0)).current;
-  const shower = useRef(new Animated.Value(0)).current;
+  const arrow = useRef<RunnerHandle>(null);
+  const breath = useClocks(BREATH);
+  const lamp = useClocks(BLINK);
+  const show = useClocks(NO_ROUNDS);
+  const sceneRef = useRef<GarudaHandle>(null);
 
   const minStake = config?.minStake ?? 1;
   const maxStake = config?.maxStake ?? 100000;
@@ -235,13 +303,45 @@ export default function GarudaGoldScreen() {
     if (levels.length && !levels.includes(bet)) setBet(levels.reduce((best, b) => (Math.abs(b - bet) < Math.abs(best - bet) ? b : best), levels[0]));
   }, [levels, bet]);
 
+  // The spin button's arrow runs round while the reels turn, and slows down to rest pointing where it started.
+  useEffect(() => {
+    const a = arrow.current;
+    if (!busy || !a) return;
+    a.set(0);
+    a.run([{ ms: 60 * TURN_MS, even: true, at: (t) => t / TURN_MS }]);
+    return () => {
+      const to = Math.ceil(a.where() + 0.3);
+      const left = to - a.where();
+      const ms = 2 * left * TURN_MS;
+      a.run([{ ms, at: (t) => to - left * (1 - t / ms) ** 2 }]);
+    };
+  }, [busy]);
+
+  // The NUDGE lamp blinks while it is lit.
+  useEffect(() => {
+    if (!lampOn) return;
+    lamp.start();
+    lamp.level('lit', 1, 130);
+    return () => {
+      lamp.stop();
+      lamp.level('lit', 0, 260);
+    };
+  }, [lamp, lampOn]);
+
+  // A soft light breathes round the spin button while it waits for a press.
+  useFocusEffect(
+    useCallback(() => {
+      breath.start();
+      return () => breath.stop();
+    }, [breath])
+  );
+  useEffect(() => breath.level('waiting', busy ? 0 : 1, 200), [breath, busy]);
+
   // ---------- the show ----------
   const clearLights = () => {
     setDimmed(none());
     setGlowing(none());
     setLines([]);
-    lineGlow.setValue(0);
-    windowGlow.setValue(0);
     setMultBadge(null);
   };
 
@@ -275,6 +375,8 @@ export default function GarudaGoldScreen() {
       shownRef.current = [...o.window, o.coinWindow];
       if (o.nudge) {
         setLampOn(true);
+        sceneRef.current?.rage(true);
+        sceneRef.current?.beat();
         await pause(500);
         // the reel steps on through big coins and stops with the nudge's coin in the window
         const path = Array.from({ length: fast ? 5 : 9 }, () => pick(NUDGE_PATH));
@@ -305,7 +407,9 @@ export default function GarudaGoldScreen() {
       setGlowing(hits);
       setDimmed(hits.map((c, r) => c.map((x) => (r === 3 ? false : !x))));
       setLines(o.lines.map((l) => l.line));
-      Animated.loop(Animated.sequence([Animated.timing(lineGlow, { toValue: 1, duration: 360, useNativeDriver: true }), Animated.timing(lineGlow, { toValue: 0.4, duration: 360, useNativeDriver: true })]), { iterations: 4 }).start();
+      sceneRef.current?.rage(true);
+      sceneRef.current?.beat();
+      show.run('lines', 0, 4, 2880);
       const lineWin = Math.min(round2(floor2(stake * o.linePay)), paid);
       play(o.linePay >= 5 ? 'bigwin' : 'win');
       await countUp(0, lineWin);
@@ -313,9 +417,8 @@ export default function GarudaGoldScreen() {
       await pause(450);
       if (mult > 1) {
         setMultBadge(`×${mult}`);
-        badgeAnim.setValue(0);
-        Animated.spring(badgeAnim, { toValue: 1, friction: 5, tension: 140, useNativeDriver: true }).start();
-        Animated.loop(Animated.sequence([Animated.timing(windowGlow, { toValue: 1, duration: 300, useNativeDriver: true }), Animated.timing(windowGlow, { toValue: 0.3, duration: 300, useNativeDriver: true })]), { iterations: 4 }).start();
+        show.run('badge', 0, 1, 620);
+        show.run('window', 0, 4, 2400);
         play('special');
         await pause(600);
         const full = Math.min(round2(floor2(stake * o.totalWin)), paid);
@@ -326,7 +429,7 @@ export default function GarudaGoldScreen() {
       return total;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [badgeAnim, countUp, lineGlow, play, windowGlow]
+    [countUp, play, show]
   );
 
   /** One spin, from the press to the paid win. */
@@ -358,8 +461,11 @@ export default function GarudaGoldScreen() {
     setCounting(false);
     setShownBalance((b) => round2(b - cost));
     play('start');
+    sceneRef.current?.beat();
     reelRefs.forEach((r) => r.current?.start());
     const started = Date.now();
+    // the player went away while the reels were turning: the spin counts all the same, so the balance is read again
+    const left = () => void refreshWallet().catch(() => {});
 
     let res;
     try {
@@ -373,13 +479,14 @@ export default function GarudaGoldScreen() {
       setBusy(false);
       return;
     }
-    if (!mountedRef.current) return;
+    if (!mountedRef.current) return left();
     const { outcome, spin } = res;
     const payout = Number(spin.payout);
 
     await land(outcome, started);
-    if (!mountedRef.current) return;
+    if (!mountedRef.current) return left();
     const shown = await showWin(outcome, stake, payout);
+    if (!mountedRef.current) return left();
 
     // the spin is paid as a whole (rounded down, at most the game's limit), then a big win gets its banner
     if (payout > 0 && payout !== shown) setWinShown(payout);
@@ -394,15 +501,17 @@ export default function GarudaGoldScreen() {
     if (payout >= stake * 10) {
       setMultBadge(null);
       setBig({ title: payout >= stake * 100 ? 'SUPER WIN' : payout >= stake * 30 ? 'MEGA WIN' : 'BIG WIN', amount: payout, note: capNote });
-      shower.setValue(0);
-      Animated.timing(shower, { toValue: 1, duration: 2800, easing: Easing.linear, useNativeDriver: true }).start();
+      show.run('shower', 0, 1, RAIN_MS);
+      show.run('big', 0, 1, 760);
+      sceneRef.current?.beat(true);
       play('bigwin');
-      await wait(quickRef.current ? 700 : 2800);
+      await wait(quickRef.current ? 700 : RAIN_MS);
       setBig(null);
     } else if (payout <= 0) {
       await pause(150);
     }
     setLampOn(false);
+    sceneRef.current?.rage(false);
     busyRef.current = false;
     setBusy(false);
     quickRef.current = false;
@@ -456,20 +565,37 @@ export default function GarudaGoldScreen() {
   };
 
   // ---------- layout ----------
+  // The scene runs from the top of the screen (behind the header) to the name plate, the steps from the reels to its foot: on a tall
+  // phone both grow, on a small one the scene gives way first and then the whole machine gets smaller.
   const headerH = insets.top + 46;
-  const availH = H - headerH - insets.bottom;
-  const k = Math.min(Math.min(W, 520) / U_W, availH / U_H);
+  const least = SCENE_MIN + TITLE_H + FRAME_H + DECK_MIN;
+  const k = Math.min(Math.min(W, 520) / U_W, (H - headerH - insets.bottom) / least);
   const gameW = U_W * k;
-  const gameH = U_H * k;
+  const spare = Math.max(0, (H - headerH - insets.bottom) / k - least);
+  const sky = SCENE_MIN + Math.min(spare * 0.5, 104);
+  const T = headerH / k + sky;
+  const deckY = T + TITLE_H + FRAME_H;
+  const deckH = H / k - deckY;
+  const roomy = Math.min(1, (deckH - insets.bottom / k - DECK_MIN) / 95);
+  const spinR = 42 + 12 * roomy;
+  const winY = deckY + 5 + 11 * roomy + Math.max(0, deckH - insets.bottom / k - 243) * 0.4;
+  const winH = 25 + 7 * roomy;
+  const spinY = winY + winH + 9 * roomy + spinR;
+  const balY = spinY + spinR + 2 + 12 * roomy;
+  const btn = 46 + 6 * roomy;
+  const near = 92 + 8 * roomy;
+  const far = near + 59;
   const u = (n: number) => n * k;
+  const rain = useMemo(() => rainOf(U_W * k, 440 * k, k), [k]);
   const box = (x: number, y: number, w: number, h: number) => ({ position: 'absolute' as const, left: u(x), top: u(y), width: u(w), height: u(h) });
+  const round = (dx: number) => box(U_W / 2 + dx - btn / 2, spinY - btn / 2, btn, btn);
   const cellCenter = (reel: number, row: number) => `${u(CELL_W * reel + CELL_W / 2)},${u(CELL_H * row + CELL_H / 2)}`;
 
   return (
     <View style={styles.root}>
-      <Image source={A.bg} style={styles.bg} resizeMode="cover" fadeDuration={0} />
+      <Image source={A.bg} style={styles.bg} resizeMode="stretch" fadeDuration={0} />
 
-      <View style={[styles.header, { paddingTop: insets.top + 4, height: headerH }]}>
+      <LinearGradient colors={['rgba(14,8,30,0.88)', 'rgba(14,8,30,0.5)', 'rgba(14,8,30,0)']} style={[styles.header, { paddingTop: insets.top + 4, height: headerH + 8 }]}>
         <Pressable onPress={withTapSound(() => navigation.goBack())} style={styles.headBtn} hitSlop={8} accessibilityLabel="Back">
           <MaterialCommunityIcons name="chevron-left" size={26} color={GOLD} />
         </Pressable>
@@ -484,38 +610,44 @@ export default function GarudaGoldScreen() {
         <Pressable onPress={withTapSound(() => openPanel('history'))} style={styles.headBtn} hitSlop={6} accessibilityLabel="History">
           <MaterialCommunityIcons name="history" size={19} color={GOLD} />
         </Pressable>
-      </View>
+      </LinearGradient>
 
-      <View style={{ position: 'absolute', top: headerH, left: 0, right: 0, alignItems: 'center' }}>
-        <View style={{ width: gameW, height: gameH }}>
-          {/* the temple and the Garuda (the owner's own; it stands still) */}
-          <View style={[box(0, 0, U_W, SCENE_H), { overflow: 'hidden' }]} pointerEvents="none">
-            <Image source={A.scene} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
-            <Image source={A.hero} style={styles.fill} resizeMode="stretch" fadeDuration={0} testID="gg-garuda" />
-          </View>
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center' }}>
+        <View style={[styles.machine, { width: gameW, height: H }]}>
+          {/* the temple at dusk and the Garuda */}
+          <GarudaScene ref={sceneRef} k={k} height={T} size={Math.max(0.86, Math.min(1.04, (sky - 6) / 251))} />
 
           {/* EX */}
-          <Pressable onPress={withTapSound(toggleEx)} style={[box(8, 244, 66, 40), locked && { opacity: 0.7 }]} accessibilityRole="button" accessibilityState={{ selected: ex }} accessibilityLabel="EX" testID="gg-ex">
+          <Pressable onPress={withTapSound(toggleEx)} style={box(5, T - 52, 70, 49)} accessibilityRole="button" accessibilityState={{ selected: ex }} accessibilityLabel="EX" testID="gg-ex">
             <Image source={ex ? A.exOn : A.exOff} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
           </Pressable>
-          <Pressable onPress={withTapSound(() => openPanel('rules'))} style={[box(76, 251, 26, 26), styles.help]} accessibilityLabel="What is EX" hitSlop={8}>
+          <Pressable onPress={withTapSound(() => openPanel('rules'))} style={[box(76, T - 37, 25, 25), styles.help]} accessibilityLabel="What is EX" hitSlop={8}>
             <Text style={[styles.helpText, { fontSize: u(15) }]}>?</Text>
           </Pressable>
           {ex ? (
-            <View style={[box(106, 252, 96, 24), styles.exPill]} pointerEvents="none">
+            <View style={[box(106, T - 36, 92, 23), styles.exPill]} pointerEvents="none">
               <Text style={[styles.exLabel, { fontSize: u(11.5) }]} testID="gg-cost">
                 Spin ₹{costOf(bet, true).toLocaleString('en-IN')}
               </Text>
             </View>
           ) : null}
 
+          {/* the temple steps, from under the reels to the foot of the screen */}
+          <View style={[box(0, deckY - 2, U_W, deckH + 2), { overflow: 'hidden', backgroundColor: '#140805' }]} pointerEvents="none">
+            <Image source={A.deck} style={{ width: gameW, height: u(Math.max(DECK_ART, deckH + 2)) }} resizeMode="stretch" fadeDuration={0} />
+          </View>
+
           {/* the name plate and the NUDGE lamp */}
-          <Pic source={A.title} style={box(0, TITLE_Y, U_W, 48)} />
-          <Pic source={lampOn ? A.nudgeOn : A.nudgeOff} style={box(LAMP.x, LAMP.y, LAMP.w, LAMP.h)} />
+          <Pic source={A.title} style={box(0, T, U_W, TITLE_H)} />
+          <Pic source={A.nudgeOff} style={box(LAMP.x, T + LAMP.y, LAMP.w, LAMP.h)} />
+          <Mover clocks={lamp} tracks={LAMP_LIGHT} box={box(LAMP.x, T + LAMP.y, LAMP.w, LAMP.h)}>
+            <Image source={A.nudgeOn} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+          </Mover>
+          <RoundButton style={box(13, T + 6.5, 33, 33)} img={A.info} onPress={() => openPanel('pays')} label="Paytable" />
 
           {/* the reels */}
-          <Pic source={A.reelsBg} style={box(REELS.x, REELS.y, REELS.w, REELS.h)} />
-          <View style={[box(REELS.x, REELS.y, REELS.w, REELS.h), { flexDirection: 'row' }]}>
+          <Pic source={A.reelsBg} style={box(REELS.x, T + REELS.y, REELS.w, REELS.h)} />
+          <View style={[box(REELS.x, T + REELS.y, REELS.w, REELS.h), { flexDirection: 'row' }]}>
             {[0, 1, 2].map((r) => (
               <GarudaReel
                 key={r}
@@ -536,16 +668,16 @@ export default function GarudaGoldScreen() {
               />
             ))}
           </View>
-          <Pic source={A.multBg} style={box(MULT.x, MULT.y, MULT.w, MULT.h)} />
-          <View style={box(MULT.x, MULT.y, MULT.w, MULT.h)}>
+          <Pic source={A.multBg} style={box(MULT.x, T + MULT.y, MULT.w, MULT.h)} />
+          <View style={box(MULT.x, T + MULT.y, MULT.w, MULT.h)}>
             <GarudaReel
               ref={reelRefs[3]}
               rows={5}
               initial={START_ROWS[3]}
               width={u(MULT.w)}
               rowH={u(COIN_ROW)}
-              imgW={u(COIN_SIZE)}
-              imgH={u(COIN_SIZE)}
+              imgW={u(COIN.w)}
+              imgH={u(COIN.h)}
               images={IMAGES}
               fillers={COIN_FILLERS}
               dimmed={dimmed[3]}
@@ -555,11 +687,23 @@ export default function GarudaGoldScreen() {
               testID="gg-mult"
             />
           </View>
-          <Pic source={A.frame} style={box(0, FRAME_Y, U_W, 248)} />
+          {/* the round shade of the reels at the top and the foot of their window */}
+          {[REELS, MULT].map((r, i) => (
+            <View key={i} style={box(r.x, T + r.y, r.w, r.h)} pointerEvents="none">
+              <LinearGradient colors={['rgba(10,2,0,0.62)', 'rgba(10,2,0,0)']} style={{ position: 'absolute', left: 0, right: 0, top: 0, height: u(i ? 40 : 20) }} />
+              <LinearGradient colors={['rgba(10,2,0,0)', 'rgba(10,2,0,0.62)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u(i ? 40 : 20) }} />
+            </View>
+          ))}
+          <Pic source={A.frame} style={box(0, T + TITLE_H, U_W, FRAME_H)} />
 
-          {/* the winning lines */}
+          {/* the shine on the winning tiles, and the lines over them */}
           {lines.length > 0 ? (
-            <Animated.View style={[box(REELS.x, REELS.y, REELS.w, REELS.h), { opacity: lineGlow }]} pointerEvents="none">
+            <Mover clocks={show} tracks={SHINE} box={box(REELS.x, T + REELS.y, REELS.w, REELS.h)}>
+              {[0, 1, 2].flatMap((reel) =>
+                glowing[reel].map((on, row) =>
+                  on ? <Image key={`${reel}${row}`} source={A.hit} style={box(reel * CELL_W - 6, row * CELL_H - 6, CELL_W + 12, CELL_H + 12)} resizeMode="stretch" fadeDuration={0} /> : null
+                )
+              )}
               <Svg width={u(REELS.w)} height={u(REELS.h)}>
                 {lines.map((l) => (
                   <Polyline key={`s${l}`} points={[0, 1, 2].map((reel) => cellCenter(reel, LINES[l][reel])).join(' ')} fill="none" stroke="#7a3a00" strokeWidth={u(7)} strokeLinejoin="round" strokeLinecap="round" opacity={0.6} />
@@ -568,90 +712,108 @@ export default function GarudaGoldScreen() {
                   <Polyline key={`l${l}`} points={[0, 1, 2].map((reel) => cellCenter(reel, LINES[l][reel])).join(' ')} fill="none" stroke="#FFE27A" strokeWidth={u(3.6)} strokeLinejoin="round" strokeLinecap="round" />
                 ))}
               </Svg>
-            </Animated.View>
+            </Mover>
           ) : null}
 
           {/* the window of the coin that counts */}
-          <Animated.View
-            style={[box(WINDOW.x, WINDOW.y, WINDOW.w, WINDOW.h), { transform: [{ scale: windowGlow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.06] }) }] }]}
-            pointerEvents="none"
-          >
+          <Mover clocks={show} tracks={WINDOW_BEAT} box={box(WINDOW.x, T + WINDOW.y, WINDOW.w, WINDOW.h)}>
             <Image source={A.multWindow} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
-          </Animated.View>
+          </Mover>
 
           {/* what the spin is winning */}
           {counting && winShown > 0 ? (
-            <View style={[box(REELS.x, REELS.y + REELS.h / 2 - 34, REELS.w, 68), styles.center]} pointerEvents="none">
+            <View style={[box(REELS.x, T + REELS.y + REELS.h / 2 - 34, REELS.w, 68), styles.center]} pointerEvents="none">
               <Text style={[styles.reelWin, { fontSize: u(42) }]} testID="gg-reelwin">
                 {winShown.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </Text>
             </View>
           ) : null}
           {multBadge ? (
-            <Animated.View
-              style={[box(REELS.x + 60, REELS.y + 8, REELS.w - 120, 52), styles.center, { opacity: badgeAnim, transform: [{ scale: badgeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }]}
-              pointerEvents="none"
-            >
-              <View style={styles.badge}>
-                <Text style={[styles.badgeText, { fontSize: u(28) }]}>{multBadge}</Text>
+            <Mover clocks={show} tracks={POP} box={box(REELS.x + 60, T + REELS.y + 8, REELS.w - 120, 52)}>
+              <View style={[styles.fill, styles.center]}>
+                <View style={styles.badge}>
+                  <Text style={[styles.badgeText, { fontSize: u(28) }]}>{multBadge}</Text>
+                </View>
               </View>
-            </Animated.View>
+            </Mover>
           ) : null}
 
-          {/* the control deck */}
-          <Pic source={A.panel} style={box(0, PANEL_Y, U_W, 148)} />
-          <View style={[box(96, PANEL_Y + 10, 220, 28), styles.plate]} pointerEvents="none">
-            <Text style={[styles.winLabel, { fontSize: u(14) }]}>WIN</Text>
-            <Text style={[styles.winValue, { fontSize: u(16) }]} testID="gg-win">
+          {/* the controls */}
+          <View style={[box(66, winY, 280, winH), styles.plate]} pointerEvents="none">
+            <Image source={A.shade} style={styles.shade} resizeMode="stretch" fadeDuration={0} />
+            <Text style={[styles.winLabel, { fontSize: u(15 + 3 * roomy) }]}>WIN</Text>
+            <Text style={[styles.winValue, { fontSize: u(17 + 4 * roomy) }]} testID="gg-win">
               {money(winShown)}
             </Text>
           </View>
-          <View style={[box(106, PANEL_Y + 116, 200, 26), styles.plate]} pointerEvents="none">
-            <Text style={[styles.balLabel, { fontSize: u(13) }]}>Balance</Text>
-            <Text style={[styles.balValue, { fontSize: u(14.5) }]} testID="gg-balance">
+          <View style={[box(86, balY, 240, 24), styles.plate]} pointerEvents="none">
+            <Image source={A.shade} style={styles.shade} resizeMode="stretch" fadeDuration={0} />
+            <Text style={[styles.balLabel, { fontSize: u(13 + 1.5 * roomy) }]}>Balance</Text>
+            <Text style={[styles.balValue, { fontSize: u(14.5 + 2 * roomy) }]} testID="gg-balance">
               {money(shownBalance)}
             </Text>
           </View>
 
-          <RoundButton style={box(SPIN_C.x - 162 - 25, SPIN_C.y - 25, 50, 50)} img={A.btn} icon="information-variant" size={u(26)} onPress={() => openPanel('pays')} label="Paytable" />
-          <RoundButton style={[box(SPIN_C.x - 94 - 25, SPIN_C.y - 25, 50, 50), locked && { opacity: 0.6 }]} img={A.btn} icon="layers" size={u(25)} onPress={() => !locked && setBetOpen(true)} label="Bet" />
-          <Text style={[box(SPIN_C.x - 94 - 44, SPIN_C.y + 26, 88, 18), styles.btnLabel, { fontSize: u(11.5) }]} pointerEvents="none" testID="gg-bet">
+          <RoundButton style={[round(-near), locked && { opacity: 0.6 }]} img={A.bet} onPress={() => !locked && setBetOpen(true)} label="Bet" />
+          <Text style={[box(U_W / 2 - near - 50, spinY + btn / 2 + 2, 100, 18), styles.btnLabel, { fontSize: u(12) }]} pointerEvents="none" testID="gg-bet">
             Bet ₹{bet.toLocaleString('en-IN')}
           </Text>
 
-
+          {/* the light round the spin button */}
+          <Mover clocks={breath} tracks={GLOW} box={box(U_W / 2 - spinR * 1.55, spinY - spinR * 1.55, spinR * 3.1, spinR * 3.1)}>
+            <Image source={HALO} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+          </Mover>
           <Pressable
             onPress={onSpin}
-            onPressIn={() => Animated.timing(pressSpin, { toValue: 1, duration: 60, useNativeDriver: true }).start()}
-            onPressOut={() => Animated.timing(pressSpin, { toValue: 0, duration: 120, useNativeDriver: true }).start()}
-            style={box(SPIN_C.x - 46, SPIN_C.y - 46, 92, 92)}
+            onPressIn={() => show.level('press', 1, 60)}
+            onPressOut={() => show.level('press', 0, 120)}
+            style={box(U_W / 2 - spinR, spinY - spinR, spinR * 2, spinR * 2)}
             accessibilityRole="button"
             accessibilityLabel={busy ? 'Hurry' : autoLeft > 0 ? 'Stop auto spin' : 'Spin'}
             testID="gg-spin"
           >
-            <Animated.View style={{ flex: 1, transform: [{ scale: pressSpin.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] }) }] }}>
-              <Image source={busy || autoLeft > 0 ? A.spinLit : A.spin} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+            <Mover clocks={show} tracks={PRESSED} box={{ left: 0, top: 0, width: u(spinR * 2), height: u(spinR * 2) }}>
+              <Image source={A.spin} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+              <Runner ref={arrow} look="turns" style={styles.fill}>
+                <Image source={busy || autoLeft > 0 ? A.arrowLit : A.arrow} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+              </Runner>
               {autoLeft > 0 ? (
                 <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
-                  <Text style={[styles.autoCount, { fontSize: u(24) }]}>{autoLeft}</Text>
+                  <Text style={[styles.autoCount, { fontSize: u(20 + 4 * roomy) }]}>{autoLeft}</Text>
                 </View>
               ) : null}
-            </Animated.View>
+            </Mover>
           </Pressable>
 
-          <RoundButton style={box(SPIN_C.x + 94 - 25, SPIN_C.y - 25, 50, 50)} img={autoLeft > 0 ? A.btnOn : A.btn} icon="autorenew" size={u(25)} dark={autoLeft > 0} onPress={() => (autoLeft > 0 ? setAutoLeft(0) : !busy && setAutoOpen(true))} label="Auto spin" />
-          <RoundButton style={box(SPIN_C.x + 162 - 25, SPIN_C.y - 25, 50, 50)} img={turbo ? A.btnOn : A.btn} icon="flash" size={u(26)} dark={turbo} onPress={() => setTurbo((t) => !t)} label="Turbo" selected={turbo} />
-          <Text style={[box(SPIN_C.x + 94 - 44, SPIN_C.y + 26, 156, 18), styles.btnLabel, { fontSize: u(10.5), color: 'rgba(255,243,220,0.7)' }]} pointerEvents="none">
-            {autoLeft > 0 ? 'Auto · tap to stop' : turbo ? 'Auto · Turbo ON' : 'Auto · Turbo'}
+          <RoundButton style={round(near)} img={autoLeft > 0 ? A.autoOn : A.auto} onPress={() => (autoLeft > 0 ? setAutoLeft(0) : !busy && setAutoOpen(true))} label="Auto spin" />
+          <Text style={[box(U_W / 2 + near - 40, spinY + btn / 2 + 2, 80, 18), styles.btnLabel, { fontSize: u(11), color: autoLeft > 0 ? GOLD : 'rgba(255,243,220,0.8)' }]} pointerEvents="none">
+            {autoLeft > 0 ? 'Stop' : 'Auto'}
+          </Text>
+          <RoundButton style={round(far)} img={turbo ? A.turboOn : A.turbo} onPress={() => setTurbo((t) => !t)} label="Turbo" selected={turbo} />
+          <Text style={[box(U_W / 2 + far - 40, spinY + btn / 2 + 2, 80, 18), styles.btnLabel, { fontSize: u(11), color: turbo ? GOLD : 'rgba(255,243,220,0.8)' }]} pointerEvents="none">
+            {turbo ? 'Turbo ON' : 'Turbo'}
           </Text>
 
           {big ? (
-            <View style={[box(0, 230, U_W, 400), styles.center]} pointerEvents="none">
-              <View style={[styles.bigBack, { width: u(360), height: u(170), borderRadius: u(85) }]} />
-              <CoinShower w={u(U_W)} h={u(400)} progress={shower} />
-              <Text style={[styles.bigTitle, { fontSize: u(42) }]}>{big.title}</Text>
-              <Text style={[styles.bigAmount, { fontSize: u(34) }]}>{money(big.amount)}</Text>
-              {big.note ? <Text style={[styles.bigNote, { fontSize: u(13), marginTop: u(4) }]}>{big.note}</Text> : null}
+            <View style={box(0, T - 150, U_W, 440)} pointerEvents="none">
+              <LinearGradient colors={['rgba(20,4,0,0)', 'rgba(20,4,0,0.8)', 'rgba(20,4,0,0.8)', 'rgba(20,4,0,0)']} locations={[0, 0.3, 0.72, 1]} style={styles.fill} />
+              <Mover clocks={show} tracks={BIG_RAYS} box={box(-4, 10, 420, 420)}>
+                <Image source={RAYS} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+              </Mover>
+              <View style={[styles.fill, { overflow: 'hidden' }]}>
+                {rain.map((c, i) => (
+                  <Mover key={i} clocks={show} tracks={c.tracks} box={c.box}>
+                    <Image source={PIECE} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+                  </Mover>
+                ))}
+              </View>
+              <Mover clocks={show} tracks={BIG_POP} box={box(0, 0, U_W, 440)}>
+                <View style={[styles.fill, styles.center]}>
+                  <Image source={TITLES[big.title]} style={{ width: u(350), height: u(91) }} resizeMode="contain" fadeDuration={0} accessibilityLabel={big.title} />
+                  <Text style={[styles.bigAmount, { fontSize: u(40), marginTop: u(2) }]}>{money(big.amount)}</Text>
+                  {big.note ? <Text style={[styles.bigNote, { fontSize: u(13), marginTop: u(4) }]}>{big.note}</Text> : null}
+                </View>
+              </Mover>
             </View>
           ) : null}
         </View>
@@ -699,29 +861,29 @@ function Pic({ source, style }: { source: ImageSourcePropType; style: object }) 
   );
 }
 
-function RoundButton({ style, img, icon, size, onPress, label, dark, selected }: { style: object; img: ImageSourcePropType; icon: React.ComponentProps<typeof MaterialCommunityIcons>['name']; size: number; onPress: () => void; label: string; dark?: boolean; selected?: boolean }) {
+/** A copper button; its sign is struck in the picture. */
+function RoundButton({ style, img, onPress, label, selected }: { style: object; img: ImageSourcePropType; onPress: () => void; label: string; selected?: boolean }) {
   return (
-    <Pressable onPress={withTapSound(onPress)} style={style} accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }}>
+    <Pressable onPress={withTapSound(onPress)} style={style} hitSlop={4} accessibilityRole="button" accessibilityLabel={label} accessibilityState={selected === undefined ? undefined : { selected }}>
       <Image source={img} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
-      <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
-        <MaterialCommunityIcons name={icon} size={size} color={dark ? '#2A1600' : '#FFE9A8'} />
-      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#100602' },
+  root: { flex: 1, backgroundColor: '#140805' },
+  machine: { backgroundColor: SKY, overflow: 'hidden' },
   bg: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
   fill: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
+  shade: { position: 'absolute', left: 0, top: '-30%', width: '100%', height: '160%' },
   center: { alignItems: 'center', justifyContent: 'center' },
-  header: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 8, zIndex: 3, backgroundColor: 'rgba(30,12,4,0.82)', borderBottomWidth: 1, borderBottomColor: 'rgba(255,200,58,0.3)' },
+  header: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 8, zIndex: 3, paddingBottom: 8 },
   headBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(50,22,8,0.9)', borderWidth: 1, borderColor: 'rgba(255,200,58,0.55)' },
   deposit: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: 'rgba(80,36,10,0.9)', borderWidth: 1.2, borderColor: 'rgba(255,200,58,0.7)' },
   depositText: { color: GOLD, fontWeight: '800', fontSize: 13 },
   help: { borderRadius: 20, backgroundColor: 'rgba(40,16,4,0.85)', borderWidth: 1.2, borderColor: 'rgba(255,200,58,0.8)', alignItems: 'center', justifyContent: 'center' },
   helpText: { color: GOLD, fontWeight: '900' },
-  plate: { position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  plate: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   winLabel: { color: GOLD, fontWeight: '900', letterSpacing: 1.5, textShadowColor: '#000', textShadowRadius: 4 },
   winValue: { color: '#FFFFFF', fontWeight: '900', textShadowColor: '#000', textShadowRadius: 4 },
   balLabel: { color: 'rgba(255,214,120,0.9)', fontWeight: '800', fontStyle: 'italic' },
@@ -733,9 +895,7 @@ const styles = StyleSheet.create({
   reelWin: { color: '#FFE27A', fontWeight: '900', textShadowColor: '#000', textShadowRadius: 8, textShadowOffset: { width: 0, height: 2 } },
   badge: { paddingHorizontal: 20, paddingVertical: 4, borderRadius: 26, backgroundColor: 'rgba(90,10,40,0.92)', borderWidth: 2, borderColor: '#FFD23A' },
   badgeText: { color: '#FFE27A', fontWeight: '900', textShadowColor: '#000', textShadowRadius: 5 },
-  bigBack: { position: 'absolute', backgroundColor: 'rgba(20,6,0,0.72)', shadowColor: '#000', shadowOpacity: 0.9, shadowRadius: 30, shadowOffset: { width: 0, height: 0 } },
-  bigTitle: { color: GOLD, fontWeight: '900', letterSpacing: 4, textShadowColor: '#5A2A00', textShadowRadius: 10 },
-  bigAmount: { color: '#FFFFFF', fontWeight: '900', textShadowColor: '#000', textShadowRadius: 8 },
+  bigAmount: { color: '#FFF1B0', fontWeight: '900', textShadowColor: '#5A1A00', textShadowRadius: 10, textShadowOffset: { width: 0, height: 2 } },
   bigNote: { color: 'rgba(255,243,220,0.85)', fontWeight: '800', letterSpacing: 0.5, textShadowColor: '#000', textShadowRadius: 6 },
   toast: { position: 'absolute', alignSelf: 'center', top: '46%', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.86)', borderWidth: 1, borderColor: 'rgba(255,200,58,0.6)', maxWidth: '86%', zIndex: 5 },
   toastText: { color: INK, fontSize: 14, fontWeight: '800', textAlign: 'center' },

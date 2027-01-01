@@ -34,7 +34,7 @@ function coin(id, label, tier, { size = 15, glow = false, sub = null } = {}) {
     width: S,
     height: S,
     scale: 3,
-    out: `assets/garuda/coin-${id}.webp`,
+    out: `scripts/art/garuda/drawn/coin-${id}.webp`,
     quality: 92,
     svg: () =>
       L.svg(

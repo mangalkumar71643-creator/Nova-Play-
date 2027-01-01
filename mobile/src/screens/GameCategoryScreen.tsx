@@ -196,7 +196,13 @@ export default function GameCategoryScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'GameCategory'>>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { coins } = useGameState();
+  const { coins, refreshWallet } = useGameState();
+  // Back from a game (maybe in the middle of a round): the balance is read again, as on Home.
+  useFocusEffect(
+    useCallback(() => {
+      refreshWallet().catch(() => {});
+    }, [refreshWallet])
+  );
   const requested = route.params?.categoryId;
   const startId = requested && CATEGORY_IDS.includes(requested) ? requested : CATEGORY_IDS[0];
   const [hotIds, setHotIds] = useState<GameId[]>(DEFAULT_HOT);

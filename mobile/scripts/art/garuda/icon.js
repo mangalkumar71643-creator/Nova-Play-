@@ -1,7 +1,7 @@
 // The Home-screen tile of Garuda Gold, in the look of the older painted tiles (built with ../tiles/_kit.js): the owner's golden
 // Garuda (the game's hero.webp) big in front of the temple at sunset, a golden sunburst behind it, the game's ruby and its
-// 500x multiplier coin, coins and sparkles; "GARUDA" and "GOLD" in 3D gold letters. Build scene, symbols and coins first
-// (and owner_hero.py for the Garuda).
+// 500x multiplier coin, coins and sparkles; "GARUDA" and "GOLD" in 3D gold letters. The pictures come from b3d/ (and owner_hero.py
+// for the Garuda).
 const K = require('../tiles/_kit');
 const { f2 } = K;
 
@@ -21,7 +21,7 @@ function scene() {
     `<filter id="ggDrop" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity="0.6"/></filter>`;
   const hero = `<image href="${img('hero')}" x="${f2(HERO.x)}" y="${f2(HERO.y)}" width="${f2(HERO.w)}" height="${f2(HERO.h)}" preserveAspectRatio="none"/>`;
   const body = `
-    <image href="${img('scene')}" x="-84" y="-14" width="340" height="248" preserveAspectRatio="none"/>
+    <image href="${img('scene')}" x="-29.5" y="-76" width="230" height="223" preserveAspectRatio="none"/>
     <rect width="${K.W}" height="${K.H}" fill="#3a0a06" opacity="0.3"/>
     ${glowBack.body}${burst.body}${glowHalo.body}
     ${K.bokeh([[16, 20, 2, '#fff3b0', 0.8], [156, 24, 2.2, '#fff3b0', 0.8], [26, 64, 1.5, '#fff', 0.7], [146, 62, 1.5, '#fff', 0.7]])}
