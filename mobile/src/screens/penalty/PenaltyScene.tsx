@@ -34,7 +34,7 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const wait = (s: number) => new Promise<void>((r) => setTimeout(r, s * 1000));
 
 // ---- tables that jump from picture to picture ----
-const SNAP = 0.0004;
+const SNAP = 0.000001; // so short that no frame ever falls between two pictures
 /** The moments of a table that keeps each value until the next one comes. */
 function jumps(at: readonly number[], end: number): number[] {
   const out = [at[0]];
@@ -321,7 +321,13 @@ export const PenaltyScene = memo(
     return (
       <View style={{ position: 'absolute', ...all }}>
         <Image source={STADIUM} style={{ position: 'absolute', ...all }} resizeMode="stretch" fadeDuration={0} />
-        {NETS.map((n, i) => (shot?.zone === i && goal ? <Net key={i} clocks={clocks} zone={i} S={S} /> : <Image key={`n${i}`} source={n.img} style={styles.ready} fadeDuration={0} />))}
+        {NETS.map((n, i) =>
+          shot?.zone === i && goal ? (
+            <Net key={i} clocks={clocks} zone={i} S={S} />
+          ) : (
+            <Image key={`n${i}`} source={n.img} style={[styles.ready, { width: n.box[2] * 3 * S, height: n.box[3] * S }]} fadeDuration={0} />
+          ),
+        )}
         {behind}
         <Mover clocks={clocks} tracks={FRESH} box={all}>
           <BallShade clocks={clocks} go={go} S={S} />
@@ -361,6 +367,6 @@ export const StillBall = memo(function StillBall({ size }: { size: number }) {
 });
 
 const styles = StyleSheet.create({
-  // loaded and waiting, so that it is there the moment the ball hits the net
-  ready: { position: 'absolute', width: 1, height: 1, opacity: 0 },
+  // loaded (at the size it will have) and waiting, so that it is there the moment the ball hits the net
+  ready: { position: 'absolute', left: 0, top: 0, opacity: 0 },
 });
