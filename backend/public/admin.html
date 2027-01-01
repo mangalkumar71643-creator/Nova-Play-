@@ -433,14 +433,6 @@
   .verify-btn { font-size: 12px; padding: 3px 10px; min-height: 30px; }
   .verify-ok { color: var(--green); font-weight: 700; }
   .verify-bad { color: var(--red); font-weight: 700; }
-  .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; flex-wrap: wrap; }
-  .pagination:empty { display: none; }
-  .pagination-info { font-size: 13px; color: var(--text-muted); }
-  .pagination-controls { display: flex; align-items: center; gap: 5px; }
-  .page-btn { min-width: 38px; height: 38px; border-radius: 11px; border: 1px solid var(--border); background: var(--surface-alt); color: var(--text-secondary); font-size: 13.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-  .page-btn.active { background: rgb(var(--a)); color: var(--ink); border-color: transparent; }
-  .page-btn:disabled { opacity: 0.35; cursor: default; }
-  .page-ellipsis { color: var(--text-muted); font-size: 13px; padding: 0 4px; }
   .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
   .form-row > * { flex: 1; min-width: 150px; }
   .form-row > .btn { min-width: 0; }
@@ -1185,14 +1177,14 @@
             <button class="btn secondary" id="wdRefresh" style="flex:0 0 auto;">Refresh</button>
           </div>
           <div class="wd-bulk" id="wdBulk" style="display:none;">
-            <label class="wd-check"><input type="checkbox" id="wdSelectAll" /> <span>Select all safe ones on this page</span></label>
+            <label class="wd-check"><input type="checkbox" id="wdSelectAll" /> <span>Select all safe ones shown</span></label>
             <span class="item-meta" id="wdSelectedInfo" style="margin:0;">Nothing selected</span>
             <button class="btn" id="wdBulkPay" disabled>Pay selected</button>
             <button class="btn danger" id="wdBulkReject" disabled>Reject selected</button>
           </div>
           <div class="item-meta" id="wdTotals" style="margin:4px 0 10px;"></div>
           <div id="wdList"></div>
-          <div class="pagination" id="wdPagination"></div>
+          <div class="list-end" id="wdEnd"></div>
         </div>
       </div>
 
@@ -1320,14 +1312,18 @@
           </div>
           <div class="item-meta" id="ddTotals" style="margin:4px 0 10px;"></div>
           <div id="ddList"></div>
-          <div class="pagination" id="ddPagination"></div>
+          <div class="list-end" id="ddEnd"></div>
         </div>
       </div>
 
       <div class="panel" id="panel-deposits">
         <h1 class="page-title">Deposits</h1>
-        <div class="page-sub">The full deposit history with every detail (who, how much, when, which company, UTR), how many people deposited before, plus the tracker to find any deposit and take back test money.</div>
-        <div class="card f-list">
+        <div class="page-sub">The full deposit history with every detail (who, how much, when, which company, UTR), and how many people deposited before. <b>Deposit tools</b>: find any one deposit, check UPI deposits, and take back test money.</div>
+        <div class="rr-tabs" id="depositsTabs">
+          <button type="button" class="rr-tab active" data-rr="list" aria-pressed="true">All deposits</button>
+          <button type="button" class="rr-tab" data-rr="tools" aria-pressed="false">Deposit tools</button>
+        </div>
+        <div class="card f-list" data-rr-page="list">
           <div class="card-head"><h2 class="h-ic"><i data-ic="history"></i>Deposit history</h2><button class="btn secondary small" id="dhRefresh">Refresh</button></div>
           <div class="item-meta" style="margin:-6px 0 12px;">Every deposit that came in, newest first, with who paid, how much, which company, the UTR and deposit number, and whether it was that player's 1st, 2nd, 3rd... deposit. The numbers below count real money that was credited (pending, failed and taken-back deposits are counted separately). Times are shown in India time.</div>
           <div class="stat-grid" id="dhStats"></div>
@@ -1360,8 +1356,9 @@
           </div>
           <div class="item-meta" id="dhTotals" style="margin:10px 0;"></div>
           <div id="dhList"></div>
-          <div class="pagination" id="dhPagination"></div>
+          <div class="list-end" id="dhEnd"></div>
         </div>
+        <div data-rr-page="tools" hidden>
         <div class="card f-form">
           <div class="card-head"><h2 class="h-ic"><i data-ic="search"></i>Deposit tracker</h2></div>
           <div class="item-meta" style="margin:-6px 0 12px;">Find any deposit by its deposit number (shown to the player with each deposit, e.g. NP… ), its UTR, or the player's UID. "Check with RupayEx" asks RupayEx about that payment right now: if RupayEx says the money was paid but the player's balance didn't get it, it is credited there and then. If RupayEx says it wasn't paid, the money never reached us.</div>
@@ -1393,6 +1390,7 @@
             <button class="btn secondary" id="balanceAuditBtn">Check balances</button>
           </div>
           <div id="balanceAuditList"></div>
+        </div>
         </div>
       </div>
 
@@ -2783,9 +2781,9 @@
     dashboard: function () { loadDashboard(); activeGamePollInterval = setInterval(dashTick, 60000); },
     users: function () { allPlayers.reload(); loadMoneyRecent(); loadResetRequests(); },
     transactions: loadWithdrawals,
-    'withdraw-desk': function () { loadWithdrawDesk(1); },
-    'deposit-desk': function () { loadDepositDesk(1); },
-    deposits: function () { loadDepositHistory(1); loadUpiDeposits(); },
+    'withdraw-desk': function () { loadWithdrawDesk(); },
+    'deposit-desk': function () { loadDepositDesk(); },
+    deposits: function () { loadDepositHistory(); loadUpiDeposits(); },
     sunpay: function () { loadSunpay(); },
     problems: function () { if (!probKeep) probView = 'open'; probKeep = false; loadProblems(); },
     'player-report': function () { if (document.getElementById('prUid').value.trim()) loadPlayerReport(); },
@@ -3253,16 +3251,108 @@
     }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); return false; });
   }
 
-  // A list of players that grows by itself: the next ones come when its end is near, so there are no page numbers.
-  var LIST_STEP = 20;
+  // A list that grows by itself: the next rows come when its end is near, so there are no page numbers. o:
+  //   box, end: ids of the list and of the line under it; into: where in the box the rows go (the box itself when left out)
+  //   step: rows at a time; max: the most rows the server gives at once (only for refresh)
+  //   load(page, size) gives { rows, total }; draw(total): what a new list starts with; html(row)
+  //   one, many: 'player', 'players'; shown(r, fresh): after each batch
+  function growingList(o) {
+    var box = document.getElementById(o.box), end = document.getElementById(o.end);
+    var rows = [], page = 0, total = 0, busy = false, run = 0, keep = false, fresh = true;
+    var near = new IntersectionObserver(function (seen) {
+      if (!busy && seen.some(function (x) { return x.isIntersecting; })) ask(page + 1, o.step, fresh);
+    }, { root: document.body, rootMargin: '0px 0px 900px 0px' });
+    function has(id) { return rows.some(function (r) { return r.id === id; }); }
+    // Looks again whether the end is near: also right after a batch that did not fill the screen.
+    function watch() {
+      near.unobserve(end);
+      var more = page * o.step < total;
+      end.textContent = !total ? '' : more ? 'Loading more ' + o.many + '…' : total === 1 ? '1 ' + o.one : 'All ' + total + ' ' + o.many + ' shown';
+      if (more) near.observe(end);
+    }
+    // The card at the top of the screen and the ones after it, to put the list back there after all rows were asked again.
+    function place() {
+      var edge = document.querySelector('.topbar').getBoundingClientRect().bottom;
+      for (var i = 0; i < box.children.length && i < rows.length; i++) {
+        var r = box.children[i].getBoundingClientRect();
+        if (r.bottom > edge) return i || r.top < edge ? { ids: rows.slice(i).map(function (x) { return x.id; }), y: r.top } : null;
+      }
+      return null;
+    }
+    function putBack(at) {
+      var id = at.ids.filter(has)[0];
+      if (id === undefined) return;
+      var i = rows.map(function (r) { return r.id; }).indexOf(id);
+      document.body.scrollTop += box.children[i].getBoundingClientRect().top - at.y;
+    }
+    function ask(from, size, clear, again) {
+      var mine = run;
+      busy = true;
+      near.unobserve(end);
+      if (!again) end.textContent = clear ? 'Loading…' : 'Loading more ' + o.many + '…';
+      o.load(from, size).then(function (r) {
+        if (mine !== run) return;
+        busy = false;
+        var less = !clear && r.total < total, at = again ? place() : null;
+        total = r.total;
+        page = from - 1 + size / o.step;
+        if (clear) { fresh = false; rows = []; box.innerHTML = o.draw(total); }
+        // A new row on top moves everyone one place down: what is already in the list is not added twice.
+        var more = r.rows.filter(function (x) { return !has(x.id); });
+        rows = rows.concat(more);
+        if (more.length) (o.into ? box.querySelector(o.into) : box).insertAdjacentHTML('beforeend', more.map(o.html).join(''));
+        if (o.shown) o.shown(r, clear);
+        if (at) putBack(at);
+        // Rows that left the list moved the others up: everything is asked again, so that nobody is skipped.
+        if (less && o.max) list.refresh(); else watch();
+      }).catch(function (err) {
+        if (mine !== run) return;
+        busy = false;
+        if (err.authError) { doLogout(); return; }
+        end.innerHTML = escapeHtml(err.message) + '<br/><button type="button" class="btn secondary small" style="margin-top:10px;">Try again</button>';
+        end.querySelector('button').addEventListener('click', function () { ask(from, size, clear, again); });
+      });
+    }
+    var list = {
+      many: o.many,
+      rows: function () { return rows; },
+      find: function (id) { return rows.filter(function (r) { return r.id === id; })[0]; },
+      // From the first row again. After "Back to the …" the list is left as it was.
+      reload: function () {
+        if (keep) { keep = false; watch(); return; }
+        run++; page = 0; fresh = true;
+        ask(1, o.step, true);
+      },
+      // The same rows as they are now (one was paid, closed, hidden…), at the same place.
+      refresh: function () {
+        if (fresh) { list.reload(); return; }
+        run++;
+        ask(1, Math.min(Math.floor(o.max / o.step), Math.max(1, page)) * o.step, true, true);
+      },
+      // One row is gone. Everyone after it moves one place up, so the last batch is asked again (nobody is skipped).
+      remove: function (row) {
+        rows = rows.filter(function (x) { return x !== row; });
+        run++;
+        busy = false;
+        if (page * o.step < total) page = Math.max(0, page - 1);
+        total--;
+        if (total) watch(); else list.reload();
+        return total;
+      },
+      keepOnce: function () { keep = true; }
+    };
+    return list;
+  }
+
+  // ---------- Players ----------
   var listReturn = null; // the list (and how far down) a Player Report was opened from
   function playersList(tab, tableId, endId, searchText, countId) {
-    var box = document.getElementById(tableId), end = document.getElementById(endId);
-    var users = [], page = 0, total = 0, busy = false, run = 0, keep = false, fresh = true;
-    var near = new IntersectionObserver(function (seen) {
-      if (seen.some(function (x) { return x.isIntersecting; })) next();
-    }, { root: document.body, rootMargin: '0px 0px 900px 0px' });
-    function byId(id) { return users.filter(function (u) { return u.id === id; })[0]; }
+    var box = document.getElementById(tableId);
+    function search() { return searchText ? searchText() : ''; }
+    function showCount(total) {
+      var el = countId && !search() ? document.getElementById(countId) : null;
+      if (el) { el.textContent = total; el.hidden = false; }
+    }
     function rowHtml(u) {
       var name = [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Unnamed';
       return '<tr data-row="' + u.id + '">' +
@@ -3276,49 +3366,19 @@
         '</tr>' +
         '<tr class="detail-row" data-detail="' + u.id + '" style="display:none;"><td colspan="5"></td></tr>';
     }
-    // Looks again whether the end is near: also right after a batch that did not fill the screen.
-    function watch() {
-      near.unobserve(end);
-      var more = page * LIST_STEP < total;
-      end.textContent = !total ? '' : more ? 'Loading more players…' : total === 1 ? '1 player' : 'All ' + total + ' players shown';
-      if (more) near.observe(end);
-    }
-    function showCount() {
-      var el = countId && !(searchText && searchText()) ? document.getElementById(countId) : null;
-      if (el) { el.textContent = total; el.hidden = false; }
-    }
-    function next() {
-      if (busy) return;
-      busy = true;
-      near.unobserve(end);
-      var mine = run, search = searchText ? searchText() : '';
-      end.textContent = page ? 'Loading more players…' : 'Loading…';
-      api('/admin/users?page=' + (page + 1) + '&pageSize=' + LIST_STEP + (search ? '&search=' + encodeURIComponent(search) : '')).then(function (r) {
-        if (mine !== run) return;
-        busy = false;
-        if (fresh) {
-          fresh = false;
-          users = [];
-          box.innerHTML = r.total
-            ? '<table><thead><tr><th>ID</th><th>Player</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table>'
-            : '<div class="empty">No players found.</div>';
-        }
-        page++;
-        total = r.total;
-        // Somebody who joined meanwhile moves everyone one place down: who is already in the list is not added twice.
-        var more = r.users.filter(function (u) { return !byId(u.id); });
-        users = users.concat(more);
-        if (more.length) box.querySelector('tbody').insertAdjacentHTML('beforeend', more.map(rowHtml).join(''));
-        showCount();
-        watch();
-      }).catch(function (err) {
-        if (mine !== run) return;
-        busy = false;
-        if (err.authError) { doLogout(); return; }
-        end.innerHTML = escapeHtml(err.message) + '<br/><button type="button" class="btn secondary small" style="margin-top:10px;">Try again</button>';
-        end.querySelector('button').addEventListener('click', next);
-      });
-    }
+    var list = growingList({
+      box: tableId, end: endId, into: 'tbody', step: 20, one: 'player', many: 'players',
+      load: function (page, size) {
+        return api('/admin/users?page=' + page + '&pageSize=' + size + (search() ? '&search=' + encodeURIComponent(search()) : '')).then(function (r) { return { rows: r.users, total: r.total }; });
+      },
+      draw: function (total) {
+        return total
+          ? '<table><thead><tr><th>ID</th><th>Player</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table>'
+          : '<div class="empty">No players found.</div>';
+      },
+      html: rowHtml,
+      shown: function (r) { showCount(r.total); }
+    });
     // A change of one player is shown in their row, the list stays where it is.
     function changed(u, now) {
       Object.assign(u, now);
@@ -3327,18 +3387,10 @@
       row.nextElementSibling.remove();
       row.outerHTML = rowHtml(u);
     }
-    // A deleted player's row goes. Everyone after it moves one place up, so the last batch is asked again (nobody is skipped).
     function gone(u) {
       var row = box.querySelector('[data-row="' + u.id + '"]');
       if (row) { row.nextElementSibling.remove(); row.remove(); }
-      users = users.filter(function (x) { return x !== u; });
-      run++;
-      busy = false;
-      if (page * LIST_STEP < total) page = Math.max(0, page - 1);
-      total--;
-      if (!total) { list.reload(); return; }
-      showCount();
-      watch();
+      showCount(list.remove(u));
       if (tab === 'dashboard') dashTick();
     }
     function save(u, path, body) {
@@ -3347,7 +3399,7 @@
     }
     box.addEventListener('click', function (e) {
       var b = e.target.closest('button'), row = e.target.closest('[data-row], [data-detail]');
-      var u = b && row ? byId(row.getAttribute('data-row') || row.getAttribute('data-detail')) : null;
+      var u = b && row ? list.find(row.getAttribute('data-row') || row.getAttribute('data-detail')) : null;
       if (!u) return;
       if (b.hasAttribute('data-view')) {
         // The player's whole account: wallet, bets by game, deposits, withdrawals and checks.
@@ -3370,15 +3422,6 @@
         askDeletePlayer(u.id).then(function (done) { b.disabled = false; if (done) gone(u); });
       }
     });
-    var list = {
-      // From the first player again. After "Back to the players" the list is left as it was.
-      reload: function () {
-        if (keep) { keep = false; watch(); return; }
-        run++; page = 0; busy = false; fresh = true;
-        next();
-      },
-      keepOnce: function () { keep = true; }
-    };
     return list;
   }
   var newestPlayers = playersList('dashboard', 'dashboardUsersTable', 'dashboardUsersEnd');
@@ -3399,34 +3442,6 @@
     var isOpen = row.style.display !== 'none';
     container.querySelectorAll('.detail-row').forEach(function (r) { r.style.display = 'none'; });
     if (!isOpen) { row.querySelector('td').innerHTML = html; row.style.display = ''; }
-  }
-
-  function renderPagination(containerId, page, pageCount, total, pageSize, onPage) {
-    var el = document.getElementById(containerId);
-    if (!el) return;
-    if (total === 0) { el.innerHTML = ''; return; }
-    var start = (page - 1) * pageSize + 1;
-    var end = Math.min(page * pageSize, total);
-    var buttons = '';
-    buttons += '<button class="page-btn" ' + (page === 1 ? 'disabled' : '') + ' data-page="' + (page - 1) + '">‹</button>';
-    var pages = [];
-    for (var i = 1; i <= pageCount; i++) {
-      if (i === 1 || i === pageCount || Math.abs(i - page) <= 1) pages.push(i);
-      else if (pages[pages.length - 1] !== '…') pages.push('…');
-    }
-    pages.forEach(function (p) {
-      if (p === '…') buttons += '<span class="page-ellipsis">…</span>';
-      else buttons += '<button class="page-btn ' + (p === page ? 'active' : '') + '" data-page="' + p + '">' + p + '</button>';
-    });
-    buttons += '<button class="page-btn" ' + (page === pageCount ? 'disabled' : '') + ' data-page="' + (page + 1) + '">›</button>';
-
-    el.innerHTML =
-      '<div class="pagination-info">' + start + ' to ' + end + ' of ' + total + '</div>' +
-      '<div class="pagination-controls">' + buttons + '</div>';
-
-    el.querySelectorAll('[data-page]').forEach(function (btn) {
-      btn.addEventListener('click', function () { onPage(Number(btn.getAttribute('data-page'))); });
-    });
   }
 
   // ---------- Transactions (withdrawals) ----------
@@ -3588,8 +3603,8 @@
 
 
   // ---------- Withdraw Desk ----------
-  var wdBucket = 'action', wdPage = 1, wdRows = [], wdLive = 'rupayex', wdSelected = {};
-  var WD_SIZE = 25;
+  var wdBucket = 'action', wdLive = 'rupayex', wdSelected = {};
+  var wdPaying = false; // several are being paid or rejected right now
   var WD_HELP = {
     action: 'These are waiting for YOU. Nothing has been sent yet. Check the red warnings, then pay, pay by hand, or reject.',
     sent: 'Already sent to a payment company, which is paying the player. The page checks them by itself; use the buttons only if it stays stuck.',
@@ -3645,8 +3660,8 @@
       sentLine + (waiting || w.status === 'COMPLETED' ? bank : '') + flags +
       '<div class="item-actions">' + actions + '</div></div></div>';
   }
-  function wdQuery(page) {
-    var qs = '?bucket=' + wdBucket + '&page=' + page + '&pageSize=' + WD_SIZE;
+  function wdQuery(page, size) {
+    var qs = '?bucket=' + wdBucket + '&page=' + page + '&pageSize=' + size;
     var period = document.getElementById('wdPeriod').value, gw = document.getElementById('wdGatewayFilter').value, q = document.getElementById('wdQuery').value.trim();
     if (wdBucket !== 'action' && wdBucket !== 'sent') qs += '&period=' + period;
     if (gw) qs += '&gateway=' + encodeURIComponent(gw);
@@ -3656,20 +3671,18 @@
   function wdUpdateSelection() {
     var ids = Object.keys(wdSelected).filter(function (k) { return wdSelected[k]; });
     var total = 0;
-    wdRows.forEach(function (w) { if (wdSelected[w.id]) total += w.amount - w.fee; });
+    wdList.rows().forEach(function (w) { if (wdSelected[w.id]) total += w.amount - w.fee; });
     document.getElementById('wdSelectedInfo').textContent = ids.length ? ids.length + ' selected · ' + fmtMoney(total) + ' to send' : 'Nothing selected';
-    document.getElementById('wdBulkPay').disabled = !ids.length || wdLive === 'off';
+    document.getElementById('wdBulkPay').disabled = wdPaying || !ids.length || wdLive === 'off';
     document.getElementById('wdBulkPay').textContent = ids.length ? 'Pay ' + ids.length + ' with ' + (GW_NAMES[wdLive] || 'gateway') : 'Pay selected';
-    document.getElementById('wdBulkReject').disabled = !ids.length;
+    document.getElementById('wdBulkReject').disabled = wdPaying || !ids.length;
+    // Ones that came in while scrolling are never ticked by themselves: "Select all" is off again until they are.
+    var open = Array.prototype.slice.call(document.querySelectorAll('#wdList .wd-pick:not([disabled])'));
+    document.getElementById('wdSelectAll').checked = open.length > 0 && open.every(function (cb) { return cb.checked; });
   }
-  function loadWithdrawDesk(page) {
-    wdPage = page || 1;
-    var tabs = document.querySelectorAll('#wdTabs .wd-tab');
-    tabs.forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-bucket') === wdBucket); });
-    document.getElementById('wdHelp').textContent = WD_HELP[wdBucket];
-    document.getElementById('wdPeriod').style.display = (wdBucket === 'action' || wdBucket === 'sent') ? 'none' : '';
-    document.getElementById('wdBulk').style.display = wdBucket === 'action' ? '' : 'none';
-    api('/admin/payment-gateways').then(function (v) { wdLive = v && v.choice ? v.choice.payout : 'rupayex'; }).catch(function () {}).then(function () {
+  // Who pays withdrawals now, its balance and the automatic payout.
+  function wdPayer() {
+    return api('/admin/payment-gateways').then(function (v) { wdLive = v && v.choice ? v.choice.payout : 'rupayex'; }).catch(function () {}).then(function () {
       wdAutoLoad();
       var balEl = document.getElementById('wdGateway');
       if (wdLive === 'off') balEl.textContent = 'Payouts are switched off in Payment Gateways: every withdrawal has to be paid by hand (Paid by hand + UTR).';
@@ -3677,8 +3690,16 @@
         var nm = GW_NAMES[wdLive] || wdLive;
         balEl.innerHTML = 'Payer for withdrawals: <b>' + nm + '</b>. ' + (!b.configured ? 'No API keys yet (Settings → keys).' : b.balance != null ? 'Its balance: <b>' + fmtMoney(b.balance) + '</b> — keep this above what you pay out plus the company fee.' : 'Balance unavailable: ' + escapeHtml(b.error || ''));
       }).catch(function () {});
-      return api('/admin/withdraw-desk' + wdQuery(wdPage));
-    }).then(function (r) {
+    });
+  }
+  var wdList = growingList({
+    box: 'wdList', end: 'wdEnd', step: 25, max: 500, one: 'withdrawal', many: 'withdrawals',
+    load: function (page, size) {
+      return (page === 1 ? wdPayer() : Promise.resolve()).then(function () { return api('/admin/withdraw-desk' + wdQuery(page, size)); });
+    },
+    draw: function (total) { return total ? '' : '<div class="empty">' + (wdBucket === 'action' ? '✅ Nothing is waiting for you.' : 'No withdrawals here.') + '</div>'; },
+    html: wdCardHtml,
+    shown: function (r, fresh) {
       var m = r.summary;
       document.getElementById('wdStats').innerHTML =
         statCardHtml('alert', 'Need my action', String(m.needCount), fmtMoney(m.needAmount) + (m.oldestWaiting ? ' · oldest waiting ' + wdAgo(m.oldestWaiting) : ' · all clear')) +
@@ -3687,14 +3708,17 @@
         statCardHtml('ban', 'Rejected today', String(m.rejectedTodayCount), fmtMoney(m.rejectedTodayAmount) + ' refunded', 'gift');
       document.getElementById('wdCountAction').textContent = m.needCount;
       document.getElementById('wdCountSent').textContent = m.sentCount;
-      wdRows = r.rows;
       document.getElementById('wdTotals').textContent = r.total + ' withdrawal(s) here, ' + fmtMoney(r.filteredAmount) + ' in all.';
-      document.getElementById('wdList').innerHTML = r.rows.length ? r.rows.map(wdCardHtml).join('') : '<div class="empty">' + (wdBucket === 'action' ? '✅ Nothing is waiting for you.' : 'No withdrawals here.') + '</div>';
-      renderPagination('wdPagination', r.page, r.pageCount, r.total, r.pageSize, loadWithdrawDesk);
-      var live = {}; r.rows.forEach(function (w) { live[w.id] = true; });
-      Object.keys(wdSelected).forEach(function (k) { if (!live[k]) delete wdSelected[k]; });
+      if (fresh) Object.keys(wdSelected).forEach(function (k) { if (!wdList.find(k)) delete wdSelected[k]; });
       wdUpdateSelection();
-    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+    }
+  });
+  function loadWithdrawDesk() {
+    document.querySelectorAll('#wdTabs .wd-tab').forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-bucket') === wdBucket); });
+    document.getElementById('wdHelp').textContent = WD_HELP[wdBucket];
+    document.getElementById('wdPeriod').style.display = (wdBucket === 'action' || wdBucket === 'sent') ? 'none' : '';
+    document.getElementById('wdBulk').style.display = wdBucket === 'action' ? '' : 'none';
+    wdList.reload();
   }
 
   function wdAutoLoad() {
@@ -3720,11 +3744,10 @@
       .catch(function (err) { if (err.authError) doLogout(); else msg.textContent = err.message; })
       .finally(function () { btn.disabled = false; });
   });
-  function wdFind(id) { return wdRows.filter(function (w) { return w.id === id; })[0]; }
   function wdPay(w) { return api('/admin/withdrawals/' + w.id + '/' + wdLive, { method: 'POST', body: JSON.stringify({ account: w.player.account || '' }) }); }
   function wdBulk(kind) {
-    var picked = wdRows.filter(function (w) { return wdSelected[w.id]; });
-    if (!picked.length) return;
+    var picked = wdList.rows().filter(function (w) { return wdSelected[w.id]; });
+    if (!picked.length || wdPaying) return;
     var total = picked.reduce(function (a, w) { return a + (kind === 'pay' ? w.amount - w.fee : w.amount); }, 0);
     var msg = kind === 'pay'
       ? 'Pay ' + picked.length + ' withdrawal(s), ' + fmtMoney(total) + ' in all, with ' + (GW_NAMES[wdLive] || wdLive) + '?\n\nThis sends real money to their banks, one by one. ' + (GW_NAMES[wdLive] || 'The company') + ' takes its own fee out of each.'
@@ -3732,12 +3755,14 @@
     askConfirm(msg).then(function (ok) {
       if (!ok) return;
       var okN = 0, errs = [], i = 0;
-      document.getElementById('wdBulkPay').disabled = true; document.getElementById('wdBulkReject').disabled = true;
+      wdPaying = true;
+      wdUpdateSelection();
       (function next() {
         if (i >= picked.length) {
           wdSelected = {};
+          wdPaying = false;
           showAlert((kind === 'pay' ? 'Sent ' : 'Rejected ') + okN + ' of ' + picked.length + '.' + (errs.length ? '\n\nNot done:\n' + errs.join('\n') : ''));
-          loadWithdrawDesk(wdPage); return;
+          wdList.refresh(); return;
         }
         var w = picked[i++];
         (kind === 'pay' ? wdPay(w) : api('/admin/withdrawals/' + w.id + '/reject', { method: 'POST' }))
@@ -3747,10 +3772,10 @@
     });
   }
   function wdAction(btn) {
-    var act = btn.getAttribute('data-act'), id = btn.getAttribute('data-id'), w = id ? wdFind(id) : null;
-    var done = function () { loadWithdrawDesk(wdPage); };
+    var act = btn.getAttribute('data-act'), id = btn.getAttribute('data-id'), w = id ? wdList.find(id) : null;
+    var done = function () { wdList.refresh(); };
     var fail = function (err) { showAlert(err.message); done(); };
-    if (act === 'player') { openPlayerReport(btn.getAttribute('data-uid')); return; }
+    if (act === 'player') { openPlayerReport(btn.getAttribute('data-uid'), { tab: 'withdraw-desk', list: wdList, top: document.body.scrollTop }); return; }
     if (!w) return;
     var net = Math.round((w.amount - w.fee) * 100) / 100, gwKey = GW_NAMES[w.provider] ? w.provider : null, gwL = gwKey ? GW_NAMES[gwKey] : '';
     if (act === 'pay') {
@@ -3821,18 +3846,16 @@
     var t = e.target.closest('.wd-tab');
     if (!t) return;
     wdBucket = t.getAttribute('data-bucket'); wdSelected = {};
-    document.getElementById('wdSelectAll').checked = false;
-    loadWithdrawDesk(1);
+    loadWithdrawDesk();
   });
-  ['wdPeriod', 'wdGatewayFilter'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadWithdrawDesk(1); }); });
-  document.getElementById('wdSearch').addEventListener('click', function () { loadWithdrawDesk(1); });
-  document.getElementById('wdQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadWithdrawDesk(1); });
-  document.getElementById('wdRefresh').addEventListener('click', function () { loadWithdrawDesk(wdPage); });
+  ['wdPeriod', 'wdGatewayFilter'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadWithdrawDesk(); }); });
+  document.getElementById('wdSearch').addEventListener('click', function () { loadWithdrawDesk(); });
+  document.getElementById('wdQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadWithdrawDesk(); });
+  document.getElementById('wdRefresh').addEventListener('click', function () { loadWithdrawDesk(); });
 
 
   // ---------- Deposit Desk ----------
-  var ddBucket = 'stuck', ddPage = 1, ddRows = [];
-  var DD_SIZE = 25;
+  var ddBucket = 'stuck';
   var DD_HELP = {
     stuck: 'The payment page was opened more than 30 minutes ago and nothing was paid. Usually the player just left. "Check & fix" asks the payment company: paid → added to the balance, not paid → closed. Checked one? Tap ✕ to hide its card.',
     hidden: 'Stuck deposits you hid with the ✕ because you checked them. "Bring back" shows one in Stuck again.',
@@ -3874,19 +3897,19 @@
       '<div class="item-meta" data-dd-result style="margin-top:6px;"></div>' +
       (actions ? '<div class="item-actions">' + actions + '</div>' : '') + '</div>';
   }
-  function ddQuery(page) {
-    var qs = '?bucket=' + ddBucket + '&page=' + page + '&pageSize=' + DD_SIZE + '&period=' + document.getElementById('ddPeriod').value;
+  function ddQuery(page, size) {
+    var qs = '?bucket=' + ddBucket + '&page=' + page + '&pageSize=' + size + '&period=' + document.getElementById('ddPeriod').value;
     var m = document.getElementById('ddMethod').value, q = document.getElementById('ddQuery').value.trim();
     if (m && m !== 'all') qs += '&method=' + encodeURIComponent(m);
     if (q) qs += '&q=' + encodeURIComponent(q);
     return qs;
   }
-  function loadDepositDesk(page) {
-    ddPage = page || 1;
-    document.querySelectorAll('#ddTabs .wd-tab').forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-bucket') === ddBucket); });
-    document.getElementById('ddHelp').textContent = DD_HELP[ddBucket];
-    document.getElementById('ddFixAll').style.display = ddBucket === 'stuck' ? '' : 'none';
-    api('/admin/deposit-desk' + ddQuery(ddPage)).then(function (r) {
+  var ddList = growingList({
+    box: 'ddList', end: 'ddEnd', step: 25, max: 500, one: 'deposit', many: 'deposits',
+    load: function (page, size) { return api('/admin/deposit-desk' + ddQuery(page, size)); },
+    draw: function (total) { return total ? '' : '<div class="empty">' + (ddBucket === 'stuck' ? '✅ Nothing is stuck.' : 'No deposits here.') + '</div>'; },
+    html: ddCardHtml,
+    shown: function (r) {
       var m = r.summary, pct = m.players ? (m.allPeople * 100 / m.players).toFixed(1) : '0';
       document.getElementById('ddStats').innerHTML =
         statCardHtml('users', 'People who deposited', String(m.people), m.newPeople + ' first-time · ' + m.returningPeople + ' returning') +
@@ -3898,18 +3921,21 @@
       document.getElementById('ddCountStuck').textContent = m.stuckCount;
       document.getElementById('ddCountFresh').textContent = m.freshCount;
       document.getElementById('ddCountHidden').textContent = m.hiddenCount;
-      ddRows = r.rows;
       document.getElementById('ddTotals').textContent = r.total + ' deposit(s) here, ' + fmtMoney(r.filteredAmount) + ' in all.';
-      document.getElementById('ddList').innerHTML = r.rows.length ? r.rows.map(ddCardHtml).join('') : '<div class="empty">' + (ddBucket === 'stuck' ? '✅ Nothing is stuck.' : 'No deposits here.') + '</div>';
-      renderPagination('ddPagination', r.page, r.pageCount, r.total, r.pageSize, loadDepositDesk);
-    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+    }
+  });
+  function loadDepositDesk() {
+    document.querySelectorAll('#ddTabs .wd-tab').forEach(function (t) { t.classList.toggle('active', t.getAttribute('data-bucket') === ddBucket); });
+    document.getElementById('ddHelp').textContent = DD_HELP[ddBucket];
+    document.getElementById('ddFixAll').style.display = ddBucket === 'stuck' ? '' : 'none';
+    ddList.reload();
   }
   document.getElementById('ddList').addEventListener('click', function (e) {
     var b = e.target.closest('[data-dd-act]');
     if (!b) return;
     var row = b.closest('[data-dd-id]'), id = row.getAttribute('data-dd-id'), act = b.getAttribute('data-dd-act');
     var out = row.querySelector('[data-dd-result]');
-    var done = function (text) { out.textContent = text; setTimeout(function () { loadDepositDesk(ddPage); }, 2500); };
+    var done = function (text) { out.textContent = text; setTimeout(ddList.refresh, 2500); };
     if (act === 'msg') {
       askPrompt('Message to the player about this deposit:', 'Aapka ₹' + b.getAttribute('data-amount') + ' ka UPI deposit (no. ' + b.getAttribute('data-no') + ') abhi confirm nahi hua hai. Agar paisa kat gaya hai to apna UTR number yahan bhej dijiye — hum turant check karke balance jod denge.').then(function (text) {
         if (!text || !text.trim()) return;
@@ -3945,7 +3971,7 @@
         var credited = r.results.filter(function (x) { return x.status === 'COMPLETED'; }).length;
         var closed = r.results.filter(function (x) { return x.status === 'FAILED'; }).length;
         showAlert('Checked ' + r.results.length + ': ' + credited + ' paid and credited, ' + closed + ' not paid and closed, ' + (r.results.length - credited - closed) + ' still open.' + (r.results.length >= 50 ? ' (50 are checked at a time — press again for the rest.)' : ''));
-        loadDepositDesk(1);
+        loadDepositDesk();
       }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); })
         .finally(function () { b.disabled = false; });
     });
@@ -3954,12 +3980,12 @@
     var t = e.target.closest('.wd-tab');
     if (!t) return;
     ddBucket = t.getAttribute('data-bucket');
-    loadDepositDesk(1);
+    loadDepositDesk();
   });
-  ['ddPeriod', 'ddMethod'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadDepositDesk(1); }); });
-  document.getElementById('ddSearch').addEventListener('click', function () { loadDepositDesk(1); });
-  document.getElementById('ddQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadDepositDesk(1); });
-  document.getElementById('ddRefresh').addEventListener('click', function () { loadDepositDesk(ddPage); });
+  ['ddPeriod', 'ddMethod'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadDepositDesk(); }); });
+  document.getElementById('ddSearch').addEventListener('click', function () { loadDepositDesk(); });
+  document.getElementById('ddQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadDepositDesk(); });
+  document.getElementById('ddRefresh').addEventListener('click', function () { loadDepositDesk(); });
 
   // ---------- StockPay UPI deposits (read-only status view) ----------
   var STUCK_AFTER_MS = 30 * 60 * 1000; // a StockPay payment page lives ~30 minutes
@@ -4001,8 +4027,6 @@
   }
 
   // --- Deposit history ---
-  var dhPage = 1;
-  var DH_SIZE = 50;
   var DH_METHODS = { rupayex: 'RupayEx', qopay: 'QO Pay', sunpay: 'SunPay', stockpay_live: 'StockPay (old)', stockpay: 'Test (play money)', 'admin-manual': 'Added by hand' };
   function dhQuery(extra) {
     var q = { period: document.getElementById('dhPeriod').value, method: document.getElementById('dhMethod').value };
@@ -4032,9 +4056,12 @@
       '<div class="rc-ref"><span>' + escapeHtml(method) + '</span><span>No. <b>' + escapeHtml(d.depositNo || '—') + '</b></span><span>UTR <b>' + escapeHtml(d.utr || '—') + '</b></span><span><b>' + d.playerDeposits + '</b> credited, <b>' + fmtMoney(d.playerTotal) + '</b> in all</span></div></div>'
     );
   }
-  function loadDepositHistory(page) {
-    dhPage = page || 1;
-    api('/admin/deposit-history?' + dhQuery({ page: dhPage, pageSize: DH_SIZE })).then(function (r) {
+  var dhList = growingList({
+    box: 'dhList', end: 'dhEnd', step: 25, max: 1000, one: 'deposit', many: 'deposits',
+    load: function (page, size) { return api('/admin/deposit-history?' + dhQuery({ page: page, pageSize: size })); },
+    draw: function (total) { return total ? '' : '<div class="empty">No deposits for these filters.</div>'; },
+    html: dhRowHtml,
+    shown: function (r) {
       var m = r.summary;
       var pct = m.players ? (m.allPeople * 100 / m.players).toFixed(1) : '0';
       document.getElementById('dhStats').innerHTML =
@@ -4046,11 +4073,10 @@
         statCardHtml('wallet', 'All time deposited', fmtMoney(m.allAmount), m.allDeposits + ' deposit(s) by ' + m.allPeople + ' people') +
         statCardHtml('users', 'Players who ever deposited', m.allPeople + ' of ' + m.players, pct + '% of all players') +
         statCardHtml('alert', 'Not credited (this period)', m.pending + ' pending', m.failed + ' failed / taken back');
-      document.getElementById('dhTotals').textContent = 'Showing ' + r.total + ' deposit(s) for these filters. Credited in them: ' + r.filteredCredited + ' deposit(s), ' + fmtMoney(r.filteredAmount) + '.';
-      document.getElementById('dhList').innerHTML = r.rows.length ? r.rows.map(dhRowHtml).join('') : '<div class="empty">No deposits for these filters.</div>';
-      renderPagination('dhPagination', r.page, Math.max(1, Math.ceil(r.total / r.pageSize)), r.total, r.pageSize, loadDepositHistory);
-    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
-  }
+      document.getElementById('dhTotals').textContent = r.total + ' deposit(s) for these filters. Credited in them: ' + r.filteredCredited + ' deposit(s), ' + fmtMoney(r.filteredAmount) + '.';
+    }
+  });
+  function loadDepositHistory() { dhList.reload(); }
   function dhCsvCell(v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function downloadDepositCsv() {
     api('/admin/deposit-history?' + dhQuery({ page: 1, pageSize: 5000 })).then(function (r) {
@@ -4067,10 +4093,10 @@
       if (r.total > r.rows.length) showAlert('The file has the newest ' + r.rows.length + ' of ' + r.total + ' deposits. Narrow the period to get the rest.');
     }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
   }
-  ['dhPeriod', 'dhStatus', 'dhMethod'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadDepositHistory(1); }); });
-  document.getElementById('dhSearch').addEventListener('click', function () { loadDepositHistory(1); });
-  document.getElementById('dhQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadDepositHistory(1); });
-  document.getElementById('dhRefresh').addEventListener('click', function () { loadDepositHistory(dhPage); });
+  ['dhPeriod', 'dhStatus', 'dhMethod'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { loadDepositHistory(); }); });
+  document.getElementById('dhSearch').addEventListener('click', function () { loadDepositHistory(); });
+  document.getElementById('dhQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadDepositHistory(); });
+  document.getElementById('dhRefresh').addEventListener('click', function () { loadDepositHistory(); });
   document.getElementById('dhCsv').addEventListener('click', downloadDepositCsv);
 
   function loadUpiDeposits() {
@@ -6215,7 +6241,9 @@
   function openAlertPage(page) {
     var player = /^player-report-(\d+)$/.exec(page || '');
     if (player) { openPlayerReport(player[1]); return true; }
-    if (page === 'users-tools') { showPart('usersTabs', 'tools'); page = 'users'; }
+    // "users-tools", "deposits-tools": the second tab of that page.
+    var tools = /^(users|deposits)-tools$/.exec(page || '');
+    if (tools) { page = tools[1]; showPart(page + 'Tabs', 'tools'); }
     if (!page || !document.getElementById('panel-' + page)) return false;
     switchTab(page);
     return true;
@@ -6224,12 +6252,13 @@
   window.novaOpenAlert = function (page) {
     if (shell.style.display === 'block') openAlertPage(page); else location.hash = page;
   };
-  // back: the players list it was opened from, for "Back to the players".
+  // back: the list it was opened from, for "Back to the players" (withdrawals, deposits).
   function openPlayerReport(uid, back) {
     document.getElementById('prUid').value = uid;
     switchTab('player-report');
     listReturn = back || null;
     document.getElementById('prBack').hidden = !back;
+    if (back) document.getElementById('prBack').textContent = '‹ Back to the ' + back.list.many;
     closeSidebarDrawer();
   }
   function loadPlayerReport() {
@@ -6327,7 +6356,7 @@
   document.getElementById('prUid').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadPlayerReport(); });
   document.addEventListener('click', function (e) {
     var a = e.target.closest('[data-pr-open]');
-    if (a) { e.preventDefault(); openPlayerReport(a.getAttribute('data-pr-open')); return; }
+    if (a) { e.preventDefault(); openPlayerReport(a.getAttribute('data-pr-open'), a.closest('#ddList') ? { tab: 'deposit-desk', list: ddList, top: document.body.scrollTop } : null); return; }
     var b = e.target.closest('[data-pr-problems]');
     if (b) { document.getElementById('problemsUid').value = b.getAttribute('data-pr-problems'); switchTab('problems'); }
   });
@@ -6417,7 +6446,7 @@
   function reloadProblemViews() {
     if (document.getElementById('panel-problems').classList.contains('active')) loadProblems();
     if (document.getElementById('panel-dashboard').classList.contains('active')) loadStuckAlert();
-    if (document.getElementById('panel-deposit-desk').classList.contains('active')) loadDepositDesk(ddPage);
+    if (document.getElementById('panel-deposit-desk').classList.contains('active')) ddList.refresh();
   }
   // ✕ on a problem card: hide it (or bring it back from the Hidden view).
   document.addEventListener('click', function (e) {

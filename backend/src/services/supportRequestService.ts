@@ -91,9 +91,9 @@ async function alertVerified(userId: string, orderId: string, amount: number, ut
   const who = await prisma.user.findUnique({ where: { id: userId }, select: { uid: true, phone: true } });
   await alertAdmins({
     title: `✅ Paid deposit to add: ₹${amount.toLocaleString("en-IN")}`,
-    body: `UID ${who?.uid ?? "—"} · ${who?.phone ?? ""} — ${via} shows order ${orderId} paid${utr ? ` (UTR ${utr})` : ""}. Deposits page → Check with ${via} to add it.`,
+    body: `UID ${who?.uid ?? "—"} · ${who?.phone ?? ""} — ${via} shows order ${orderId} paid${utr ? ` (UTR ${utr})` : ""}. Deposits page → Deposit tools → Check with ${via} to add it.`,
     tag: `deposit-verified-${orderId}`,
-    page: "deposits",
+    page: "deposits-tools",
   });
 }
 
