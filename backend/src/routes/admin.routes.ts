@@ -25,7 +25,7 @@ import { getAutoPayoutSettings, MAX_AUTO_PAYOUT_MAX, setAutoPayoutSettings } fro
 import { getPromotionConfig, MAX_TASKS, setPromotionConfig, TASK_CATEGORIES, TILE_CATALOG, type TileKey } from "../services/promotionService";
 import { addPasskey, panelPasskeys, passkeyOptions, removePasskey } from "../services/passkeyService";
 import { passkeySavedSchema } from "../services/passkeySchemas";
-import { adminSignupBonus, freeBonusBank, MAX_SIGNUP_BONUS, setSignupBonusConfig } from "../services/signupBonusService";
+import { adminSignupBonus, assertDepositsOffForBonus, freeBonusBank, getSignupBonusConfig, MAX_SIGNUP_BONUS, setSignupBonusConfig, stopSignupBonus } from "../services/signupBonusService";
 import { adminInviteBonus, MAX_INVITE_PEOPLE, MAX_INVITE_TIERS, setInviteBonusConfig } from "../services/inviteBonusService";
 import { adminDepositBanner, setDepositBannerConfig } from "../services/depositBannerService";
 import { adminWeeklyBonus, MAX_WEEKLY_DEPOSIT, MAX_WEEKLY_TIERS, setWeeklyBonusConfig } from "../services/weeklyBonusService";
@@ -1631,11 +1631,17 @@ router.get(
 const signupBonusSchema = z.object({
   enabled: z.boolean(),
   amount: z.number().min(1, "The bonus must be at least ₹1.").max(MAX_SIGNUP_BONUS, `The bonus can be ₹${MAX_SIGNUP_BONUS} at most.`),
+  /** The admin agreed that new deposits go off together with turning the bonus on. */
+  switchDepositsOff: z.boolean().optional(),
 });
 router.put(
   "/signup-bonus",
   asyncHandler(async (req, res) => {
     const body = signupBonusSchema.parse(req.body);
+    if (body.enabled) {
+      if (body.switchDepositsOff) await gateways.saveGatewayChoice({ deposit: "off" });
+      await assertDepositsOffForBonus();
+    }
     res.json(await setSignupBonusConfig({ enabled: body.enabled, amount: Math.round(body.amount * 100) / 100 }));
   })
 );
@@ -2154,9 +2160,12 @@ router.post(
 );
 
 // --- Payment gateways: which company is live for deposits and payouts ---
-router.get("/payment-gateways", (_req, res) => {
-  res.json(gateways.gatewaysView());
-});
+router.get(
+  "/payment-gateways",
+  asyncHandler(async (_req, res) => {
+    res.json({ ...gateways.gatewaysView(), signupBonusOn: (await getSignupBonusConfig()).enabled });
+  })
+);
 const gatewayChoiceSchema = z
   .object({ deposit: z.enum(["rupayex", "qopay", "sunpay", "off"]).optional(), payout: z.enum(["rupayex", "qopay", "sunpay", "off"]).optional() })
   .strict()
@@ -2164,7 +2173,10 @@ const gatewayChoiceSchema = z
 router.put(
   "/payment-gateways",
   asyncHandler(async (req, res) => {
-    res.json(await gateways.saveGatewayChoice(gatewayChoiceSchema.parse(req.body ?? {})));
+    const view = await gateways.saveGatewayChoice(gatewayChoiceSchema.parse(req.body ?? {}));
+    // The signup bonus is given only while new deposits are off.
+    const signupBonusStopped = view.choice.deposit !== "off" && (await stopSignupBonus());
+    res.json({ ...view, signupBonusOn: (await getSignupBonusConfig()).enabled, signupBonusStopped });
   })
 );
 

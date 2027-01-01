@@ -6,7 +6,7 @@ import sunpay from "./sunpayService";
 import type { Gateway } from "./upiGateway";
 import { integration, type IntegrationField } from "./integrationSettings";
 import { MIN_UPI_DEPOSIT, MAX_UPI_DEPOSIT } from "./upiGateway";
-import { GATEWAY_KEYS, GATEWAY_SETTING_KEY, gatewayChoice, setLoadedGatewayChoice, type GatewayChoice, type GatewayKey, type GatewayPick } from "./gatewayChoice";
+import { GATEWAY_KEYS, GATEWAY_SETTING_KEY, gatewayChoice, freshGatewayChoice, setLoadedGatewayChoice, type GatewayChoice, type GatewayKey, type GatewayPick } from "./gatewayChoice";
 
 /**
  * The payment companies and the admin's choice between them (Admin ->
@@ -114,7 +114,7 @@ export function gatewaysView() {
  * changes is checked: switching deposits off must work even when the company left for payouts has no keys.
  */
 export async function saveGatewayChoice(patch: Partial<GatewayChoice>) {
-  const now = gatewayChoice();
+  const now = await freshGatewayChoice();
   const next: GatewayChoice = { ...now, ...patch };
   for (const [what, pick] of Object.entries(next) as [keyof GatewayChoice, GatewayPick][]) {
     if (pick === "off" || pick === now[what]) continue;

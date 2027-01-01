@@ -1,3 +1,5 @@
+import { prisma } from "../db/prismaClient";
+
 /**
  * Which payment company is live for new deposits and for payouts, the admin's
  * choice (Admin -> Payment gateways). Kept apart from gatewayService.ts so the
@@ -36,4 +38,10 @@ let current: GatewayChoice = { ...DEFAULT_GATEWAY_CHOICE };
 export const gatewayChoice = (): GatewayChoice => current;
 export function setLoadedGatewayChoice(choice: GatewayChoice) {
   current = choice;
+}
+
+/** The saved choice read straight from the database: the loaded one can be some seconds old on another server copy. */
+export async function freshGatewayChoice(): Promise<GatewayChoice> {
+  const row = await prisma.setting.findUnique({ where: { key: GATEWAY_SETTING_KEY } });
+  return parseGatewayChoice(row?.value);
 }
