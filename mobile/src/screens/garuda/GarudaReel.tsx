@@ -1,5 +1,6 @@
 import React, { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
+import { Image, ImageSourcePropType, StyleSheet, View } from 'react-native';
+import Runner, { RunnerHandle, Stretch } from '../../components/motion/Runner';
 
 /*
  * One reel of Garuda Gold: the symbols in sight, a strip of fillers that falls through while it spins, a landing that carries on at the
@@ -10,7 +11,8 @@ import { Animated, Easing, Image, ImageSourcePropType, StyleSheet, View } from '
  * Built like Vortex's and Ring Gauntlet's reels so it runs smoothly on phones:
  *  - The cells are mounted once, with the reel. A spin never adds or removes a picture (the reel used to mount some 70 pictures at
  *    every spin and drop them again while landing, which made phones skip frames just as the reels moved).
- *  - Only the strip's position moves, on the native animation driver, wrapped round the strip (Animated.modulo).
+ *  - Only the strip's position moves, wrapped round the strip: on the native animation driver in the app, on the compositor in a
+ *    browser (components/motion/Runner), so a reel never waits for the page's own work.
  *  - The speed is the same from the moment it is up to speed until it slows down onto its stop (the landing used to start at twice the
  *    spinning speed), and it is slow enough to see the symbols go by (they used to jump two thirds of a tile a frame).
  *  - The symbols it lands on are written into cells that are still out of sight above the window, so nothing in sight ever changes.
@@ -90,11 +92,10 @@ const GarudaReel = forwardRef(function GarudaReel(
   );
   const stripRef = useRef(strip);
   stripRef.current = strip;
-  const pos = useRef(new Animated.Value(0)).current;
+  const runner = useRef<RunnerHandle>(null);
   /** The position it rests at (an integer, 0..S-1), and the spin in progress. */
   const resting = useRef(0);
-  const spinning = useRef<{ from: number; at: number; speed: number } | null>(null);
-  const anim = useRef<Animated.CompositeAnimation | null>(null);
+  const spinning = useRef<{ at: number; speed: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fastRef = useRef(fast);
   fastRef.current = fast;
@@ -104,7 +105,6 @@ const GarudaReel = forwardRef(function GarudaReel(
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
-      anim.current?.stop();
     },
     []
   );
@@ -118,49 +118,42 @@ const GarudaReel = forwardRef(function GarudaReel(
     setStrip(next);
   };
 
-  /** Runs on from where the reel is to rest at `target` (an integer position), at `speedNow` then slowing down; resolves once settled. */
-  const runTo = (from: number, target: number, speedNow: number, stopRows: number, onDone: () => void) => {
-    const cruise = Math.max(0, target - stopRows - from);
-    const cruiseMs = (cruise / speedNow) * 1000;
-    const stopMs = (((BACK + 3) * stopRows) / speedNow) * 1000;
-    const total = cruiseMs + stopMs;
-    const span = Math.max(1e-6, target - from);
-    pos.setValue(from);
-    anim.current = Animated.timing(pos, {
-      toValue: target,
-      duration: total,
-      easing: (u) => {
-        const t = u * total;
-        if (t <= cruiseMs) return (speedNow * t) / 1000 / span;
-        return (cruise + stopRows * easeOutBack((t - cruiseMs) / stopMs, BACK)) / span;
-      },
-      useNativeDriver: true,
-    });
-    anim.current.start(({ finished }) => {
+  /** Runs to `target` (an integer position) and rests there. */
+  const settle = (target: number, stretches: Stretch[], onDone: () => void) => {
+    runner.current?.run(stretches, (finished) => {
       const rest = ((target % S) + S) % S;
       resting.current = rest;
       // the same picture (the strip repeats every S rows), a smaller number
-      if (finished) pos.setValue(rest);
+      if (finished) runner.current?.set(rest);
       onDone();
     });
+  };
+
+  /** Runs on from where the reel is to rest at `target`, at `speedNow` then slowing down; resolves once settled. */
+  const runTo = (from: number, target: number, speedNow: number, stopRows: number, onDone: () => void) => {
+    const cruise = Math.max(0, target - stopRows - from);
+    const stopMs = (((BACK + 3) * stopRows) / speedNow) * 1000;
+    settle(
+      target,
+      [
+        { ms: (cruise / speedNow) * 1000, even: true, at: (t) => from + (speedNow * t) / 1000 },
+        { ms: stopMs, at: (t) => target - stopRows * (1 - easeOutBack(t / stopMs, BACK)) },
+      ],
+      onDone
+    );
   };
 
   useImperativeHandle(ref, () => ({
     start: () => {
       if (timer.current) clearTimeout(timer.current);
-      anim.current?.stop();
+      runner.current?.stop();
       const v = fastRef.current ? speedRef.current.fast : speedRef.current.normal;
       const from = resting.current;
-      const distance = spinDistance(SPIN_MS, v);
-      spinning.current = { from, at: Date.now(), speed: v };
-      pos.setValue(from);
-      anim.current = Animated.timing(pos, {
-        toValue: from + distance,
-        duration: SPIN_MS,
-        easing: (u) => spinDistance(u * SPIN_MS, v) / distance,
-        useNativeDriver: true,
-      });
-      anim.current.start();
+      spinning.current = { at: Date.now(), speed: v };
+      runner.current?.run([
+        { ms: ACCEL_MS, at: (t) => from + spinDistance(t, v) },
+        { ms: SPIN_MS, even: true, at: (t) => from + spinDistance(ACCEL_MS + t, v) },
+      ]);
     },
     land: (target, delay) =>
       new Promise<void>((resolve) => {
@@ -169,10 +162,8 @@ const GarudaReel = forwardRef(function GarudaReel(
           timer.current = null;
           const run = spinning.current;
           spinning.current = null;
-          // Where the reel is now, from the clock the spin runs on (the last value the app saw can be a frame old).
-          pos.stopAnimation();
-          const elapsed = run ? Math.min(SPIN_MS, Date.now() - run.at) : 0;
-          const from = run ? run.from + spinDistance(elapsed, run.speed) : resting.current;
+          const elapsed = run ? Date.now() - run.at : 0;
+          const from = (run ? runner.current?.where() : undefined) ?? resting.current;
           const top = run?.speed ?? (fastRef.current ? speedRef.current.fast : speedRef.current.normal);
           const v = Math.max(top * 0.5, elapsed >= ACCEL_MS ? top : (top * elapsed) / ACCEL_MS);
           // The stop: far enough ahead that the cells it shows are still out of sight above the window now.
@@ -185,7 +176,7 @@ const GarudaReel = forwardRef(function GarudaReel(
       }),
     nudge: (target, path, stepMs) =>
       new Promise<void>((resolve) => {
-        anim.current?.stop();
+        runner.current?.stop();
         spinning.current = null;
         const from = resting.current;
         // The reel moves down: what is in sight leaves at the bottom, the path passes (its last coin first), the target ends in sight.
@@ -195,25 +186,14 @@ const GarudaReel = forwardRef(function GarudaReel(
         path.forEach((sym, i) => cells.set(cellAt(from, -1 - (path.length - 1 - i)), sym));
         target.forEach((sym, j) => cells.set(cellAt(stopAt, j), sym));
         write(cells);
-        pos.setValue(from);
-        anim.current = Animated.timing(pos, {
-          toValue: stopAt,
-          duration: Math.max(300, stepMs * steps),
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        });
-        anim.current.start(({ finished }) => {
-          const rest = ((stopAt % S) + S) % S;
-          resting.current = rest;
-          if (finished) pos.setValue(rest);
-          resolve();
-        });
+        const ms = Math.max(300, stepMs * steps);
+        settle(stopAt, [{ ms, at: (t) => stopAt - steps * (1 - t / ms) ** 2 }], resolve);
       }),
     set: (target) => {
       if (timer.current) clearTimeout(timer.current);
-      anim.current?.stop();
+      runner.current?.stop();
       spinning.current = null;
-      pos.setValue(resting.current);
+      runner.current?.set(resting.current);
       const cells = new Map<number, string>();
       target.forEach((sym, j) => cells.set(cellAt(resting.current, j), sym));
       write(cells);
@@ -222,16 +202,13 @@ const GarudaReel = forwardRef(function GarudaReel(
 
   // The strip falls: as the position grows it moves down. At position 0 (mod S) the window shows items S..S+rows-1; the items drawn
   // (S + rows of them, item k showing cell k mod S) cover the window wherever the strip is.
-  const translateY = useMemo(
-    () => Animated.modulo(pos, S).interpolate({ inputRange: [0, S], outputRange: [-S * rowH, 0] }),
-    [pos, S, rowH]
-  );
+  const look = useMemo(() => ({ cells: S, rowH }), [S, rowH]);
   // The cells in sight at rest, for the lights of a win (only lit once the reel has stopped: the screen clears them for a spin).
   const restTop = S - resting.current;
   const items = Array.from({ length: S + rows }, (_, k) => k);
   return (
     <View style={{ width, height: rowH * rows, overflow: 'hidden' }} testID={testID}>
-      <Animated.View style={{ position: 'absolute', left: 0, top: 0, width, transform: [{ translateY }] }}>
+      <Runner ref={runner} look={look} style={{ position: 'absolute', left: 0, top: 0, width }}>
         {items.map((k) => {
           const row = k - restTop;
           const lit = row >= 0 && row < rows;
@@ -241,7 +218,7 @@ const GarudaReel = forwardRef(function GarudaReel(
             </View>
           );
         })}
-      </Animated.View>
+      </Runner>
     </View>
   );
 });

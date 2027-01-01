@@ -1,7 +1,9 @@
 import { BottomTabBarHeightCallbackContext, BottomTabBarProps, createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import React, { useContext, useEffect, useRef } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import React, { useCallback, useContext, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../components/AppText';
+import { Mover, Track, useClocks } from '../components/motion/Motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Ellipse, LinearGradient as SvgGradient, Path, Stop } from 'react-native-svg';
 import { CrownIcon, EarnIcon, GiftIcon, HomeIcon, IconGlow, TrophyIcon } from '../components/TabIcons';
@@ -45,6 +47,12 @@ const HUMP = tabBar.hump;
 const HUMP_HALF_WIDTH = 50;
 const SIDE_ICON = 30;
 const GIFT_SIZE = 50;
+/** The light that breathes behind the gift box; it rests while a game or another page covers the bar. */
+const BREATH = { breath: 2800 };
+const GIFT_LIGHT: Track[] = [
+  { clock: 'breath', at: Array.from({ length: 25 }, (_, i) => i / 24), opacity: (t) => 0.775 - 0.225 * Math.cos(2 * Math.PI * t), scale: (t) => 1.02 - 0.1 * Math.cos(2 * Math.PI * t) },
+];
+const GIFT_LIGHT_BOX = { left: -18, top: -18, width: GIFT_SIZE + 36, height: GIFT_SIZE + 36 };
 
 /**
  * The bar's shape: a dark red panel whose top edge rises in the middle around the Promotion gift box,
@@ -116,17 +124,13 @@ function SideTab({ name, focused, onPress, onLongPress }: { name: SideName; focu
 
 function CenterTab({ focused, onPress, onLongPress }: { focused: boolean; onPress: () => void; onLongPress: () => void }) {
   // A slow breathing light behind the box, so it reads as the bar's main action.
-  const pulse = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
+  const breath = useClocks(BREATH);
+  useFocusEffect(
+    useCallback(() => {
+      breath.start();
+      return () => breath.stop();
+    }, [breath])
+  );
   return (
     <TapPressable
       onPress={onPress}
@@ -139,12 +143,9 @@ function CenterTab({ focused, onPress, onLongPress }: { focused: boolean; onPres
       {({ pressed }) => (
         <>
           <View style={[styles.gift, { transform: [{ scale: pressed ? 0.93 : focused ? 1.06 : 1 }] }]}>
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.giftGlow, { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1.12] }) }] }]}
-            >
+            <Mover clocks={breath} tracks={GIFT_LIGHT} box={GIFT_LIGHT_BOX}>
               <IconGlow size={GIFT_SIZE + 36} />
-            </Animated.View>
+            </Mover>
             <View>
               <GiftIcon size={GIFT_SIZE} />
             </View>
@@ -221,6 +222,5 @@ const styles = StyleSheet.create({
   labelOn: { fontFamily: fonts.bold, color: '#FFD766' },
   centerTab: { width: GIFT_SIZE + 24, height: BAR_HEIGHT + HUMP, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 5 },
   gift: { width: GIFT_SIZE, height: GIFT_SIZE, alignItems: 'center', justifyContent: 'center', marginBottom: -3 },
-  giftGlow: { position: 'absolute', left: -18, top: -18 },
   centerLabel: { fontFamily: fonts.italic, fontSize: 9.5, color: '#FFD766', letterSpacing: 0.3 },
 });
