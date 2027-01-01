@@ -1,3 +1,4 @@
+import { kickAt } from '../screens/penalty/timing';
 import type { SoundEvent } from './types';
 
 /** The generic cues the screens that already trigger their own sounds use. */
@@ -26,7 +27,13 @@ export interface GameDef {
   path: string;
   kind: GameKind;
   /** steps: the calls (after `path`) that start a round, take a step and cash out. */
-  steps?: { start: string; step: string; cashout: string };
+  steps?: {
+    start: string;
+    step: string;
+    cashout: string;
+    /** When the step is seen: ms after the press, for an answer that took `answered` ms. Left out: at once. */
+    seenAt?: (answered: number) => number;
+  };
   /** instant: the call (after `path`) that plays a round. */
   play?: string;
   /** instant: ms after the press when the reels / dice / balls settle, and when the result is shown. */
@@ -41,12 +48,12 @@ export interface GameDef {
 }
 
 const crash = (key: string, route: string, path: string): GameDef => ({ key, route, path, kind: 'crash' });
-const steps = (key: string, route: string, path: string, step: string): GameDef => ({
+const steps = (key: string, route: string, path: string, step: string, seenAt?: (answered: number) => number): GameDef => ({
   key,
   route,
   path,
   kind: 'steps',
-  steps: { start: '/start', step, cashout: '/cashout' },
+  steps: { start: '/start', step, cashout: '/cashout', seenAt },
 });
 const instant = (key: string, route: string, path: string, play: string, landAt: number, resultAt = 2700): GameDef => ({
   key,
@@ -77,7 +84,7 @@ export const GAMES: GameDef[] = [
   steps('treasuredig', 'TreasureDig', '/treasure-dig', '/dig'),
   steps('bombsquad', 'BombSquad', '/bomb-squad', '/cut'),
   steps('vaultheist', 'VaultHeist', '/vault-heist', '/crack'),
-  steps('penaltyhero', 'PenaltyHero', '/penalty', '/kick'),
+  steps('penaltyhero', 'PenaltyHero', '/penalty', '/kick', kickAt),
   steps('luckycups', 'LuckyCups', '/lucky-cups', '/pick'),
 
   instant('luckywheel', 'LuckyWheel', '/lucky-wheel', '/spin', 2200, 4300),
