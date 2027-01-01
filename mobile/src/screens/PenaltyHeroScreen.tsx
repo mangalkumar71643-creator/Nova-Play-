@@ -371,7 +371,9 @@ export function PenaltyHeroTileArt({ size }: { size: number }) {
 
 // ---------- screen ----------
 
+/** over: the result is on show; the next round can start when it is gone (idle) */
 type Phase = 'idle' | 'aim' | 'kicking' | 'over';
+const resultSeen = (p: Phase): Phase => (p === 'over' ? 'idle' : p);
 type Banner = { title: string; sub?: string; tone: 'goal' | 'save' | 'win' };
 
 export default function PenaltyHeroScreen() {
@@ -621,9 +623,10 @@ export default function PenaltyHeroScreen() {
               800,
             );
             if (!mountedRef.current) return;
-            setPhase('aim');
           }
           await scene.current?.reset();
+          // (the targets come back when a tap on them counts again)
+          if (r.status !== 'WON' && mountedRef.current) setPhase('aim');
         }
       } catch (err) {
         if (mountedRef.current) {
@@ -641,6 +644,7 @@ export default function PenaltyHeroScreen() {
         }
       } finally {
         busyRef.current = false;
+        setPhase(resultSeen);
       }
     },
     [round, flash, flashBanner, settle, refreshWallet, showToast],
@@ -668,6 +672,7 @@ export default function PenaltyHeroScreen() {
       showToast(errorMessage(err));
     } finally {
       busyRef.current = false;
+      setPhase(resultSeen);
     }
   }, [round, settle, flashBanner, showToast]);
 
@@ -688,6 +693,7 @@ export default function PenaltyHeroScreen() {
   const minutes = Math.floor((now - sessionStart.current) / 60000);
   const seconds = Math.floor(((now - sessionStart.current) % 60000) / 1000);
   const canAim = phase === 'aim' && pending;
+  const ready = !!config && phase !== 'kicking' && phase !== 'over';
   const lost = round?.status === 'LOST';
   const won = round?.status === 'WON';
 
@@ -788,7 +794,7 @@ export default function PenaltyHeroScreen() {
         <Pressable onPress={withTapSound(() => navigation.goBack())} style={styles.backBtn} hitSlop={8}>
           <MaterialCommunityIcons name="chevron-left" size={28} color={WHITE} />
           <MaterialCommunityIcons name="soccer" size={18} color={LIME} />
-          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+          <Text style={[styles.title, W < 375 && styles.titleSmall]} numberOfLines={1}>
             PENALTY HERO
           </Text>
         </Pressable>
@@ -1000,7 +1006,7 @@ export default function PenaltyHeroScreen() {
               </LinearGradient>
             </Pressable>
           ) : (
-            <Pressable onPress={kickOff} disabled={!config || phase === 'kicking'} style={({ pressed }) => [styles.mainWrap, pressed && { transform: [{ scale: 0.95 }] }]}>
+            <Pressable onPress={kickOff} disabled={!ready} style={({ pressed }) => [styles.mainWrap, pressed && { transform: [{ scale: 0.95 }] }]}>
               <Animated.View
                 style={[
                   styles.mainHalo,
@@ -1012,7 +1018,7 @@ export default function PenaltyHeroScreen() {
                   },
                 ]}
               />
-              <LinearGradient colors={!config ? ['#5A6070', '#2A3040'] : ['#F4FFB0', LIME, '#6A9A00']} style={styles.mainBtn}>
+              <LinearGradient colors={!ready ? ['#5A6070', '#2A3040'] : ['#F4FFB0', LIME, '#6A9A00']} style={styles.mainBtn}>
                 <MaterialCommunityIcons name="soccer" size={24} color={NAVY} />
                 <Text style={styles.mainSmall}>KICK OFF</Text>
               </LinearGradient>
@@ -1150,6 +1156,7 @@ const styles = StyleSheet.create({
     paddingRight: 8,
     lineHeight: 26,
   },
+  titleSmall: { fontSize: 14, letterSpacing: 0.5 },
   balancePill: {
     flexDirection: 'row',
     alignItems: 'center',
