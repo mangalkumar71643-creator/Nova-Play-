@@ -863,7 +863,7 @@ router.get(
       prisma.transaction.count({ where }),
       prisma.transaction.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (f.page - 1) * f.pageSize,
         take: f.pageSize,
         select: { id: true, amount: true, status: true, provider: true, providerReferenceId: true, paymentUtr: true, reversedAt: true, createdAt: true, user: { select: { id: true, ...userSummarySelect } } },
@@ -976,7 +976,7 @@ router.get(
       prisma.transaction.count({ where }),
       prisma.transaction.findMany({
         where,
-        orderBy: { createdAt: f.bucket === "stuck" || f.bucket === "hidden" ? "asc" : "desc" },
+        orderBy: [{ createdAt: f.bucket === "stuck" || f.bucket === "hidden" ? "asc" : "desc" }, { id: "asc" }],
         skip: (f.page - 1) * f.pageSize,
         take: f.pageSize,
         select: { id: true, amount: true, status: true, provider: true, providerReferenceId: true, paymentUtr: true, reversedAt: true, createdAt: true, user: { select: { id: true, ...userSummarySelect } } },
@@ -1870,7 +1870,7 @@ router.get(
       prisma.transaction.findMany({
         where,
         // Waiting ones: oldest first (who has waited longest); history: newest first.
-        orderBy: { createdAt: f.bucket === "action" || f.bucket === "sent" ? "asc" : "desc" },
+        orderBy: [{ createdAt: f.bucket === "action" || f.bucket === "sent" ? "asc" : "desc" }, { id: "asc" }],
         skip: (f.page - 1) * f.pageSize,
         take: f.pageSize,
         select: {
