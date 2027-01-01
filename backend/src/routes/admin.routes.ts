@@ -93,7 +93,8 @@ router.get(
     const [users, total] = await Promise.all([
       prisma.user.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        // The id too: with the same time two players could swap places between two pages.
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: {
           id: true,
           uid: true,
