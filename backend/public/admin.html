@@ -579,6 +579,23 @@
   .rr-tab.active .wd-count { background: rgba(11, 14, 20, 0.85); color: #fff; }
   .list-end { padding: 18px 0 4px; text-align: center; font-size: 13.5px; color: var(--text-muted); }
   .list-end:empty { display: none; }
+  /* Deposit History: three things per deposit, each one a button */
+  .dt-find { position: sticky; z-index: 5; margin: 0 0 12px; padding: 8px 0; background: var(--well); }
+  .dt-find input { margin: 0; width: 100%; min-height: 50px; font-size: 16px; }
+  .dt-row { display: grid; grid-template-columns: 1fr 1.5fr 0.7fr; margin-bottom: 9px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); overflow: hidden; }
+  .dt-row button { min-width: 0; padding: 11px 15px; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .dt-row button + button { border-left: 1px solid var(--border); }
+  .dt-row button:active { background: rgb(var(--a) / 0.12); }
+  .dt-row button:disabled { cursor: default; }
+  .dt-row span { display: block; margin-bottom: 2px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+  .dt-row b { display: block; font-size: 17px; font-weight: 700; letter-spacing: 0.2px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .dt-row .dt-uid b { color: rgb(var(--a)); }
+  @media (max-width: 640px) {
+    .dt-row { grid-template-columns: 1.6fr 1fr; }
+    .dt-row .dt-uid { order: 2; }
+    .dt-row .dt-no { order: 3; grid-column: 1 / -1; border-left: none; border-top: 1px solid var(--border); }
+    .dt-row .dt-no b { font-size: 16px; }
+  }
   .solo-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
   .solo-how > div { padding: 12px 14px; border-radius: 14px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
   .solo-how b { display: block; margin-bottom: 2px; font-size: 17px; color: var(--text); }
@@ -1316,6 +1333,16 @@
         </div>
       </div>
 
+      <div class="panel" id="panel-deposit-track">
+        <h1 class="page-title">Deposit History</h1>
+        <div class="page-sub">Every deposit, newest first. Tap a phone or order number to copy it, tap the UID to open the player. Orders that were never paid are here too.</div>
+        <div class="card f-list">
+          <div class="dt-find" id="dtFind"><input id="dtQuery" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Search phone, order number or UID" placeholder="Phone, order no. or UID" /></div>
+          <div id="dtList"></div>
+          <div class="list-end" id="dtEnd"></div>
+        </div>
+      </div>
+
       <div class="panel" id="panel-deposits">
         <h1 class="page-title">Deposits</h1>
         <div class="page-sub">The full deposit history with every detail (who, how much, when, which company, UTR), and how many people deposited before. <b>Deposit tools</b>: find any one deposit, check UPI deposits, and take back test money.</div>
@@ -1324,7 +1351,7 @@
           <button type="button" class="rr-tab" data-rr="tools" aria-pressed="false">Deposit tools</button>
         </div>
         <div class="card f-list" data-rr-page="list">
-          <div class="card-head"><h2 class="h-ic"><i data-ic="history"></i>Deposit history</h2><button class="btn secondary small" id="dhRefresh">Refresh</button></div>
+          <div class="card-head"><h2 class="h-ic"><i data-ic="list"></i>All deposits</h2><button class="btn secondary small" id="dhRefresh">Refresh</button></div>
           <div class="item-meta" style="margin:-6px 0 12px;">Every deposit that came in, newest first, with who paid, how much, which company, the UTR and deposit number, and whether it was that player's 1st, 2nd, 3rd... deposit. The numbers below count real money that was credited (pending, failed and taken-back deposits are counted separately). Times are shown in India time.</div>
           <div class="stat-grid" id="dhStats"></div>
           <div class="form-row" style="flex-wrap:wrap;gap:8px;">
@@ -2277,6 +2304,7 @@
 
   // ---------- Solid icons and drawings (menu and Dashboard) ----------
   var SOLID = {
+    clock: '<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1.200 4.800a1.200 1.200 0 0 0-2.400 0V12c0 .3.1.600.4.900l3.200 3.200a1.200 1.200 0 0 0 1.700-1.700l-2.900-2.900V6.800Z"/>',
     home: '<path d="M12 2.6 1.900 11.300c-.5.500-.2 1.300.5 1.300h2.300V20a1.300 1.300 0 0 0 1.300 1.300h3.700v-5.700a.9.9 0 0 1 .9-.9h2.800a.9.9 0 0 1 .9.9v5.700H18a1.300 1.300 0 0 0 1.300-1.300v-7.400h2.300c.7 0 1-.8.5-1.300z"/>',
     users: '<circle cx="9" cy="7.300" r="4.200"/><path d="M1.500 19.300c0-3.700 3.300-6 7.500-6s7.500 2.300 7.500 6c0 1-.7 1.700-1.700 1.700H3.200c-1 0-1.700-.7-1.700-1.700z"/><path d="M15.300 11.200a3.700 3.700 0 1 0-.8-7.200 6 6 0 0 1 .8 7.200zM18.300 21h2.800c.9 0 1.500-.6 1.500-1.500 0-3-2.300-5.200-5.600-5.700 1 1.400 1.600 3.100 1.600 5.200 0 .8-.1 1.400-.3 2z"/>',
     card: '<path fill-rule="evenodd" d="M3.800 4.200h16.400A1.800 1.800 0 0 1 22 6v12a1.800 1.800 0 0 1-1.800 1.800H3.800A1.800 1.800 0 0 1 2 18V6a1.800 1.800 0 0 1 1.800-1.800zM4 8.600v2.300h16V8.600zm1 6v1.900h5.500v-1.900z"/>',
@@ -2582,7 +2610,8 @@
     { id: 'withdraw-desk', label: 'Withdraw Desk', icon: 'moneyOut', group: 'money', tone: '255 155 98' },
     { id: 'gateways', label: 'Payment Gateways', icon: 'plug', group: 'money', tone: '88 200 232' },
     { id: 'sunpay', label: 'SunPay Payments', icon: 'sun', group: 'money', tone: '255 206 84' },
-    { id: 'deposits', label: 'Deposits (history)', icon: 'history', group: 'money', tone: '94 211 190' },
+    { id: 'deposit-track', label: 'Deposit History', icon: 'history', group: 'money', tone: '116 214 232' },
+    { id: 'deposits', label: 'Deposits (all details)', icon: 'list', group: 'money', tone: '94 211 190' },
     { id: 'transactions', label: 'Withdrawals (old view)', icon: 'receipt', group: 'money', tone: '229 170 122' },
     { id: 'users', label: 'Users', icon: 'users', group: 'players', tone: '116 172 255' },
     { id: 'player-report', label: 'Player Report', icon: 'userId', group: 'players', tone: '148 166 255' },
@@ -2613,6 +2642,7 @@
     { label: 'Home', icon: 'home', tabs: ['dashboard'] },
     { label: 'Users', icon: 'users', tabs: ['users', 'player-report', 'messages', 'invites'] },
     { label: 'Deposits', icon: 'card', tabs: ['deposit-desk', 'deposits', 'sunpay'] },
+    { label: 'Deposit History', icon: 'clock', tabs: ['deposit-track'] },
     { label: 'Withdrawals', icon: 'wallet', tabs: ['withdraw-desk', 'transactions'] },
     { label: 'Payment Gateway', icon: 'bolt', tabs: ['gateways'] },
     { label: 'Reports', icon: 'bars', tabs: ['reports'] },
@@ -2783,6 +2813,7 @@
     transactions: loadWithdrawals,
     'withdraw-desk': function () { loadWithdrawDesk(); },
     'deposit-desk': function () { loadDepositDesk(); },
+    'deposit-track': loadDepositTrack,
     deposits: function () { loadDepositHistory(); loadUpiDeposits(); },
     sunpay: function () { loadSunpay(); },
     problems: function () { if (!probKeep) probView = 'open'; probKeep = false; loadProblems(); },
@@ -4026,7 +4057,37 @@
     );
   }
 
-  // --- Deposit history ---
+  // ---------- Deposit History: only the phone number, the order number and the UID of each deposit ----------
+  function dtQueryText() { return document.getElementById('dtQuery').value.trim(); }
+  var dtList = growingList({
+    box: 'dtList', end: 'dtEnd', step: 40, max: 400, one: 'deposit', many: 'deposits',
+    load: function (page, size) { return api('/admin/deposit-track?page=' + page + '&pageSize=' + size + (dtQueryText() ? '&q=' + encodeURIComponent(dtQueryText()) : '')); },
+    draw: function (total) { return total ? '' : '<div class="empty">' + (dtQueryText() ? 'No deposit with this phone, order number or UID.' : 'No deposits yet.') + '</div>'; },
+    html: function (d) {
+      var phone = String(d.phone || '').replace(/^\+91(?=\d{10}$)/, '');
+      return '<div class="dt-row">' +
+        '<button type="button" ' + (phone ? 'data-copy="' + escapeHtml(phone) + '" title="Copy"' : 'disabled') + '><span>Phone number</span><b>' + escapeHtml(phone || '—') + '</b></button>' +
+        '<button type="button" class="dt-no" data-copy="' + escapeHtml(d.orderNo) + '" title="Copy"><span>Order number</span><b>' + escapeHtml(d.orderNo) + '</b></button>' +
+        '<button type="button" class="dt-uid" ' + (d.uid ? 'data-uid="' + d.uid + '" title="Open this player"' : 'disabled') + '><span>UID</span><b>' + (d.uid || '—') + '</b></button>' +
+      '</div>';
+    }
+  });
+  function loadDepositTrack() {
+    document.getElementById('dtFind').style.top = document.querySelector('.topbar').offsetHeight + 'px'; // stays under the top bar while scrolling
+    dtList.reload();
+  }
+  var dtTimer = null;
+  function dtSearch() { clearTimeout(dtTimer); document.body.scrollTop = 0; dtList.reload(); }
+  document.getElementById('dtQuery').addEventListener('input', function () { clearTimeout(dtTimer); dtTimer = setTimeout(dtSearch, 350); });
+  document.getElementById('dtQuery').addEventListener('keydown', function (e) { if (e.key === 'Enter') { dtSearch(); this.blur(); } });
+  document.getElementById('dtList').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.hasAttribute('data-copy')) wdCopy(b.getAttribute('data-copy'), b.querySelector('span'));
+    else openPlayerReport(b.getAttribute('data-uid'), { tab: 'deposit-track', list: dtList, top: document.body.scrollTop });
+  });
+
+  // --- Deposits page: every detail of every deposit ---
   var DH_METHODS = { rupayex: 'RupayEx', qopay: 'QO Pay', sunpay: 'SunPay', stockpay_live: 'StockPay (old)', stockpay: 'Test (play money)', 'admin-manual': 'Added by hand' };
   function dhQuery(extra) {
     var q = { period: document.getElementById('dhPeriod').value, method: document.getElementById('dhMethod').value };
