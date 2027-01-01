@@ -922,7 +922,7 @@ router.get(
   })
 );
 
-// --- Deposit History: the three things a deposit is tracked by (phone number, order number, UID) and nothing else ---
+// --- Deposit History: who, how much, paid or not, and what a deposit is tracked by (phone number, order number, UID) ---
 
 const depositTrackQuery = z.object({
   q: z.string().trim().max(64).optional(),
@@ -945,6 +945,9 @@ router.get(
       if (/^u?\d{4,7}$/i.test(f.q)) or.push({ user: { uid: Number(digits) } });
       // A phone number with or without +91 and spaces, or a part of it.
       if (/^[\d\s+()-]+$/.test(f.q) && digits.length >= 4) or.push({ user: { phone: { contains: digits.slice(-10) } } });
+      // A name: every word of it is in the first or the last name.
+      const words = f.q.split(/\s+/);
+      or.push({ user: { AND: words.map((w) => ({ OR: [{ firstName: { contains: w, mode: "insensitive" as const } }, { lastName: { contains: w, mode: "insensitive" as const } }] })) } });
       // "NP-…" (deposits with no order at a payment company) is the start of the row's id, see depositNumberOf.
       const short = /^(?:NP-)?([0-9a-f]{3,10})$/i.exec(f.q)?.[1].toLowerCase();
       if (short) {
@@ -961,10 +964,16 @@ router.get(
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (f.page - 1) * f.pageSize,
         take: f.pageSize,
-        select: { id: true, provider: true, providerReferenceId: true, user: { select: { uid: true, phone: true } } },
+        select: { id: true, amount: true, status: true, reversedAt: true, provider: true, providerReferenceId: true, user: { select: { uid: true, phone: true, firstName: true, lastName: true } } },
       }),
     ]);
-    res.json({ total, rows: rows.map((r) => ({ id: r.id, phone: r.user.phone, orderNo: depositNumberOf(r), uid: r.user.uid })) });
+    res.json({
+      total,
+      rows: rows.map((r) => ({
+        id: r.id, name: [r.user.firstName, r.user.lastName].filter(Boolean).join(" ") || null, amount: Number(r.amount), status: r.status, reversed: !!r.reversedAt,
+        phone: r.user.phone, orderNo: depositNumberOf(r), uid: r.user.uid,
+      })),
+    });
   })
 );
 
