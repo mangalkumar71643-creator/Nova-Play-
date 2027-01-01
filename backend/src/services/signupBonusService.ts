@@ -10,9 +10,8 @@ import { freshGatewayChoice } from "./gatewayChoice";
  *   - One bonus per game account: SignupBonusGrant's key is the player.
  *   - One bank account per game account, and one such game account per bank account: the first withdrawal ties the
  *     two together (tieBonusBank), so many made-up accounts can't be emptied into one bank account.
- *   - It is given only while new deposits are off (panel → Payment Gateways). The admin switches it by hand: turning
- *     it on switches new deposits off in the same press, and making a company live for deposits turns it off
- *     (admin.routes.ts). With deposits on, nothing is given.
+ *   - It is given only while new deposits are off (panel → Payment Gateways). The owner works both switches by hand:
+ *     neither one ever changes the other. Switched on while deposits are on, it waits and nothing is given.
  * Off by default.
  */
 const SIGNUP_BONUS_KEY = "signupBonus";
@@ -50,19 +49,6 @@ export async function setSignupBonusConfig(config: SignupBonusConfig) {
 }
 
 const depositsOff = async () => (await freshGatewayChoice()).deposit === "off";
-
-/** Turning the bonus on needs new deposits off already (the route does that first, with the admin's OK). */
-export async function assertDepositsOffForBonus() {
-  if (!(await depositsOff())) throw new ApiError(409, "New deposits are on. The signup bonus is given only while they are off.");
-}
-
-/** A company was made live for deposits: the bonus goes off with it. True when it was on. */
-export async function stopSignupBonus(): Promise<boolean> {
-  const config = await getSignupBonusConfig();
-  if (!config.enabled) return false;
-  await setSignupBonusConfig({ ...config, enabled: false });
-  return true;
-}
 
 /** Pays a just-created account its bonus; returns the amount, 0 when none is given. Never stops a sign-up. */
 export async function grantSignupBonus(userId: string): Promise<number> {

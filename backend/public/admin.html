@@ -122,6 +122,9 @@
   .sb-state.on { border-color: var(--green); }
   .sb-state.on b { color: var(--green); }
   .sb-state.on .lamp { background: var(--green); box-shadow: 0 0 12px var(--green); }
+  .sb-state.waits { border-color: var(--amber); }
+  .sb-state.waits b { color: var(--amber); }
+  .sb-state.waits .lamp { background: var(--amber); }
   .btn.sb-turn { width: 100%; min-height: 54px; font-size: 16.5px; }
   .btn.sb-turn.go { background: #1f9d5b; color: #fff; }
   .form-row > .btn, .card-head > .btn { flex: 0 0 auto; }
@@ -1615,6 +1618,7 @@
         <div class="card f-desk" style="max-width:640px;">
           <div class="card-head"><h2 class="h-ic"><i data-ic="userPlus"></i>Bonus for a new account</h2></div>
           <div class="sb-state" id="sbState"><span class="lamp"></span><div><b id="sbLive">Loading…</b><span id="sbWhy"></span></div></div>
+          <button class="btn secondary" id="sbToGateways" style="width:100%;margin:0 0 12px;" hidden>Open Payment Gateways</button>
           <button class="btn sb-turn" id="sbTurn" disabled>Turn bonus ON</button>
           <div class="item-meta" id="sbStatus" style="margin:10px 0 0;line-height:1.6;"></div>
           <div class="item-title" style="margin:18px 0 6px;">Bonus amount (₹)</div>
@@ -1623,7 +1627,7 @@
             &bull; A new game account gets it <b>once</b>. An old account never gets it.<br/>
             &bull; The player has to bet the bonus once; after that the money can be withdrawn (from ₹200).<br/>
             &bull; One game account withdraws to <b>one bank account</b>, and that bank account can't be used by another bonus account.<br/>
-            &bull; Deposits on, bonus off: turning the bonus on switches new deposits <b>off</b>, and choosing a company for deposits in Payment Gateways turns the bonus <b>off</b>.<br/>
+            &bull; It is given only while new deposits are <b>off</b>. You switch both yourself: this button never changes your deposits, and Payment Gateways never changes this button.<br/>
             &bull; A new amount counts for accounts made after you save it.
           </div>
         </div>
@@ -4746,13 +4750,17 @@
   var sb = null;
   function renderSb() {
     document.getElementById('sbAmount').value = sb.config.amount;
-    document.getElementById('sbState').classList.toggle('on', sb.live);
-    document.getElementById('sbLive').textContent = sb.live ? 'Bonus is ON' : 'Bonus is OFF';
-    document.getElementById('sbWhy').textContent = (sb.live ? 'Every new account gets ' + inr(sb.config.amount) + '.' : 'New accounts get nothing.') + ' New deposits are ' + (sb.depositsOff ? 'off' : 'on') + '.';
-    var turn = document.getElementById('sbTurn');
+    // Three states: off, on and given, on but waiting for the owner to switch new deposits off.
+    var on = sb.config.enabled, waits = on && !sb.live, turn = document.getElementById('sbTurn');
+    document.getElementById('sbState').className = 'sb-state' + (sb.live ? ' on' : waits ? ' waits' : '');
+    document.getElementById('sbLive').textContent = sb.live ? 'Bonus is ON' : waits ? 'Bonus is ON, but waiting' : 'Bonus is OFF';
+    document.getElementById('sbWhy').textContent = sb.live ? 'Every new account gets ' + inr(sb.config.amount) + '. New deposits are off.'
+      : waits ? 'Nobody gets it yet, because new deposits are still on. Open Payment Gateways, set “New deposits go through” to Off (paused) and press Save.'
+      : 'New accounts get nothing. New deposits are ' + (sb.depositsOff ? 'off' : 'on') + '.';
+    document.getElementById('sbToGateways').hidden = !waits;
     turn.disabled = false;
-    turn.textContent = sb.live ? 'Turn bonus OFF' : 'Turn bonus ON';
-    turn.className = 'btn sb-turn ' + (sb.live ? 'danger' : 'go');
+    turn.textContent = on ? 'Turn bonus OFF' : 'Turn bonus ON';
+    turn.className = 'btn sb-turn ' + (on ? 'danger' : 'go');
     document.getElementById('sbGiven').innerHTML = 'Today: <b>' + sb.given.today.players + '</b> players, <b>' + inr(sb.given.today.amount) + '</b><br/>All time: <b>' + sb.given.allTime.players + '</b> players, <b>' + inr(sb.given.allTime.amount) + '</b>';
     document.getElementById('sbRecent').innerHTML = sb.recent.map(function (r) {
       return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(255,255,255,.07);">' +
@@ -4779,22 +4787,19 @@
     api('/admin/signup-bonus').then(function (r) { sb = r; renderSb(); })
       .catch(function (err) { if (err.authError) doLogout(); else status.textContent = 'Could not load: ' + err.message; });
   }
-  // The owner's own switch. Turning it on takes new deposits off in the same press, and says so first.
+  // The owner's own switch. It saves the bonus only; new deposits are switched by hand in Payment Gateways.
   function saveSb(btn, on, question, done) {
     var status = document.getElementById('sbStatus');
-    if (!sb) return;
     var amount = num(document.getElementById('sbAmount').value);
     if (!(amount >= 1 && amount <= sb.maxAmount)) {
       if (on || btn.id === 'sbSave') { status.textContent = 'Type an amount from ₹1 to ' + inr(sb.maxAmount) + '.'; return; }
       amount = sb.config.amount;
     }
-    var body = { enabled: on, amount: amount };
-    if (on && !sb.live) body.switchDepositsOff = true;
     askConfirm(question(inr(amount))).then(function (ok) {
       if (!ok) return;
       btn.disabled = true;
       status.textContent = 'Saving…';
-      api('/admin/signup-bonus', { method: 'PUT', body: JSON.stringify(body) })
+      api('/admin/signup-bonus', { method: 'PUT', body: JSON.stringify({ enabled: on, amount: amount }) })
         .then(function (r) { sb = r; renderSb(); status.innerHTML = '<span style="color:var(--green);">' + done + '</span>'; })
         .catch(function (err) { if (err.authError) doLogout(); else status.innerHTML = '<span style="color:var(--red);">' + escapeHtml(err.message) + '</span>'; })
         .finally(function () { btn.disabled = false; });
@@ -4802,12 +4807,13 @@
   }
   document.getElementById('sbTurn').addEventListener('click', function () {
     if (!sb) return;
-    if (sb.live) saveSb(this, false, function () { return 'Turn the signup bonus OFF?\n\nNew accounts will get nothing.\n\nNew deposits stay off until you choose a company for them in Payment Gateways.'; }, 'Saved. The bonus is off.');
-    else saveSb(this, true, function (a) { return 'Turn the signup bonus ON?\n\nEvery new account gets ' + a + ' of real money, out of your pocket.' + (sb.depositsOff ? '' : '\n\nNew deposits are switched OFF at the same time: players can\'t add money while the bonus is on. Withdrawals go on.'); }, 'Saved. The bonus is on.');
+    if (sb.config.enabled) saveSb(this, false, function () { return 'Turn the signup bonus OFF?\n\nNew accounts will get nothing.\n\nYour deposit setting is not changed.'; }, 'Saved. The bonus is off.');
+    else saveSb(this, true, function (a) { return 'Turn the signup bonus ON?\n\nEvery new account gets ' + a + ' of real money, out of your pocket.' + (sb.depositsOff ? '' : '\n\nYour deposit setting is not changed. New deposits are on now: the bonus starts when you switch them off in Payment Gateways.'); }, 'Saved. The bonus is on.');
   });
   document.getElementById('sbSave').addEventListener('click', function () {
-    if (sb) saveSb(this, sb.live, function (a) { return 'Set the signup bonus to ' + a + '?'; }, 'Amount saved.');
+    if (sb) saveSb(this, sb.config.enabled, function (a) { return 'Set the signup bonus to ' + a + '?'; }, 'Amount saved.');
   });
+  document.getElementById('sbToGateways').addEventListener('click', function () { switchTab('gateways'); });
 
   // --- New invitation bonus (inviteBonusService.ts) ---
   var ib = null;
@@ -8993,12 +8999,12 @@
     var out = document.getElementById('gwResult');
     var dep = document.getElementById('gwDeposit').value, pay = document.getElementById('gwPayout').value;
     var name = function (k) { return k === 'off' ? 'OFF (paused)' : (GW_NAMES[k] || k); };
-    askConfirm('Save this?\n\nNew deposits: ' + name(dep) + '\nNew withdrawals: ' + name(pay) + '\n\nPlayers see it straight away. Deposits and withdrawals already open stay with the company that took them.' + (dep !== 'off' && gwView && gwView.signupBonusOn ? '\n\nThe signup bonus goes OFF: it is given only while new deposits are off.' : dep === 'off' && gwView && gwView.signupBonusOn && gwView.choice.deposit !== 'off' ? '\n\nThe signup bonus starts: every new account gets it from now on.' : '')).then(function (ok) {
+    askConfirm('Save this?\n\nNew deposits: ' + name(dep) + '\nNew withdrawals: ' + name(pay) + '\n\nPlayers see it straight away. Deposits and withdrawals already open stay with the company that took them.' + (dep !== 'off' && gwView && gwView.signupBonusOn ? '\n\nYour signup bonus is on, but nobody gets it while new deposits are on. Its button is not changed.' : dep === 'off' && gwView && gwView.signupBonusOn && gwView.choice.deposit !== 'off' ? '\n\nThe signup bonus starts: every new account gets it from now on.' : '')).then(function (ok) {
       if (!ok) return;
       btn.disabled = true;
       out.textContent = 'Saving…';
       api('/admin/payment-gateways', { method: 'PUT', body: JSON.stringify({ deposit: dep, payout: pay }) })
-        .then(function (view) { showGateways(view); out.innerHTML = '<span style="color:var(--green);">Saved — working now.' + (view.signupBonusStopped ? ' The signup bonus is off now.' : '') + '</span>'; })
+        .then(function (view) { showGateways(view); out.innerHTML = '<span style="color:var(--green);">Saved — working now.</span>'; })
         .catch(function (err) { if (err.authError) doLogout(); else out.innerHTML = '<span style="color:var(--red);">' + escapeHtml(err.message) + '</span>'; })
         .finally(function () { btn.disabled = false; });
     });
