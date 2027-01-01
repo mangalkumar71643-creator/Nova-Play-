@@ -32,9 +32,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     // effect immediately for an already-logged-in, still-valid token.
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { isBanned: true, banReason: true, role: true, phone: true, lastSeenAt: true },
+      select: { isBanned: true, banReason: true, role: true, phone: true, lastSeenAt: true, deletedAt: true },
     });
-    if (!user) return res.status(401).json({ error: "Please log in again." });
+    if (!user || user.deletedAt) return res.status(401).json({ error: "Please log in again." });
     if (user.role !== "ADMIN") {
       if ((payload.iat ?? 0) * 1000 < PLAYER_SESSIONS_VALID_AFTER_MS) {
         return res.status(401).json({ error: "Please log in again with your mobile number." });

@@ -34,6 +34,7 @@ import { claimSmsForGateway, reportSmsResult, smsGatewayStatus } from "../servic
 import { notifyBonus, notifyDeposit, notifyWithdrawalRefund, sendBroadcast, sendToPlayer, sentMessages } from "../services/playerNotificationService";
 import { adminAgentDetail, adminAgentOverview } from "../services/agentService";
 import { balanceMismatches, fixBalanceToLedger, getProblems, resolveStuckDeposit, restoreAllProblems, setProblemHidden, playerDetails, hiddenDepositIds, STUCK_DEPOSIT_MINUTES } from "../services/problemsService";
+import { deletePlayer, deletePlayerCheck } from "../services/deletePlayerService";
 import { getPlayerReport } from "../services/playerReportService";
 import { countSubscriptions, getVapidPublicKey, notifyAdmins, recentAlerts, removeSubscription, saveSubscription } from "../services/adminAlertService";
 import { PROVIDER as STOCKPAY_PROVIDER, STOCKPAY_PROVIDERS } from "../services/stockpayService";
@@ -75,8 +76,9 @@ router.get(
     // A player id as shown in the panel ("U48128") or just its digits finds that player by UID.
     const uidDigits = /^u?(\d{1,10})$/i.exec(search)?.[1];
     const uid = uidDigits ? Number(uidDigits) : NaN;
-    const where: Prisma.UserWhereInput | undefined = search
+    const where: Prisma.UserWhereInput = search
       ? {
+          deletedAt: null,
           OR: [
             { email: { contains: search, mode: "insensitive" } },
             { phone: { contains: search } },
@@ -85,7 +87,7 @@ router.get(
             ...(Number.isSafeInteger(uid) && uid <= 2147483647 ? [{ uid }] : []),
           ],
         }
-      : undefined;
+      : { deletedAt: null };
     // ?page= asks for one page ({ users, total }); without it the first 200 as a plain list (the dashboard's table).
     const paged = req.query.page !== undefined;
     const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize) || 10));
@@ -160,6 +162,23 @@ router.patch(
   })
 );
 
+// Delete for good: first what the admin should know (balance, money on its way), then the delete itself.
+router.get(
+  "/users/:userId/delete-check",
+  asyncHandler(async (req, res) => {
+    res.json(await deletePlayerCheck(req.params.userId));
+  })
+);
+
+const deletePlayerSchema = z.object({ balance: z.number() });
+router.post(
+  "/users/:userId/delete",
+  asyncHandler(async (req, res) => {
+    const { balance } = deletePlayerSchema.parse(req.body);
+    res.json(await deletePlayer(req.params.userId, balance));
+  })
+);
+
 router.get(
   "/dashboard-summary",
   asyncHandler(async (_req, res) => {
@@ -180,9 +199,9 @@ router.get(
       playerBalances,
       pendingWithdrawals,
     ] = await Promise.all([
-        prisma.user.count(),
-        prisma.user.count({ where: { createdAt: { gte: weekAgo } } }),
-        prisma.user.count({ where: { createdAt: { gte: twoWeeksAgo, lt: weekAgo } } }),
+        prisma.user.count({ where: { deletedAt: null } }),
+        prisma.user.count({ where: { deletedAt: null, createdAt: { gte: weekAgo } } }),
+        prisma.user.count({ where: { deletedAt: null, createdAt: { gte: twoWeeksAgo, lt: weekAgo } } }),
         // The week before (for the "up / down" on the cards), and the games' own result: stakes minus winnings and
         // refunds, the same sum as "Game profit" in Reports.
         prisma.$queryRaw<{ depositPrev: unknown; withdrawalPrev: unknown; revenue: unknown; revenueWeek: unknown; revenuePrev: unknown; staked: unknown }[]>`
@@ -211,7 +230,7 @@ router.get(
         }),
         // "Active" = staked something (a sports bet or any game round) in the last 24h.
         prisma.transaction.findMany({
-          where: { type: { in: ["GAME_STAKE", "BET_STAKE"] }, createdAt: { gte: dayAgo } },
+          where: { type: { in: ["GAME_STAKE", "BET_STAKE"] }, createdAt: { gte: dayAgo }, user: { deletedAt: null } },
           distinct: ["userId"],
           select: { userId: true },
         }),
@@ -270,7 +289,7 @@ router.get(
         GROUP BY 1`,
       prisma.$queryRaw<{ day: string; players: bigint }[]>`
         SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') AS day, COUNT(*) AS players
-        FROM "User" WHERE "createdAt" >= ${since}
+        FROM "User" WHERE "createdAt" >= ${since} AND "deletedAt" IS NULL
         GROUP BY 1`,
       prisma.$queryRaw<{ day: string }[]>`
         SELECT to_char((now() AT TIME ZONE 'Asia/Kolkata')::date - g, 'YYYY-MM-DD') AS day
@@ -308,7 +327,7 @@ router.get(
     const halfHourAgo = new Date(Date.now() - 30 * 60 * 1000);
     const [users, paidIn, stuck, out, gifts, tickets] = await Promise.all([
       prisma.user.findMany({
-        where: { role: "USER" },
+        where: { role: "USER", deletedAt: null },
         orderBy: { createdAt: "desc" },
         take,
         select: { id: true, uid: true, firstName: true, lastName: true, phone: true, createdAt: true },
@@ -596,7 +615,7 @@ router.post(
     if (!isUid(uid)) throw new ApiError(400, "Enter a valid UID.");
     const { amount } = creditSchema.parse(req.body);
     const rounded = Math.round(amount * 100) / 100;
-    const user = await prisma.user.findUnique({ where: { uid }, select: { id: true, ...userSummarySelect } });
+    const user = await prisma.user.findUnique({ where: { uid, deletedAt: null }, select: { id: true, ...userSummarySelect } });
     if (!user) throw new ApiError(404, "No player with that UID.");
     const wallet = await prisma.$transaction(async (tx) => {
       const updated = await tx.wallet.upsert({ where: { userId: user.id }, update: { balance: { increment: rounded } }, create: { userId: user.id, balance: rounded } });
@@ -628,7 +647,7 @@ const manualSchema = z.object({
 async function findPlayerByUid(uidParam: string) {
   const uid = Number(uidParam);
   if (!isUid(uid)) throw new ApiError(400, "Enter a valid UID.");
-  const user = await prisma.user.findUnique({ where: { uid }, select: { id: true, ...userSummarySelect, isBanned: true, role: true } });
+  const user = await prisma.user.findUnique({ where: { uid, deletedAt: null }, select: { id: true, ...userSummarySelect, isBanned: true, role: true } });
   if (!user) throw new ApiError(404, "No player with that UID.");
   if (user.role === "ADMIN") throw new ApiError(400, "That is an admin account, not a player.");
   return user;
@@ -787,7 +806,7 @@ async function depositSummary(from: Date | null, to: Date | null) {
     SELECT count(*) AS n, coalesce(sum(amount), 0) AS total, count(DISTINCT "userId") AS people,
       count(DISTINCT "userId") FILTER (WHERE "createdAt" < ${fromD}) AS before
     FROM "Transaction" WHERE type = 'DEPOSIT' AND status = 'COMPLETED' AND "reversedAt" IS NULL AND provider IN (${realList})`;
-  const players = await prisma.user.count();
+  const players = await prisma.user.count({ where: { deletedAt: null } });
   const people = Number(sum?.people ?? 0);
   const newPeople = Number(sum?.new_people ?? 0);
 

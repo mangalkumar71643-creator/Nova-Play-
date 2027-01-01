@@ -70,14 +70,14 @@ export type AdminMessage = { title: string; body: string; giftCode?: string };
 /** To every player: one Broadcast row, read by each player in their own time. */
 export async function sendBroadcast(msg: AdminMessage) {
   const giftCode = await checkGiftCode(msg.giftCode);
-  const players = await prisma.user.count({ where: { role: "USER" } });
+  const players = await prisma.user.count({ where: { role: "USER", deletedAt: null } });
   const row = await prisma.broadcast.create({ data: { title: msg.title, body: msg.body, giftCode } });
   return { id: row.id, players };
 }
 
 /** To one player, by UID. */
 export async function sendToPlayer(uid: number, msg: AdminMessage) {
-  const user = await prisma.user.findUnique({ where: { uid }, select: { id: true, role: true } });
+  const user = await prisma.user.findUnique({ where: { uid, deletedAt: null }, select: { id: true, role: true } });
   if (!user || user.role === "ADMIN") throw new ApiError(404, "No player with that UID.");
   const giftCode = await checkGiftCode(msg.giftCode);
   const row = await prisma.playerNotification.create({ data: { userId: user.id, kind: "ADMIN_MESSAGE", title: msg.title, body: msg.body, giftCode } });

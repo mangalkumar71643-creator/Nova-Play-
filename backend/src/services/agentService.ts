@@ -319,7 +319,7 @@ export function runAgentSweep(): Promise<void> {
 /** Links a new player to whoever owns the invite code, and that player's inviters above. */
 export async function findInviter(code: string) {
   const uid = Number(code);
-  const inviter = Number.isInteger(uid) && uid > 0 && uid <= 2147483647 ? await prisma.user.findUnique({ where: { uid }, select: { id: true, role: true, isBanned: true } }) : null;
+  const inviter = Number.isInteger(uid) && uid > 0 && uid <= 2147483647 ? await prisma.user.findUnique({ where: { uid, deletedAt: null }, select: { id: true, role: true, isBanned: true } }) : null;
   if (!inviter || inviter.role === "ADMIN" || inviter.isBanned) throw new ApiError(400, "This invite code is not valid. Check it, or leave it empty.");
   return inviter.id;
 }
