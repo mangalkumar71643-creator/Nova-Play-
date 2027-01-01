@@ -230,7 +230,8 @@
   .pf-menu button { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 6px 12px; border: none; border-radius: 10px; background: none; color: var(--text); font-size: 14px; font-weight: 600; text-align: left; }
   .pf-menu button:hover { background: rgba(60, 230, 170, 0.12); }
   .live-chip { display: none; position: absolute; right: 30px; bottom: 0; transform: translateY(58%); align-items: center; gap: 8px; height: 28px; padding: 0 13px; border-radius: 99px; font-size: 13.5px; font-weight: 700; color: var(--green); background: #03160f; border: 1px solid rgba(38, 240, 150, 0.6); }
-  body.on-dash .live-chip { display: inline-flex; }
+  body.on-dash .live-chip { display: inline-flex; transition: opacity 0.2s; }
+  body.scrolled .live-chip { opacity: 0; pointer-events: none; }
   .live-chip::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 9px currentColor; }
   .live-chip.off { color: #ff8b86; background: #1e0a0c; border-color: rgba(255, 90, 90, 0.6); }
 
@@ -577,10 +578,14 @@
   .rtp-eff { font-weight: 800; font-size: 15px; white-space: nowrap; }
   .rtp-eff.own { color: var(--amber); }
   .rtp-note { border: 1px dashed var(--border); border-radius: 14px; padding: 13px 15px; font-size: 13px; line-height: 1.6; color: var(--text-muted); margin-top: 14px; }
-  /* Result Rules: two tabs; "One player alone" has one number per game */
+  /* Two tabs on top of a page (Users, Result Rules); "One player alone" has one number per game */
   .rr-tabs { display: flex; gap: 6px; padding: 5px; margin: 0 0 16px; max-width: 520px; border-radius: 16px; background: var(--well); border: 1px solid var(--border); }
   .rr-tab { flex: 1 1 0; min-width: 0; min-height: 46px; padding: 6px 10px; border: none; border-radius: 11px; background: none; color: var(--text-secondary); font-size: 14.5px; font-weight: 700; }
   .rr-tab.active { background: rgb(var(--a)); color: var(--ink); }
+  .rr-tab .wd-count { margin-left: 6px; }
+  .rr-tab.active .wd-count { background: rgba(11, 14, 20, 0.85); color: #fff; }
+  .list-end { padding: 18px 0 4px; text-align: center; font-size: 13.5px; color: var(--text-muted); }
+  .list-end:empty { display: none; }
   .solo-how { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
   .solo-how > div { padding: 12px 14px; border-radius: 14px; background: var(--surface-alt); border: 1px solid var(--border); font-size: 13.5px; line-height: 1.5; color: var(--text-secondary); }
   .solo-how b { display: block; margin-bottom: 2px; font-size: 17px; color: var(--text); }
@@ -1044,22 +1049,26 @@
             <h2 class="h-ic"><i data-ic="users"></i>Newest players</h2><button class="btn secondary small" data-goto="users">All players</button>
           </div>
           <div class="people" id="dashboardUsersTable"></div>
-          <div class="pagination" id="dashboardUsersPagination"></div>
+          <div class="list-end" id="dashboardUsersEnd"></div>
         </div>
       </div>
 
       <div class="panel" id="panel-users">
         <h1 class="page-title">Users</h1>
         <div class="page-sub">Search, verify and manage every registered player.</div>
-        <div class="card f-list" id="playersCard">
+        <div class="rr-tabs" id="usersTabs">
+          <button type="button" class="rr-tab active" data-rr="list" aria-pressed="true">All players</button>
+          <button type="button" class="rr-tab" data-rr="tools" aria-pressed="false">Player tools<span class="wd-count" id="resetCount" hidden></span></button>
+        </div>
+        <div class="card f-list" id="playersCard" data-rr-page="list">
           <div class="form-row">
             <input id="userSearch" placeholder="Search name, email, phone or UID…" />
             <button class="btn secondary" id="userSearchBtn" style="flex:0 0 auto;">Search</button>
           </div>
           <div class="people" id="usersTable"></div>
-          <div class="pagination" id="usersPagination"></div>
+          <div class="list-end" id="usersEnd"></div>
         </div>
-        <div class="sec-title">Tools for one player</div>
+        <div data-rr-page="tools" hidden>
         <div class="card f-form" style="max-width:620px;">
           <div class="card-head"><h2 class="h-ic"><i data-ic="wallet"></i>Real money: deposit / withdraw</h2></div>
           <div class="item-meta" style="margin:-6px 0 12px;">When a player pays you (UPI / bank), add it here as a deposit. When you pay a player out, withdraw it here. Always enter the payment's UTR / reference — the same reference can't be used twice. Deposits get the normal first/second deposit bonus and must be played before they can be withdrawn.</div>
@@ -1114,6 +1123,7 @@
             <button class="btn" id="pwSet" style="flex:0 0 auto;">Set</button>
           </div>
           <div class="item-meta" id="pwStatus"></div>
+        </div>
         </div>
       </div>
 
@@ -1212,6 +1222,7 @@
         <h1 class="page-title">Player Report</h1>
         <div class="page-sub">Type a player's UID to see everything about them: who they are, their wallet, deposits and withdrawals, and how much they bet on which game.</div>
         <div class="card">
+          <button class="btn secondary small" id="prBack" style="margin-bottom:12px;" hidden>‹ Back to the players</button>
           <div class="form-row">
             <input id="prUid" type="number" placeholder="Player UID" style="max-width:220px;" />
             <button class="btn" id="prShow" style="flex:0 0 auto;">Show</button>
@@ -2311,6 +2322,20 @@
     setInterval(keep, 2000);
   })();
   function scrollPageTop() { document.body.scrollTop = 0; }
+  // The Live chip hangs below the top bar: out of the way once the page is scrolled, or it covers what is under it.
+  document.body.addEventListener('scroll', function () { document.body.classList.toggle('scrolled', document.body.scrollTop > 24); }, { passive: true });
+  // The two tabs on top of a page: shows one part of that page.
+  function showPart(tabsId, part) {
+    var tabs = document.getElementById(tabsId);
+    tabs.querySelectorAll('[data-rr]').forEach(function (b) { var on = b.getAttribute('data-rr') === part; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+    tabs.closest('.panel').querySelectorAll('[data-rr-page]').forEach(function (p) { p.hidden = p.getAttribute('data-rr-page') !== part; });
+  }
+  document.querySelectorAll('.rr-tabs').forEach(function (tabs) {
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-rr]');
+      if (b) showPart(tabs.id, b.getAttribute('data-rr'));
+    });
+  });
 
   // ---------- In-page dialogs ----------
   // The admin app is a bare Android WebView with no native dialog support:
@@ -2743,7 +2768,7 @@
 
   var loaders = {
     dashboard: function () { loadDashboard(); activeGamePollInterval = setInterval(dashTick, 60000); },
-    users: function () { loadUsers(1); loadMoneyRecent(); loadResetRequests(); },
+    users: function () { allPlayers.reload(); loadMoneyRecent(); loadResetRequests(); },
     transactions: loadWithdrawals,
     'withdraw-desk': function () { loadWithdrawDesk(1); },
     'deposit-desk': function () { loadDepositDesk(1); },
@@ -2832,8 +2857,8 @@
   document.getElementById('topSearch').addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
     document.getElementById('userSearch').value = this.value;
+    showPart('usersTabs', 'list');
     switchTab('users');
-    loadUsers(1);
   });
   document.addEventListener('keydown', function (e) {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -3109,10 +3134,7 @@
     loadActivity();
     loadServer();
     loadStuckAlert();
-    api('/admin/users').then(function (users) {
-      allUsersCache = users;
-      renderUsersTable('dashboardUsersTable', 'dashboardUsersPagination', users, 1, 5, true);
-    }).catch(function (err) { if (err.authError) doLogout(); });
+    newestPlayers.reload();
   }
 
   // What needs the owner (the pills, the badges on the menu and the bottom bar), and stuck UPI deposits with
@@ -3138,8 +3160,6 @@
   }
 
   // ---------- Users (shared table renderer for Dashboard + Users tab) ----------
-  var allUsersCache = [];
-
   function userRowActionsHtml(u) {
     var html = '<div class="row-actions">';
     html += '<button class="icon-btn view" data-view="' + u.id + '">' + icon('eye', 13) + ' View</button>';
@@ -3179,86 +3199,118 @@
     );
   }
 
-  // remote: { total } when `users` is already the one page the server sent (the Users page).
-  function renderUsersTable(tableId, paginationId, users, page, pageSize, isDashboard, remote) {
-    var total = remote ? remote.total : users.length;
-    var pageCount = Math.max(1, Math.ceil(total / pageSize));
-    page = Math.min(Math.max(1, page), pageCount);
-    var start = (page - 1) * pageSize;
-    var pageUsers = remote ? users : users.slice(start, start + pageSize);
-
-    var rows = pageUsers.map(function (u) {
+  // A list of players that grows by itself: the next ones come when its end is near, so there are no page numbers.
+  var LIST_STEP = 20;
+  var listReturn = null; // the list (and how far down) a Player Report was opened from
+  function playersList(tab, tableId, endId, searchText) {
+    var box = document.getElementById(tableId), end = document.getElementById(endId);
+    var users = [], page = 0, total = 0, busy = false, run = 0, keep = false;
+    var near = new IntersectionObserver(function (seen) {
+      if (seen.some(function (x) { return x.isIntersecting; })) next();
+    }, { root: document.body, rootMargin: '0px 0px 900px 0px' });
+    function byId(id) { return users.filter(function (u) { return u.id === id; })[0]; }
+    function rowHtml(u) {
       var name = [u.firstName, u.lastName].filter(Boolean).join(' ') || 'Unnamed';
-      var contact = u.email || u.phone || '';
-      var shortId = 'U' + String(u.uid != null ? u.uid : u.id.slice(0, 5)).padStart(5, '0');
-      var balance = u.wallet ? Number(u.wallet.balance) : 0;
-      return (
-        '<tr data-row="' + u.id + '">' +
-          '<td class="p-id">' + shortId + '</td>' +
+      return '<tr data-row="' + u.id + '">' +
+          '<td class="p-id">U' + String(u.uid != null ? u.uid : u.id.slice(0, 5)).padStart(5, '0') + '</td>' +
           '<td class="p-who"><div class="user-cell">' + avatarHtml(u.firstName, u.lastName, u.id, 'sm') +
             '<div class="user-cell-text"><div class="user-name">' + escapeHtml(name) + '</div>' +
-            '<div class="user-contact">' + escapeHtml(contact) + '</div></div></div></td>' +
-          '<td class="p-bal"><div class="balance-value">' + fmtMoney(balance) + '</div><div class="balance-label">Wallet balance</div></td>' +
+            '<div class="user-contact">' + escapeHtml(u.email || u.phone || '') + '</div></div></div></td>' +
+          '<td class="p-bal"><div class="balance-value">' + fmtMoney(u.wallet ? Number(u.wallet.balance) : 0) + '</div><div class="balance-label">Wallet balance</div></td>' +
           '<td class="p-st"><span class="pill ' + (u.isBanned ? 'banned' : 'active') + '">' + (u.isBanned ? 'Banned' : 'Active') + '</span></td>' +
           '<td class="p-act">' + userRowActionsHtml(u) + '</td>' +
         '</tr>' +
-        '<tr class="detail-row" data-detail="' + u.id + '" style="display:none;"><td colspan="5"></td></tr>'
-      );
-    }).join('');
-
-    document.getElementById(tableId).innerHTML = total
-      ? ('<table><thead><tr><th>ID</th><th>Player</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table>')
-      : '<div class="empty">No users found.</div>';
-
-    var container = document.getElementById(tableId);
-    container.querySelectorAll('[data-view]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-view');
-        var u = users.find(function (x) { return x.id === id; });
-        // The player's whole account: wallet, bets by game, deposits, withdrawals and checks.
-        if (u && u.uid != null) { openPlayerReport(String(u.uid)); return; }
-        toggleDetailRow(container, id, u ? userDetailHtml(u) : '');
-      });
-    });
-    container.querySelectorAll('[data-edit]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-edit');
-        var u = users.find(function (x) { return x.id === id; });
-        toggleDetailRow(container, id, u ? userEditHtml(u) : '');
-        var saveBtn = container.querySelector('[data-kyc-save="' + id + '"]');
-        if (saveBtn) saveBtn.addEventListener('click', function () {
-          var select = container.querySelector('[data-kyc-select="' + id + '"]');
-          if (!select.value) { showAlert('Choose Approved or Rejected first.'); return; }
-          api('/admin/kyc/' + id, { method: 'PATCH', body: JSON.stringify({ status: select.value }) })
-            .then(function () { refreshCurrentUsersView(); })
-            .catch(function (err) { showAlert(err.message); });
-        });
-      });
-    });
-    container.querySelectorAll('[data-action]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-id');
-        var actionName = btn.getAttribute('data-action');
-        if (actionName === 'ban') {
-          askPrompt('Reason for banning this user:').then(function (reason) {
-            if (!reason || !reason.trim()) return;
-            api('/admin/users/' + id + '/ban', { method: 'PATCH', body: JSON.stringify({ reason: reason.trim() }) })
-              .then(refreshCurrentUsersView).catch(function (err) { showAlert(err.message); });
-          });
-        } else if (actionName === 'unban') {
-          askConfirm('Unban this user?').then(function (ok) {
-            if (!ok) return;
-            api('/admin/users/' + id + '/unban', { method: 'PATCH' }).then(refreshCurrentUsersView).catch(function (err) { showAlert(err.message); });
-          });
+        '<tr class="detail-row" data-detail="' + u.id + '" style="display:none;"><td colspan="5"></td></tr>';
+    }
+    // Looks again whether the end is near: also right after a batch that did not fill the screen.
+    function watch() { near.unobserve(end); if (page * LIST_STEP < total) near.observe(end); }
+    function next() {
+      if (busy) return;
+      busy = true;
+      near.unobserve(end);
+      var mine = run, search = searchText ? searchText() : '';
+      end.textContent = page ? 'Loading more players…' : 'Loading…';
+      api('/admin/users?page=' + (page + 1) + '&pageSize=' + LIST_STEP + (search ? '&search=' + encodeURIComponent(search) : '')).then(function (r) {
+        if (mine !== run) return;
+        busy = false;
+        if (!page) {
+          users = [];
+          box.innerHTML = r.total
+            ? '<table><thead><tr><th>ID</th><th>Player</th><th>Balance</th><th>Status</th><th>Actions</th></tr></thead><tbody></tbody></table>'
+            : '<div class="empty">No players found.</div>';
         }
+        page++;
+        total = r.total;
+        // Somebody who joined meanwhile moves everyone one place down: who is already in the list is not added twice.
+        var fresh = r.users.filter(function (u) { return !byId(u.id); });
+        users = users.concat(fresh);
+        if (fresh.length) box.querySelector('tbody').insertAdjacentHTML('beforeend', fresh.map(rowHtml).join(''));
+        end.textContent = !total ? '' : page * LIST_STEP < total ? 'Loading more players…' : total === 1 ? '1 player' : 'All ' + total + ' players shown';
+        watch();
+      }).catch(function (err) {
+        if (mine !== run) return;
+        busy = false;
+        if (err.authError) { doLogout(); return; }
+        end.innerHTML = escapeHtml(err.message) + '<br/><button type="button" class="btn secondary small" style="margin-top:10px;">Try again</button>';
+        end.querySelector('button').addEventListener('click', next);
       });
+    }
+    // A change of one player is shown in their row, the list stays where it is.
+    function changed(u, now) {
+      Object.assign(u, now);
+      var row = box.querySelector('[data-row="' + u.id + '"]');
+      if (!row) return;
+      row.nextElementSibling.remove();
+      row.outerHTML = rowHtml(u);
+    }
+    function save(u, path, body) {
+      api(path, { method: 'PATCH', body: body && JSON.stringify(body) }).then(function (now) { changed(u, now); })
+        .catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
+    }
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('button'), row = e.target.closest('[data-row], [data-detail]');
+      var u = b && row ? byId(row.getAttribute('data-row') || row.getAttribute('data-detail')) : null;
+      if (!u) return;
+      if (b.hasAttribute('data-view')) {
+        // The player's whole account: wallet, bets by game, deposits, withdrawals and checks.
+        if (u.uid != null) openPlayerReport(String(u.uid), { tab: tab, list: list, top: document.body.scrollTop });
+        else toggleDetailRow(box, u.id, userDetailHtml(u));
+      } else if (b.hasAttribute('data-edit')) {
+        toggleDetailRow(box, u.id, userEditHtml(u));
+      } else if (b.hasAttribute('data-kyc-save')) {
+        var status = box.querySelector('[data-kyc-select="' + u.id + '"]').value;
+        if (!status) { showAlert('Choose Approved or Rejected first.'); return; }
+        save(u, '/admin/kyc/' + u.id, { status: status });
+      } else if (b.getAttribute('data-action') === 'ban') {
+        askPrompt('Reason for banning this user:').then(function (reason) {
+          if (reason && reason.trim()) save(u, '/admin/users/' + u.id + '/ban', { reason: reason.trim() });
+        });
+      } else if (b.getAttribute('data-action') === 'unban') {
+        askConfirm('Unban this user?').then(function (ok) { if (ok) save(u, '/admin/users/' + u.id + '/unban'); });
+      }
     });
-
-    renderPagination(paginationId, page, pageCount, total, pageSize, function (p) {
-      if (remote) loadUsers(p);
-      else renderUsersTable(tableId, paginationId, users, p, pageSize, isDashboard);
-    });
+    var list = {
+      // From the first player again. After "Back to the players" the list is left as it was.
+      reload: function () {
+        if (keep) { keep = false; watch(); return; }
+        run++; page = 0; busy = false;
+        next();
+      },
+      keepOnce: function () { keep = true; }
+    };
+    return list;
   }
+  var newestPlayers = playersList('dashboard', 'dashboardUsersTable', 'dashboardUsersEnd');
+  var allPlayers = playersList('users', 'usersTable', 'usersEnd', function () { return document.getElementById('userSearch').value.trim(); });
+  function searchPlayers() { document.body.scrollTop = 0; allPlayers.reload(); }
+  document.getElementById('userSearchBtn').addEventListener('click', searchPlayers);
+  document.getElementById('userSearch').addEventListener('keydown', function (e) { if (e.key === 'Enter') searchPlayers(); });
+  document.getElementById('prBack').addEventListener('click', function () {
+    var back = listReturn;
+    back.list.keepOnce();
+    switchTab(back.tab);
+    document.body.scrollTop = back.top;
+  });
 
   function toggleDetailRow(container, id, html) {
     var row = container.querySelector('[data-detail="' + id + '"]');
@@ -3266,13 +3318,6 @@
     var isOpen = row.style.display !== 'none';
     container.querySelectorAll('.detail-row').forEach(function (r) { r.style.display = 'none'; });
     if (!isOpen) { row.querySelector('td').innerHTML = html; row.style.display = ''; }
-  }
-
-  // Whichever of Dashboard / Users is currently active gets re-fetched after
-  // a ban/unban/KYC change so both stay in sync without a full page reload.
-  function refreshCurrentUsersView() {
-    if (document.getElementById('panel-users').classList.contains('active')) loadUsers();
-    else loadDashboard();
   }
 
   function renderPagination(containerId, page, pageCount, total, pageSize, onPage) {
@@ -3302,22 +3347,6 @@
       btn.addEventListener('click', function () { onPage(Number(btn.getAttribute('data-page'))); });
     });
   }
-
-  var usersCurrentPage = 1;
-  function loadUsers(page) {
-    usersCurrentPage = page || usersCurrentPage;
-    var search = document.getElementById('userSearch').value.trim();
-    var qs = '?page=' + usersCurrentPage + '&pageSize=10' + (search ? '&search=' + encodeURIComponent(search) : '');
-    api('/admin/users' + qs).then(function (r) {
-      allUsersCache = r.users;
-      var lastPage = Math.max(1, Math.ceil(r.total / 10));
-      // A page that no longer exists (fewer players after a search): go to the last one.
-      if (usersCurrentPage > lastPage) { usersCurrentPage = lastPage; return loadUsers(lastPage); }
-      renderUsersTable('usersTable', 'usersPagination', r.users, usersCurrentPage, 10, false, { total: r.total });
-    }).catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); });
-  }
-  document.getElementById('userSearchBtn').addEventListener('click', function () { loadUsers(1); });
-  document.getElementById('userSearch').addEventListener('keydown', function (e) { if (e.key === 'Enter') loadUsers(1); });
 
   // ---------- Transactions (withdrawals) ----------
   function withdrawalRowHtml(w) {
@@ -4794,6 +4823,9 @@
   function loadResetRequests() {
     var box = document.getElementById('pwReqList');
     return api('/admin/password-resets').then(function (r) {
+      var count = document.getElementById('resetCount');
+      count.hidden = !r.requests.length;
+      count.textContent = r.requests.length;
       if (!r.requests.length) { box.textContent = 'No open requests.'; return; }
       box.innerHTML = r.requests.map(function (q) {
         var codeHtml = q.code
@@ -5612,13 +5644,6 @@
       .catch(function (err) { if (err.authError) doLogout(); else showAlert(err.message); })
       .finally(function () { btn.disabled = false; });
   });
-  document.getElementById('rrTabs').addEventListener('click', function (e) {
-    var tab = e.target.closest('[data-rr]');
-    if (!tab) return;
-    document.querySelectorAll('#rrTabs [data-rr]').forEach(function (b) { b.classList.toggle('active', b === tab); b.setAttribute('aria-pressed', String(b === tab)); });
-    document.querySelectorAll('[data-rr-page]').forEach(function (p) { p.hidden = p.getAttribute('data-rr-page') !== tab.getAttribute('data-rr'); });
-  });
-
   // ---------- Settings ----------
   // ---------- Invites & agents (agentService.adminAgentOverview / adminAgentDetail) ----------
   var KIND_LABEL = { INVITE: 'Joining reward', TASK: 'Invite task', BET: 'Bet rebate', DEPOSIT: 'Deposit rebate', JACKPOT: 'Jackpot' };
@@ -6109,6 +6134,7 @@
   function openAlertPage(page) {
     var player = /^player-report-(\d+)$/.exec(page || '');
     if (player) { openPlayerReport(player[1]); return true; }
+    if (page === 'users-tools') { showPart('usersTabs', 'tools'); page = 'users'; }
     if (!page || !document.getElementById('panel-' + page)) return false;
     switchTab(page);
     return true;
@@ -6117,9 +6143,12 @@
   window.novaOpenAlert = function (page) {
     if (shell.style.display === 'block') openAlertPage(page); else location.hash = page;
   };
-  function openPlayerReport(uid) {
+  // back: the players list it was opened from, for "Back to the players".
+  function openPlayerReport(uid, back) {
     document.getElementById('prUid').value = uid;
     switchTab('player-report');
+    listReturn = back || null;
+    document.getElementById('prBack').hidden = !back;
     closeSidebarDrawer();
   }
   function loadPlayerReport() {

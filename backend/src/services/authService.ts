@@ -336,7 +336,7 @@ export async function askAdminForResetCode(phoneInput: string, ip: string | null
     title: "Password reset asked",
     body: `UID ${user.uid ?? "—"} · ${phone}\nCode: ${code} (15 min). ${sms ? "Being texted to the player." : "No SMS could be sent: give them this code."}`,
     tag: `pwreset-${user.id}`,
-    page: "users",
+    page: "users-tools",
   });
   return { ok: true as const, sms };
 }
