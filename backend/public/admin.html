@@ -4738,10 +4738,16 @@
   function renderSb() {
     document.getElementById('sbOn').checked = !!sb.config.enabled;
     document.getElementById('sbAmount').value = sb.config.amount;
-    document.getElementById('sbLive').innerHTML = sb.live
+    // Two things have to be right before anybody gets it; the page says which one is missing.
+    var step = function (ok, text) { return '<div style="display:flex;gap:9px;align-items:baseline;"><b style="flex:none;color:var(--' + (ok ? 'green' : 'red') + ');">' + (ok ? '✓' : '✕') + '</b><span>' + text + '</span></div>'; };
+    document.getElementById('sbLive').innerHTML = (sb.live
       ? '<b style="color:var(--green);">Working now:</b> every new account gets ' + inr(sb.config.amount) + '.'
-      : !sb.config.enabled ? '<b style="color:var(--amber);">Off:</b> new accounts get nothing.'
-      : '<b style="color:var(--red);">Not being given:</b> new deposits are still on. Set “New deposits go through” to Off (paused) in Payment Gateways and press Save there.';
+      : '<b style="color:var(--red);">Not being given yet.</b> Both lines must be green:') +
+      step(sb.config.enabled, sb.config.enabled ? 'Signup bonus is <b>on</b>' : 'Signup bonus is <b>off</b>. Switch it on below and press Save.') +
+      step(sb.depositsOff, sb.depositsOff ? 'New deposits are <b>off</b>' : 'New deposits are still <b>on</b>. In Payment Gateways set “New deposits go through” to Off (paused) and press Save there.') +
+      (sb.depositsOff ? '' : '<button class="btn secondary small" id="sbToGateways" style="width:auto;margin-top:10px;">Open Payment Gateways</button>');
+    var toGw = document.getElementById('sbToGateways');
+    if (toGw) toGw.addEventListener('click', function () { switchTab('gateways'); });
     document.getElementById('sbGiven').innerHTML = 'Today: <b>' + sb.given.today.players + '</b> players, <b>' + inr(sb.given.today.amount) + '</b><br/>All time: <b>' + sb.given.allTime.players + '</b> players, <b>' + inr(sb.given.allTime.amount) + '</b>';
     document.getElementById('sbRecent').innerHTML = sb.recent.map(function (r) {
       return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid rgba(255,255,255,.07);">' +
@@ -4778,7 +4784,7 @@
       btn.disabled = true;
       status.textContent = 'Saving…';
       api('/admin/signup-bonus', { method: 'PUT', body: JSON.stringify({ enabled: on, amount: amount }) })
-        .then(function (r) { sb = r; renderSb(); status.innerHTML = '<span style="color:var(--green);">Saved.</span>'; })
+        .then(function (r) { sb = r; renderSb(); status.innerHTML = on && !r.live ? '<span style="color:var(--amber);">Saved, but nobody gets it yet: new deposits are still on.</span>' : '<span style="color:var(--green);">Saved.</span>'; })
         .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; })
         .finally(function () { btn.disabled = false; });
     });

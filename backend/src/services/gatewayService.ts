@@ -109,11 +109,15 @@ export function gatewaysView() {
   };
 }
 
-/** Saves the choice. A company without an API token can't be made live (that would only fail every payment). */
+/**
+ * Saves the choice. A company without an API token can't be made live (that would only fail every payment). Only what
+ * changes is checked: switching deposits off must work even when the company left for payouts has no keys.
+ */
 export async function saveGatewayChoice(patch: Partial<GatewayChoice>) {
-  const next: GatewayChoice = { ...gatewayChoice(), ...patch };
+  const now = gatewayChoice();
+  const next: GatewayChoice = { ...now, ...patch };
   for (const [what, pick] of Object.entries(next) as [keyof GatewayChoice, GatewayPick][]) {
-    if (pick === "off") continue;
+    if (pick === "off" || pick === now[what]) continue;
     const ready = what === "deposit" ? GATEWAYS[pick].canDeposit() : GATEWAYS[pick].canPayout();
     if (!ready) {
       throw new ApiError(400, `${GATEWAYS[pick].label} has no API key for ${what}s yet - paste it on its card first, then make it live for ${what}s.`);
