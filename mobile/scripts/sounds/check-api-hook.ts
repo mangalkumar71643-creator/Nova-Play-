@@ -173,6 +173,18 @@ fresh('penaltyhero');
 post('/penalty/start', { id: 'r1', status: 'PENDING' });
 post('/penalty/kick', { round: { id: 'r1', status: 'PENDING', multiplier: '1.5' }, shot: { saved: false } });
 check('steps: another route name (kick)', calls, ['0 penaltyhero.start', '0 penaltyhero.step@1.04']);
+fresh('penaltyhero');
+hook.sfxRequest('POST', '/penalty/kick');
+advance(200);
+post('/penalty/kick', { round: { id: 'r1', status: 'PENDING', multiplier: '1.5' }, shot: { saved: false } });
+drain();
+hook.sfxRequest('POST', '/penalty/kick');
+advance(500);
+post('/penalty/kick', { round: { id: 'r1', status: 'LOST', multiplier: '0.00' }, shot: { saved: true } });
+drain();
+check('steps: the thud waits for the boot (and for the slow motion after a late answer)', calls, [
+  '600 penaltyhero.step@1.04', '61216 penaltyhero.special', '61916 penaltyhero.lose',
+]);
 
 // ------------------------------------------------------------ instant games
 fresh('wolfmoon');

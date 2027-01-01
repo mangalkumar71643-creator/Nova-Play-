@@ -23,6 +23,7 @@ import { useGameState } from '../state/GameStateContext';
 import GameInfoButton from '../components/GameInfoButton';
 import { NO_LIMIT, winLimit } from '../utils/limits';
 import GameBackdrop from '../components/GameBackdrop';
+import { GOAL_BOX, PenaltyScene, SCENE_HIGH, StillBall, type SceneHandle } from './penalty/PenaltyScene';
 import { withPopupSound, withTapSound } from '../sound/ui';
 
 const PITCH = '#1F8A3A';
@@ -163,36 +164,6 @@ const Keeper = memo(function Keeper({ w, h }: { w: number; h: number }) {
 });
 
 /** The striker from behind, number 10. */
-const Striker = memo(function Striker({ w, h }: { w: number; h: number }) {
-  const u = `ps${useId().replace(/:/g, '')}`;
-  return (
-    <Svg width={w} height={h} viewBox="0 0 80 120">
-      <Defs>
-        <SvgLinearGradient id={`${u}j`} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#3A6AFF" />
-          <Stop offset="1" stopColor="#1A2E9A" />
-        </SvgLinearGradient>
-      </Defs>
-      <Path d="M32 80 L 26 112" stroke="#E8B48A" strokeWidth={9} strokeLinecap="round" />
-      <Path d="M48 80 L 56 110" stroke="#E8B48A" strokeWidth={9} strokeLinecap="round" />
-      <Path d="M27 98 L 25 113" stroke={WHITE} strokeWidth={9} strokeLinecap="round" />
-      <Path d="M55 98 L 57 112" stroke={WHITE} strokeWidth={9} strokeLinecap="round" />
-      <Ellipse cx={24} cy={116} rx={8} ry={4} fill="#0A0A10" />
-      <Ellipse cx={58} cy={115} rx={8} ry={4} fill="#0A0A10" />
-      <Path d="M26 66 L 54 66 L 56 86 L 24 86 Z" fill={WHITE} />
-      <Path d="M22 30 C 28 24, 52 24, 58 30 L 62 50 L 56 52 L 56 68 L 24 68 L 24 52 L 18 50 Z" fill={`url(#${u}j)`} />
-      <SvgText x={40} y={40} fontSize={7} fontWeight="900" fill={GOLD} textAnchor="middle" letterSpacing={1}>
-        NOVA
-      </SvgText>
-      <SvgText x={40} y={60} fontSize={18} fontWeight="900" fill={GOLD} textAnchor="middle">
-        10
-      </SvgText>
-      <Circle cx={40} cy={16} r={10} fill="#2A1A10" />
-      <Path d="M30 18 C 30 26, 50 26, 50 18 L 50 22 C 46 28, 34 28, 30 22 Z" fill="#E8B48A" />
-    </Svg>
-  );
-});
-
 // Deterministic crowd so the stands look the same on every render.
 function crowd(seed: number, n: number): { x: number; y: number; c: string }[] {
   let s = seed;
@@ -430,28 +401,19 @@ export default function PenaltyHeroScreen() {
   const pulse = useRef(new Animated.Value(0)).current;
   const bannerAnim = useRef(new Animated.Value(0)).current;
   const flash = useRef(new Animated.Value(0)).current;
-  const ballX = useRef(new Animated.Value(0)).current;
-  const ballY = useRef(new Animated.Value(0)).current;
-  const ballS = useRef(new Animated.Value(1)).current;
-  const ballR = useRef(new Animated.Value(0)).current;
-  const ballO = useRef(new Animated.Value(1)).current;
-  const keepX = useRef(new Animated.Value(0)).current;
-  const keepY = useRef(new Animated.Value(0)).current;
-  const keepR = useRef(new Animated.Value(0)).current;
-  const sway = useRef(new Animated.Value(0)).current;
-  const runX = useRef(new Animated.Value(0)).current;
-  const net = useRef(new Animated.Value(0)).current;
+  const scene = useRef<SceneHandle>(null);
 
   const cabW = Math.min(W - 12, 470);
-  const g = useMemo(() => geometry(cabW), [cabW]);
-  const zoneW = g.goalW / 3;
-  const zoneH = g.goalH / 2;
+  const cabH = Math.round(cabW * SCENE_HIGH);
+  const [goalL, goalT, goalW, goalH] = GOAL_BOX.map((v) => v * cabW);
+  const zoneW = goalW / 3;
+  const zoneH = goalH / 2;
   const zoneCenter = useCallback(
     (z: number) => ({
-      x: g.goalL + zoneW * (z % 3) + zoneW / 2,
-      y: g.barY + zoneH * Math.floor(z / 3) + zoneH / 2,
+      x: goalL + zoneW * (z % 3) + zoneW / 2,
+      y: goalT + zoneH * Math.floor(z / 3) + zoneH / 2,
     }),
-    [g, zoneW, zoneH],
+    [goalL, goalT, zoneW, zoneH],
   );
 
   const minStake = config?.minStake ?? 1;
@@ -508,22 +470,6 @@ export default function PenaltyHeroScreen() {
           }),
         ]),
       ),
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(sway, {
-            toValue: 1,
-            duration: 1100,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: true,
-          }),
-          Animated.timing(sway, {
-            toValue: -1,
-            duration: 1100,
-            easing: Easing.inOut(Easing.sin),
-            useNativeDriver: true,
-          }),
-        ]),
-      ),
     ];
     loops.forEach((l) => l.start());
     return () => {
@@ -532,7 +478,7 @@ export default function PenaltyHeroScreen() {
       loops.forEach((l) => l.stop());
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
-  }, [pulse, sway]);
+  }, [pulse]);
 
   const showToast = useCallback((text: string) => {
     setToast(text);
@@ -565,26 +511,6 @@ export default function PenaltyHeroScreen() {
     [bannerAnim],
   );
 
-  const resetPlayers = useCallback(
-    (animated: boolean) => {
-      const to = (v: Animated.Value, value: number) =>
-        animated
-          ? Animated.timing(v, {
-              toValue: value,
-              duration: 350,
-              easing: Easing.out(Easing.quad),
-              useNativeDriver: true,
-            })
-          : Animated.timing(v, {
-              toValue: value,
-              duration: 0,
-              useNativeDriver: true,
-            });
-      return run(Animated.parallel([to(ballX, 0), to(ballY, 0), to(ballS, 1), to(ballR, 0), to(ballO, 1), to(keepX, 0), to(keepY, 0), to(keepR, 0), to(runX, 0), to(net, 0)]));
-    },
-    [ballX, ballY, ballS, ballR, ballO, keepX, keepY, keepR, runX, net],
-  );
-
   const settle = useCallback(
     (payout: number) => {
       setShownBalance((b) => round2(b + payout));
@@ -608,7 +534,7 @@ export default function PenaltyHeroScreen() {
     try {
       const r = await startPenaltyRound(bet, difficulty);
       if (!mountedRef.current) return;
-      await resetPlayers(false);
+      await scene.current?.reset();
       setRound(r);
       setLastShot(null);
       setShownBalance((b) => round2(b - bet));
@@ -619,7 +545,7 @@ export default function PenaltyHeroScreen() {
     } finally {
       busyRef.current = false;
     }
-  }, [config, pending, bet, shownBalance, difficulty, resetPlayers, showToast]);
+  }, [config, pending, bet, shownBalance, difficulty, showToast]);
 
   const shoot = useCallback(
     async (zone: number) => {
@@ -629,129 +555,18 @@ export default function PenaltyHeroScreen() {
       setLastShot(null);
       try {
         // Run-up while the server takes the kick.
-        const runUp = run(
-          Animated.timing(runX, {
-            toValue: 1,
-            duration: 420,
-            easing: Easing.in(Easing.quad),
-            useNativeDriver: true,
+        let known = false;
+        const [res] = await Promise.all([
+          kickPenalty(round.id, zone).then(async (r) => {
+            known = true;
+            await scene.current?.prepare({ zone, dive: r.shot.dive, saved: r.shot.saved });
+            return r;
           }),
-        );
-        const [res] = await Promise.all([kickPenalty(round.id, zone), runUp]);
+          scene.current?.runUp(() => known),
+        ]);
         if (!mountedRef.current) return;
         const { shot } = res;
-        const target = zoneCenter(zone);
-        const dive = zoneCenter(shot.dive);
-        const startX = g.S / 2;
-        const startY = g.spotY - 8;
-        const dCol = (shot.dive % 3) - 1;
-        const dTop = shot.dive < 3;
-        const flight = 520;
-        await run(
-          Animated.parallel([
-            Animated.timing(ballX, {
-              toValue: target.x - startX,
-              duration: flight,
-              easing: Easing.out(Easing.quad),
-              useNativeDriver: true,
-            }),
-            Animated.timing(ballY, {
-              toValue: target.y - startY,
-              duration: flight,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            }),
-            Animated.timing(ballS, {
-              toValue: 0.5,
-              duration: flight,
-              easing: Easing.out(Easing.quad),
-              useNativeDriver: true,
-            }),
-            Animated.timing(ballR, {
-              toValue: 2,
-              duration: flight,
-              useNativeDriver: true,
-            }),
-            Animated.sequence([
-              Animated.delay(90),
-              Animated.parallel([
-                Animated.timing(keepX, {
-                  toValue: (dive.x - g.S / 2) * 0.82,
-                  duration: 400,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-                Animated.timing(keepY, {
-                  toValue: dTop ? -zoneH * 0.55 : dCol === 0 ? zoneH * 0.1 : zoneH * 0.35,
-                  duration: 400,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-                Animated.timing(keepR, {
-                  toValue: dCol * (dTop ? 62 : 82),
-                  duration: 400,
-                  easing: Easing.out(Easing.quad),
-                  useNativeDriver: true,
-                }),
-              ]),
-            ]),
-          ]),
-        );
-        if (!mountedRef.current) return;
-        setLastShot(shot);
-        setRound(res.round);
-        const r = res.round;
-        if (shot.saved) {
-          // Parried away.
-          const away = (zone % 3) - 1 || (Math.random() < 0.5 ? -1 : 1);
-          await run(
-            Animated.parallel([
-              Animated.timing(ballX, {
-                toValue: target.x - startX + away * g.S * 0.22,
-                duration: 420,
-                easing: Easing.out(Easing.quad),
-                useNativeDriver: true,
-              }),
-              Animated.timing(ballY, {
-                toValue: target.y - startY + g.goalH * 0.9,
-                duration: 420,
-                easing: Easing.in(Easing.quad),
-                useNativeDriver: true,
-              }),
-              Animated.timing(ballO, {
-                toValue: 0,
-                duration: 420,
-                useNativeDriver: true,
-              }),
-            ]),
-          );
-          setPhase('over');
-          await flashBanner(
-            {
-              title: 'SAVED!',
-              sub: `The keeper covered ${shot.covered.length} of 6 zones`,
-              tone: 'save',
-            },
-            1100,
-          );
-          if (!mountedRef.current) return;
-          refreshWallet();
-          await resetPlayers(true);
-        } else {
-          // Into the net.
-          Animated.sequence([
-            Animated.timing(net, {
-              toValue: 1,
-              duration: 120,
-              useNativeDriver: true,
-            }),
-            Animated.spring(net, {
-              toValue: 0,
-              friction: 3,
-              tension: 120,
-              useNativeDriver: true,
-            }),
-          ]).start();
+        await scene.current?.fly(() => {
           Animated.sequence([
             Animated.timing(flash, {
               toValue: 1,
@@ -764,13 +579,25 @@ export default function PenaltyHeroScreen() {
               useNativeDriver: true,
             }),
           ]).start();
-          await run(
-            Animated.timing(ballS, {
-              toValue: 0.42,
-              duration: 140,
-              useNativeDriver: true,
-            }),
+        });
+        if (!mountedRef.current) return;
+        setLastShot(shot);
+        setRound(res.round);
+        const r = res.round;
+        if (shot.saved) {
+          setPhase('over');
+          await flashBanner(
+            {
+              title: 'SAVED!',
+              sub: `The keeper covered ${shot.covered.length} of 6 zones`,
+              tone: 'save',
+            },
+            1100,
           );
+          if (!mountedRef.current) return;
+          refreshWallet();
+          await scene.current?.reset();
+        } else {
           if (r.status === 'WON') {
             const payout = Number(r.payout);
             setPhase('over');
@@ -796,12 +623,12 @@ export default function PenaltyHeroScreen() {
             if (!mountedRef.current) return;
             setPhase('aim');
           }
-          await resetPlayers(true);
+          await scene.current?.reset();
         }
       } catch (err) {
         if (mountedRef.current) {
           showToast(errorMessage(err));
-          await resetPlayers(true);
+          await scene.current?.reset();
           // Re-sync with the server in case the kick went through.
           fetchPenaltyCurrent()
             .then((cur) => {
@@ -816,7 +643,7 @@ export default function PenaltyHeroScreen() {
         busyRef.current = false;
       }
     },
-    [round, g, zoneH, zoneCenter, runX, ballX, ballY, ballS, ballR, ballO, keepX, keepY, keepR, net, flash, flashBanner, resetPlayers, settle, refreshWallet, showToast],
+    [round, flash, flashBanner, settle, refreshWallet, showToast],
   );
 
   const cashOut = useCallback(async () => {
@@ -861,13 +688,97 @@ export default function PenaltyHeroScreen() {
   const minutes = Math.floor((now - sessionStart.current) / 60000);
   const seconds = Math.floor(((now - sessionStart.current) % 60000) / 1000);
   const canAim = phase === 'aim' && pending;
-  const kW = g.goalH * 0.76;
-  const kH = g.goalH * 0.95;
-  const ballSize = cabW * 0.1;
-  const strikerW = cabW * 0.2;
-  const strikerH = strikerW * 1.5;
   const lost = round?.status === 'LOST';
   const won = round?.status === 'WON';
+
+  // The covered zones after a kick, so that every result can be seen, and where the ball went in.
+  const results = (
+    <>
+      {lastShot &&
+        lastShot.covered.map((z) => {
+          const c = zoneCenter(z);
+          return (
+            <View
+              key={`c${z}`}
+              pointerEvents="none"
+              style={[
+                styles.coveredZone,
+                {
+                  left: c.x - zoneW / 2 + 2,
+                  top: c.y - zoneH / 2 + 2,
+                  width: zoneW - 4,
+                  height: zoneH - 4,
+                },
+              ]}
+            >
+              <MaterialCommunityIcons name="hand-back-right" size={Math.min(zoneH * 0.5, 26)} color="#FF9A3A" />
+            </View>
+          );
+        })}
+
+      {lastShot && !lastShot.saved && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.goalZone,
+            {
+              left: zoneCenter(lastShot.zone).x - zoneW / 2 + 2,
+              top: zoneCenter(lastShot.zone).y - zoneH / 2 + 2,
+              width: zoneW - 4,
+              height: zoneH - 4,
+            },
+          ]}
+        />
+      )}
+    </>
+  );
+  const targets = [0, 1, 2, 3, 4, 5].map((z) => {
+    const c = zoneCenter(z);
+    return (
+      <Pressable
+        key={z}
+        disabled={!canAim}
+        accessibilityLabel={`Shoot ${ZONE_NAME[z]}`}
+        onPress={() => shoot(z)}
+        style={({ pressed }) => [
+          styles.zone,
+          {
+            left: c.x - zoneW / 2,
+            top: c.y - zoneH / 2,
+            width: zoneW,
+            height: zoneH,
+          },
+          pressed && canAim && { backgroundColor: 'rgba(198,255,58,0.25)' },
+        ]}
+      >
+        {canAim && (
+          <Animated.View
+            style={[
+              styles.target,
+              {
+                width: Math.min(zoneW, zoneH) * 0.62,
+                height: Math.min(zoneW, zoneH) * 0.62,
+                opacity: pulse.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.45, 1],
+                }),
+                transform: [
+                  {
+                    scale: pulse.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.9, 1.05],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.targetDot} />
+          </Animated.View>
+        )}
+      </Pressable>
+    );
+  });
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -877,7 +788,9 @@ export default function PenaltyHeroScreen() {
         <Pressable onPress={withTapSound(() => navigation.goBack())} style={styles.backBtn} hitSlop={8}>
           <MaterialCommunityIcons name="chevron-left" size={28} color={WHITE} />
           <MaterialCommunityIcons name="soccer" size={18} color={LIME} />
-          <Text style={styles.title}>PENALTY HERO</Text>
+          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            PENALTY HERO
+          </Text>
         </Pressable>
         <View style={styles.balancePill}>
           <MaterialCommunityIcons name="wallet" size={15} color={GOLD} />
@@ -885,15 +798,18 @@ export default function PenaltyHeroScreen() {
         </View>
       </View>
 
-      <ScrollView nestedScrollEnabled
+      <ScrollView
+        nestedScrollEnabled
         contentContainerStyle={{
           paddingBottom: insets.bottom + 24,
           alignItems: 'center',
         }}
       >
         {/* Stadium */}
-        <View style={[styles.stadium, { width: cabW, height: g.H }]}>
-          <Stadium g={g} />
+        <View style={[styles.stadium, { width: cabW, height: cabH }]}>
+          <PenaltyScene ref={scene} S={cabW} behind={results}>
+            {targets}
+          </PenaltyScene>
 
           {/* Scoreboard */}
           <View style={styles.scoreboard}>
@@ -911,186 +827,6 @@ export default function PenaltyHeroScreen() {
             <Text style={styles.scoreMult}>{goals > 0 ? `${ladder[goals].toFixed(2)}x` : '—'}</Text>
           </View>
 
-          {/* Covered zones after a kick, so every result can be seen */}
-          {lastShot &&
-            lastShot.covered.map((z) => {
-              const c = zoneCenter(z);
-              return (
-                <View
-                  key={`c${z}`}
-                  pointerEvents="none"
-                  style={[
-                    styles.coveredZone,
-                    {
-                      left: c.x - zoneW / 2 + 2,
-                      top: c.y - zoneH / 2 + 2,
-                      width: zoneW - 4,
-                      height: zoneH - 4,
-                    },
-                  ]}
-                >
-                  <MaterialCommunityIcons name="hand-back-right" size={Math.min(zoneH * 0.5, 26)} color="#FF9A3A" />
-                </View>
-              );
-            })}
-
-          {/* Net bulge where the ball went in */}
-          {lastShot && !lastShot.saved && (
-            <Animated.View
-              pointerEvents="none"
-              style={[
-                styles.goalZone,
-                {
-                  left: zoneCenter(lastShot.zone).x - zoneW / 2 + 2,
-                  top: zoneCenter(lastShot.zone).y - zoneH / 2 + 2,
-                  width: zoneW - 4,
-                  height: zoneH - 4,
-                  transform: [
-                    {
-                      scale: net.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [1, 1.08],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-          )}
-
-          {/* Keeper */}
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: g.S / 2 - kW / 2,
-              top: g.lineY - kH,
-              width: kW,
-              height: kH,
-              transform: [
-                {
-                  translateX: Animated.add(
-                    keepX,
-                    sway.interpolate({
-                      inputRange: [-1, 1],
-                      outputRange: [-zoneW * 0.12, zoneW * 0.12],
-                    }),
-                  ),
-                },
-                { translateY: keepY },
-                {
-                  rotate: keepR.interpolate({
-                    inputRange: [-90, 90],
-                    outputRange: ['-90deg', '90deg'],
-                  }),
-                },
-              ],
-            }}
-          >
-            <Keeper w={kW} h={kH} />
-          </Animated.View>
-
-          {/* Aim zones */}
-          {[0, 1, 2, 3, 4, 5].map((z) => {
-            const c = zoneCenter(z);
-            return (
-              <Pressable
-                key={z}
-                disabled={!canAim}
-                accessibilityLabel={`Shoot ${ZONE_NAME[z]}`}
-                onPress={() => shoot(z)}
-                style={({ pressed }) => [
-                  styles.zone,
-                  {
-                    left: c.x - zoneW / 2,
-                    top: c.y - zoneH / 2,
-                    width: zoneW,
-                    height: zoneH,
-                  },
-                  pressed && canAim && { backgroundColor: 'rgba(198,255,58,0.25)' },
-                ]}
-              >
-                {canAim && (
-                  <Animated.View
-                    style={[
-                      styles.target,
-                      {
-                        width: Math.min(zoneW, zoneH) * 0.62,
-                        height: Math.min(zoneW, zoneH) * 0.62,
-                        opacity: pulse.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0.45, 1],
-                        }),
-                        transform: [
-                          {
-                            scale: pulse.interpolate({
-                              inputRange: [0, 1],
-                              outputRange: [0.9, 1.05],
-                            }),
-                          },
-                        ],
-                      },
-                    ]}
-                  >
-                    <View style={styles.targetDot} />
-                  </Animated.View>
-                )}
-              </Pressable>
-            );
-          })}
-
-          {/* Striker */}
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: g.S / 2 - strikerW * 1.25,
-              top: g.H - strikerH * 0.92,
-              transform: [
-                {
-                  translateX: runX.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, strikerW * 0.45],
-                  }),
-                },
-                {
-                  translateY: runX.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, -strikerH * 0.12],
-                  }),
-                },
-              ],
-            }}
-          >
-            <Striker w={strikerW} h={strikerH} />
-          </Animated.View>
-
-          {/* Ball */}
-          <Animated.View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: g.S / 2 - ballSize / 2,
-              top: g.spotY - 8 - ballSize / 2,
-              width: ballSize,
-              height: ballSize,
-              opacity: ballO,
-              transform: [
-                { translateX: ballX },
-                { translateY: ballY },
-                { scale: ballS },
-                {
-                  rotate: ballR.interpolate({
-                    inputRange: [0, 2],
-                    outputRange: ['0deg', '720deg'],
-                  }),
-                },
-              ],
-            }}
-          >
-            <Ball size={ballSize} />
-          </Animated.View>
-
           {/* Floodlight flash on a goal */}
           <Animated.View
             pointerEvents="none"
@@ -1100,15 +836,53 @@ export default function PenaltyHeroScreen() {
                 backgroundColor: '#FFFFFF',
                 opacity: flash.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0, 0.35],
+                  outputRange: [0, 0.22],
                 }),
               },
             ]}
           />
 
+          {/* The result, over the crowd so that the goal stays in sight */}
+          {banner && (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.banner,
+                { top: cabW * 0.105 },
+                {
+                  opacity: bannerAnim,
+                  transform: [
+                    {
+                      scale: bannerAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0.5, 1],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <LinearGradient
+                colors={banner.tone === 'save' ? ['#5A0A14', '#2A0408'] : banner.tone === 'win' ? ['#FFF4C8', GOLD, '#B87800'] : ['#1A5A2A', '#0A2A12']}
+                style={[
+                  styles.bannerInner,
+                  {
+                    borderColor: banner.tone === 'save' ? RED : banner.tone === 'win' ? WHITE : LIME,
+                  },
+                ]}
+              >
+                {banner.tone !== 'save' && <StillBall size={38} />}
+                <View style={{ alignItems: 'center' }}>
+                  <Text style={[styles.bannerText, banner.tone === 'win' && { color: '#3A1A00' }, banner.tone === 'save' && { color: '#FFD0D4' }]}>{banner.title}</Text>
+                  {banner.sub ? <Text style={[styles.bannerSub, banner.tone === 'win' && { color: '#5A2A00' }, banner.tone === 'save' && { color: '#FF9AA6' }]}>{banner.sub}</Text> : null}
+                </View>
+              </LinearGradient>
+            </Animated.View>
+          )}
+
           {/* Prompt */}
-          {phase !== 'kicking' && (
-            <View pointerEvents="none" style={[styles.prompt, { top: g.lineY + (g.spotY - g.lineY) * 0.32 }]}>
+          {phase !== 'kicking' && !banner && (
+            <View pointerEvents="none" style={[styles.prompt, { top: cabW * 0.17 }]}>
               <Text style={styles.promptText}>
                 {canAim
                   ? goals === 0
@@ -1208,7 +982,9 @@ export default function PenaltyHeroScreen() {
               <Pressable onPress={() => stepBet(-1)} disabled={pending} style={[styles.betBtn, pending && styles.dim]} hitSlop={6}>
                 <MaterialCommunityIcons name="minus" size={18} color={NAVY} />
               </Pressable>
-              <Text style={styles.betValue} numberOfLines={1} adjustsFontSizeToFit>{money(pending ? stake : bet)}</Text>
+              <Text style={styles.betValue} numberOfLines={1} adjustsFontSizeToFit>
+                {money(pending ? stake : bet)}
+              </Text>
               <Pressable onPress={() => stepBet(1)} disabled={pending} style={[styles.betBtn, pending && styles.dim]} hitSlop={6}>
                 <MaterialCommunityIcons name="plus" size={18} color={NAVY} />
               </Pressable>
@@ -1255,40 +1031,6 @@ export default function PenaltyHeroScreen() {
         </GameInfoButton>
       </ScrollView>
 
-      {banner && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.banner,
-            {
-              opacity: bannerAnim,
-              transform: [
-                {
-                  scale: bannerAnim.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.5, 1],
-                  }),
-                },
-              ],
-            },
-          ]}
-        >
-          <LinearGradient
-            colors={banner.tone === 'save' ? ['#5A0A14', '#2A0408'] : banner.tone === 'win' ? ['#FFF4C8', GOLD, '#B87800'] : ['#1A5A2A', '#0A2A12']}
-            style={[
-              styles.bannerInner,
-              {
-                borderColor: banner.tone === 'save' ? RED : banner.tone === 'win' ? WHITE : LIME,
-              },
-            ]}
-          >
-            {banner.tone !== 'save' && <Ball size={40} />}
-            <Text style={[styles.bannerText, banner.tone === 'win' && { color: '#3A1A00' }, banner.tone === 'save' && { color: '#FFD0D4' }]}>{banner.title}</Text>
-            {banner.sub ? <Text style={[styles.bannerSub, banner.tone === 'win' && { color: '#5A2A00' }, banner.tone === 'save' && { color: '#FF9AA6' }]}>{banner.sub}</Text> : null}
-          </LinearGradient>
-        </Animated.View>
-      )}
-
       {toast && (
         <View pointerEvents="none" style={styles.toast}>
           <Text style={styles.toastText}>{toast}</Text>
@@ -1304,7 +1046,9 @@ export default function PenaltyHeroScreen() {
                 <MaterialCommunityIcons name="close" size={22} color={WHITE} />
               </Pressable>
             </View>
-            <ScrollView nestedScrollEnabled style={{ maxHeight: 480 }}>{panel === 'info' ? <Rules bet={bet} config={config} /> : <History rounds={history} />}</ScrollView>
+            <ScrollView nestedScrollEnabled style={{ maxHeight: 480 }}>
+              {panel === 'info' ? <Rules bet={bet} config={config} /> : <History rounds={history} />}
+            </ScrollView>
           </Pressable>
         </Pressable>
       </Modal>
@@ -1346,7 +1090,8 @@ function Rules({ bet, config }: { bet: number; config: PenaltyConfig | null }) {
       ))}
       <Text style={styles.section}>GAME INFO</Text>
       <Text style={styles.note}>
-        Return to player {config.rtpPercent}% whenever you cash out. {config.maxPayout >= NO_LIMIT ? 'A round has no win limit.' : `A round pays at most ${winLimit(config.maxPayout)}; reaching it settles the round.`} No autoplay. Your kicks are decided by your
+        Return to player {config.rtpPercent}% whenever you cash out.{' '}
+        {config.maxPayout >= NO_LIMIT ? 'A round has no win limit.' : `A round pays at most ${winLimit(config.maxPayout)}; reaching it settles the round.`} No autoplay. Your kicks are decided by your
         provably-fair seeds (server seed hash, client seed and nonce in each round).
       </Text>
     </View>
@@ -1399,7 +1144,11 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '900',
     fontStyle: 'italic',
-    letterSpacing: 2,
+    letterSpacing: 1.5,
+    flexShrink: 1,
+    // room for the slanted last letter
+    paddingRight: 8,
+    lineHeight: 26,
   },
   balancePill: {
     flexDirection: 'row',
@@ -1578,7 +1327,8 @@ const styles = StyleSheet.create({
   betRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6, flexShrink: 1,
+    gap: 6,
+    flexShrink: 1,
     backgroundColor: 'rgba(10,18,48,0.85)',
     borderRadius: 20,
     borderWidth: 1.5,
@@ -1636,17 +1386,20 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     paddingHorizontal: 16,
   },
-  banner: { position: 'absolute', top: '24%', alignSelf: 'center' },
+  banner: { position: 'absolute', alignSelf: 'center' },
   bannerInner: {
-    paddingHorizontal: 28,
-    paddingVertical: 14,
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingVertical: 7,
     borderRadius: 16,
-    borderWidth: 3,
+    borderWidth: 2.5,
     alignItems: 'center',
   },
   bannerText: {
     color: WHITE,
-    fontSize: 32,
+    fontSize: 25,
+    lineHeight: 32,
     fontWeight: '900',
     fontStyle: 'italic',
     letterSpacing: 2,

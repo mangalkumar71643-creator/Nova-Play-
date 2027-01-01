@@ -40,6 +40,11 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   (renders go to the folder `GG_TMP`, then `pack.py` writes `assets/garuda/`). `garuda_layers.py` cuts the owner's Garuda
   (`owner-garuda-source.jpg`) into the moving parts in `assets/garuda/parts/`. `owner_hero.py` makes `assets/garuda/hero.webp`, which only the
   Home tile (`icon.js`), a slide and a sticker use. `hero.js` and `coins.js` are older drawings that the popup and the slide still use.
+* `penalty/` makes Penalty Hero with Blender (Python package `bpy`). `body.py` is MakeHuman's free human body (CC0; taken from the folder
+  `anny/data/mpfb2` of the PyPI wheel anny 0.6.2, `PH_MH` points at it) with clothes cut out of its own skin, `poses.py` the dives, the kick and the
+  cheer, `stage.py` the camera, the kits and the real cloth. Renders go to the folder `PH_TMP`: `all_films.sh` (both men, about ten minutes), `scene.py`
+  (far, pitch, goal, net), `ball.py`; then `pack.py` writes `assets/penalty/` and `src/screens/penalty/penaltyParts.ts`. `preview.py` shows a few moments
+  of a movement. The ball's flight, the shadows and all timing are live (`PenaltyScene.tsx`), with the camera's numbers from `penaltyParts.ts`.
 * `chickenroad-popup/` is not a piece of the app: it draws the picture of Chicken Road for **Admin -> Popups** (a popup is an uploaded picture,
   so it needs no new app: the app and the website show it once when they open). `poster.js` builds `assets/promo/chicken-road-popup.webp`
   (840 x 1260, 2:3; `chicken-road-popup.png` is the same picture for uploading). It is made of the game's own screen: `source/game-road.webp` and

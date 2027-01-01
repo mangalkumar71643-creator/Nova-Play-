@@ -173,6 +173,22 @@ function onCrashPhase(def: GameDef, s: GameState, view: Json) {
 }
 
 // ---------------------------------------------------------------- step games
+function stepSound(g: string, s: GameState, round: Json) {
+  const status = round?.status;
+  if (status === 'LOST') {
+    playFor(g, 'special');
+    if (hasFor(g, 'lose')) later(g, s, 700, () => playFor(g, 'lose'));
+  } else if (status === 'WON') {
+    const mult = num(round?.multiplier);
+    noteResult(g, mult);
+    playFor(g, bigOr(mult, 'cashout'));
+  } else {
+    s.steps += 1;
+    // Each safe step is a little higher than the one before.
+    playFor(g, 'step', { rate: Math.min(1.6, 1 + 0.04 * s.steps) });
+  }
+}
+
 function onSteps(def: GameDef, method: string, rest: string, body: Json) {
   const g = def.key;
   const cfg = def.steps;
@@ -183,19 +199,10 @@ function onSteps(def: GameDef, method: string, rest: string, body: Json) {
     playFor(g, 'start');
   } else if (rest === cfg.step) {
     const round = body?.round ?? body;
-    const status = round?.status;
-    if (status === 'LOST') {
-      playFor(g, 'special');
-      if (hasFor(g, 'lose')) later(g, s, 700, () => playFor(g, 'lose'));
-    } else if (status === 'WON') {
-      const mult = num(round?.multiplier);
-      noteResult(g, mult);
-      playFor(g, bigOr(mult, 'cashout'));
-    } else {
-      s.steps += 1;
-      // Each safe step is a little higher than the one before.
-      playFor(g, 'step', { rate: Math.min(1.6, 1 + 0.04 * s.steps) });
-    }
+    const answered = Date.now() - s.pressedAt;
+    const hold = cfg.seenAt ? cfg.seenAt(answered) - answered : 0;
+    if (hold > 0) later(g, s, hold, () => stepSound(g, s, round));
+    else stepSound(g, s, round);
   } else if (rest === cfg.cashout) {
     const mult = num(body?.multiplier);
     noteResult(g, mult);
@@ -211,6 +218,7 @@ function isPlay(def: GameDef, method: string, path: string): boolean {
 export function sfxRequest(method: string, path: string): void {
   try {
     const def = gameForPath(path);
+    if (def?.steps?.seenAt && method === 'POST') stateOf(def.key).pressedAt = Date.now();
     if (!def || !isPlay(def, method, path)) return;
     const s = stateOf(def.key);
     dropTimers(s);
