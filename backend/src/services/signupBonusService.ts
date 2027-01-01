@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db/prismaClient";
 import { ApiError } from "../middleware/errorHandler";
-import { gatewayChoice } from "./gatewayChoice";
+import { freshGatewayChoice } from "./gatewayChoice";
 
 /**
  * Signup Bonus (Setting "signupBonus", panel → Signup Bonus): real money the owner gives every NEW account, once.
@@ -10,7 +10,9 @@ import { gatewayChoice } from "./gatewayChoice";
  *   - One bonus per game account: SignupBonusGrant's key is the player.
  *   - One bank account per game account, and one such game account per bank account: the first withdrawal ties the
  *     two together (tieBonusBank), so many made-up accounts can't be emptied into one bank account.
- *   - It is given only while new deposits are off (panel → Payment Gateways). With deposits on, nothing is given.
+ *   - It is given only while new deposits are off (panel → Payment Gateways). The admin switches it by hand: turning
+ *     it on switches new deposits off in the same press, and making a company live for deposits turns it off
+ *     (admin.routes.ts). With deposits on, nothing is given.
  * Off by default.
  */
 const SIGNUP_BONUS_KEY = "signupBonus";
@@ -47,13 +49,26 @@ export async function setSignupBonusConfig(config: SignupBonusConfig) {
   return adminSignupBonus();
 }
 
-const depositsOff = () => gatewayChoice().deposit === "off";
+const depositsOff = async () => (await freshGatewayChoice()).deposit === "off";
+
+/** Turning the bonus on needs new deposits off already (the route does that first, with the admin's OK). */
+export async function assertDepositsOffForBonus() {
+  if (!(await depositsOff())) throw new ApiError(409, "New deposits are on. The signup bonus is given only while they are off.");
+}
+
+/** A company was made live for deposits: the bonus goes off with it. True when it was on. */
+export async function stopSignupBonus(): Promise<boolean> {
+  const config = await getSignupBonusConfig();
+  if (!config.enabled) return false;
+  await setSignupBonusConfig({ ...config, enabled: false });
+  return true;
+}
 
 /** Pays a just-created account its bonus; returns the amount, 0 when none is given. Never stops a sign-up. */
 export async function grantSignupBonus(userId: string): Promise<number> {
   try {
     const { enabled, amount } = await getSignupBonusConfig();
-    if (!enabled || !depositsOff()) return 0;
+    if (!enabled || !(await depositsOff())) return 0;
     await prisma.$transaction(async (tx) => {
       await tx.signupBonusGrant.create({ data: { userId, amount } });
       await tx.wallet.update({ where: { userId }, data: { balance: { increment: amount } } });
@@ -106,8 +121,9 @@ export async function freeBonusBank(uid: number) {
 
 /** The Signup Bonus page of the panel. */
 export async function adminSignupBonus() {
-  const [config, all, today, grants] = await Promise.all([
+  const [config, off, all, today, grants] = await Promise.all([
     getSignupBonusConfig(),
+    depositsOff(),
     prisma.signupBonusGrant.aggregate({ _sum: { amount: true }, _count: true }),
     prisma.signupBonusGrant.aggregate({ where: { createdAt: { gte: istToday() } }, _sum: { amount: true }, _count: true }),
     prisma.signupBonusGrant.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
@@ -120,8 +136,8 @@ export async function adminSignupBonus() {
   return {
     config,
     maxAmount: MAX_SIGNUP_BONUS,
-    depositsOff: depositsOff(),
-    live: config.enabled && depositsOff(),
+    depositsOff: off,
+    live: config.enabled && off,
     given: {
       today: { players: today._count, amount: Number(today._sum.amount ?? 0) },
       allTime: { players: all._count, amount: Number(all._sum.amount ?? 0) },
