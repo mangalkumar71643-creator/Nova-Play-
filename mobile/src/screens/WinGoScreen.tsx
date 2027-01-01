@@ -2,10 +2,10 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from '../components/AppText';
-import Svg, { Circle, Defs, G, Line, LinearGradient as SvgLinearGradient, Path, RadialGradient, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, Line, LinearGradient as SvgLinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RootStackParamList } from '../navigation/types';
 import { ApiClientError } from '../api/client';
@@ -21,6 +21,7 @@ import {
   fetchWinGoMyBets,
   placeWinGoBets,
 } from '../api/backend';
+import SoundToggle from '../components/SoundToggle';
 import { useGameState } from '../state/GameStateContext';
 import { NO_LIMIT, winLimit } from '../utils/limits';
 import { useKeyboardOverlap } from '../utils/keyboard';
@@ -28,17 +29,17 @@ import { withTapSound } from '../sound/ui';
 
 // ---------- theme ----------
 
-const G1 = '#26A15D';
-const G2 = '#177A43';
-const G3 = '#0F6034';
-const PAGE_BG = '#F2F4F3';
+const G1 = '#2FA361';
+const G2 = '#1D864E';
+const G3 = '#05522F';
+const PAGE_BG = '#F7F8FF';
 const INK = '#1E2A23';
 const MUTED = '#8A968F';
-const C_GREEN = '#1DB25E';
-const C_RED = '#F0445A';
-const C_VIOLET = '#A559E6';
-const C_BIG = '#F6A93B';
-const C_SMALL = '#5C9DF2';
+const C_GREEN = '#22B06A';
+const C_RED = '#FD565C';
+const C_VIOLET = '#B658FE';
+const C_BIG = '#FFA82E';
+const C_SMALL = '#6DA7F4';
 // The ⭐ House result: gold, darker for text on white.
 const HOUSE_1 = '#FFD56B';
 const HOUSE_2 = '#E59A12';
@@ -52,6 +53,8 @@ const DIGIT_FONT = Platform.OS === 'web' ? 'system-ui, -apple-system, "Segoe UI"
 const DURATION_LABEL: Record<WinGoDuration, string> = { 30: '30S', 60: '1Min', 180: '3Min', 300: '5Min', 600: '10Min' };
 /** The bet sheet's title: "WinGo 1 minute". */
 const DURATION_NAME: Record<WinGoDuration, string> = { 30: '30 second', 60: '1 minute', 180: '3 minute', 300: '5 minute', 600: '10 minute' };
+/** "One number every …" */
+const DURATION_EVERY: Record<WinGoDuration, string> = { 30: '30 seconds', 60: 'minute', 180: '3 minutes', 300: '5 minutes', 600: '10 minutes' };
 const UNIT_VALUES = [1, 10, 100, 1000];
 const MULTIPLIERS = [1, 5, 10, 20, 50, 100];
 const ROWS_PER_PAGE = 10;
@@ -104,7 +107,7 @@ export function pctText(p: number): string {
 
 // ---------- art ----------
 
-/** A result number in its colour; 0 and 5 are drawn in two colours (violet over red / green), like the reference game. */
+/** A result number in its colour; 0 and 5 are drawn in two colours (red or green, and violet). */
 export const ResultDigit = memo(function ResultDigit({ n, size }: { n: number; size: number }) {
   const cols = colorsOf(n).map((c) => HEX[c]);
   if (cols.length === 1) return <Text style={{ fontSize: size, fontWeight: '900', color: cols[0] }}>{n}</Text>;
@@ -113,9 +116,9 @@ export const ResultDigit = memo(function ResultDigit({ n, size }: { n: number; s
   return (
     <Svg width={w} height={size * 1.2}>
       <Defs>
-        <SvgLinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={cols[1]} />
-          <Stop offset="1" stopColor={cols[0]} />
+        <SvgLinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0.5" stopColor={cols[0]} />
+          <Stop offset="0.5" stopColor={cols[1]} />
         </SvgLinearGradient>
       </Defs>
       <SvgText x={w / 2} y={size * 0.93} fontSize={size} fontWeight="900" fontFamily={DIGIT_FONT} fill={`url(#${id})`} textAnchor="middle">
@@ -125,71 +128,27 @@ export const ResultDigit = memo(function ResultDigit({ n, size }: { n: number; s
   );
 });
 
-/** A glossy number ball; 0 and 5 are split with violet. */
-export const NumberBall = memo(function NumberBall({ n, size }: { n: number; size: number }) {
-  const cols = colorsOf(n).map((c) => HEX[c]);
-  const r = size / 2;
-  const id = `wgb${n}`;
-  const text = cols[0];
-  return (
-    <Svg width={size} height={size}>
-      <Defs>
-        <RadialGradient id={`${id}s`} cx="35%" cy="30%" r="75%">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.55} />
-          <Stop offset="0.5" stopColor="#FFFFFF" stopOpacity={0} />
-        </RadialGradient>
-        <SvgLinearGradient id={`${id}t`} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={text} />
-          <Stop offset="1" stopColor={cols[1] ?? text} />
-        </SvgLinearGradient>
-      </Defs>
-      {cols.length === 1 ? (
-        <Circle cx={r} cy={r} r={r - 1} fill={cols[0]} />
-      ) : (
-        <G>
-          <Path d={`M ${r} 1 A ${r - 1} ${r - 1} 0 0 0 ${r} ${size - 1} Z`} fill={cols[0]} />
-          <Path d={`M ${r} 1 A ${r - 1} ${r - 1} 0 0 1 ${r} ${size - 1} Z`} fill={cols[1]} />
-        </G>
-      )}
-      {/* chip rim marks */}
-      <Circle cx={r} cy={r} r={r * 0.82} fill="none" stroke="#FFFFFF" strokeWidth={r * 0.14} strokeDasharray={`${(2 * Math.PI * r * 0.82) / 16} ${(2 * Math.PI * r * 0.82) / 16}`} opacity={0.55} />
-      <Circle cx={r} cy={r} r={r * 0.6} fill="#FFFFFF" />
-      <Circle cx={r} cy={r} r={r - 1} fill={`url(#${id}s)`} />
-      <SvgText x={r} y={r + size * 0.14} fontSize={size * 0.42} fontWeight="bold" fill={`url(#${id}t)`} textAnchor="middle">
-        {n}
-      </SvgText>
-    </Svg>
-  );
-});
+const BALLS = [
+  require('../../assets/wingo/ball-0.webp'),
+  require('../../assets/wingo/ball-1.webp'),
+  require('../../assets/wingo/ball-2.webp'),
+  require('../../assets/wingo/ball-3.webp'),
+  require('../../assets/wingo/ball-4.webp'),
+  require('../../assets/wingo/ball-5.webp'),
+  require('../../assets/wingo/ball-6.webp'),
+  require('../../assets/wingo/ball-7.webp'),
+  require('../../assets/wingo/ball-8.webp'),
+  require('../../assets/wingo/ball-9.webp'),
+];
 
-/** A five-point star centred on (cx, cy) with outer radius `R`. */
-function starPath(cx: number, cy: number, R: number): string {
-  let d = '';
-  for (let k = 0; k < 10; k++) {
-    const a = -Math.PI / 2 + (k * Math.PI) / 5;
-    const rad = k % 2 === 0 ? R : R * 0.42;
-    d += `${k === 0 ? 'M' : 'L'} ${(cx + rad * Math.cos(a)).toFixed(2)} ${(cy + rad * Math.sin(a)).toFixed(2)} `;
-  }
-  return `${d}Z`;
-}
+/** A 3D number ball (scripts/art/wingo); 0 and 5 are part violet. */
+export const NumberBall = memo(function NumberBall({ n, size }: { n: number; size: number }) {
+  return <Image source={BALLS[n]} fadeDuration={0} accessibilityLabel={String(n)} style={{ width: size, height: size }} />;
+});
 
 /** A ⭐ House result in place of a number ball: every bet on it lost. */
 export const HouseBall = memo(function HouseBall({ size }: { size: number }) {
-  const r = size / 2;
-  return (
-    <Svg width={size} height={size}>
-      <Defs>
-        <RadialGradient id="wghb" cx="35%" cy="30%" r="80%">
-          <Stop offset="0" stopColor={HOUSE_1} />
-          <Stop offset="1" stopColor={HOUSE_2} />
-        </RadialGradient>
-      </Defs>
-      <Circle cx={r} cy={r} r={r - 1} fill="url(#wghb)" />
-      <Circle cx={r} cy={r} r={r * 0.82} fill="none" stroke="#FFFFFF" strokeWidth={r * 0.14} strokeDasharray={`${(2 * Math.PI * r * 0.82) / 16} ${(2 * Math.PI * r * 0.82) / 16}`} opacity={0.55} />
-      <Circle cx={r} cy={r} r={r * 0.6} fill="#FFFFFF" />
-      <Path d={starPath(r, r + r * 0.04, r * 0.48)} fill={HOUSE_2} />
-    </Svg>
-  );
+  return <Image source={require('../../assets/wingo/ball-house.webp')} fadeDuration={0} accessibilityLabel="House" style={{ width: size, height: size }} />;
 });
 
 /** The "⭐ House" tag shown for a House result in tables and charts. */
@@ -203,23 +162,90 @@ export function HousePill({ size = 12, note }: { size?: number; note?: string })
   );
 }
 
-/** Clock face used on the duration tabs. */
-function ClockIcon({ on, size }: { on: boolean; size: number }) {
-  const r = size / 2;
+/** The clock on a duration tab: green on the open one, grey on the others. */
+const ClockIcon = memo(function ClockIcon({ on, size }: { on: boolean; size: number }) {
+  return <Image source={on ? require('../../assets/wingo/clock-on.webp') : require('../../assets/wingo/clock-off.webp')} fadeDuration={0} style={{ width: size, height: size }} />;
+});
+
+/** Comes in with a small jump: a result that has just been drawn. */
+function PopIn({ children }: { children: React.ReactNode }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(v, { toValue: 1, friction: 5, tension: 90, useNativeDriver: true }).start();
+  }, [v]);
+  return <Animated.View style={{ transform: [{ scale: v }] }}>{children}</Animated.View>;
+}
+
+/** One white box of the countdown; the first and the last one have a corner cut off. */
+const TimeBox = memo(function TimeBox({ c, w, h, cut, late }: { c: string; w: number; h: number; cut?: 'first' | 'last'; late: boolean }) {
+  const k = w * 0.34;
+  const d = cut === 'first' ? `M${k} 0H${w}V${h}H0V${k}Z` : cut === 'last' ? `M0 0H${w}V${h - k}L${w - k} ${h}H0Z` : `M0 0H${w}V${h}H0Z`;
   return (
-    <Svg width={size} height={size}>
-      <Defs>
-        <RadialGradient id={on ? 'wgcOn' : 'wgcOff'} cx="40%" cy="35%" r="70%">
-          <Stop offset="0" stopColor={on ? '#6BE59C' : '#E4E8E6'} />
-          <Stop offset="1" stopColor={on ? '#138A48' : '#AEB8B2'} />
-        </RadialGradient>
-      </Defs>
-      <Circle cx={r} cy={r} r={r - 1} fill={`url(#${on ? 'wgcOn' : 'wgcOff'})`} stroke="#FFFFFF" strokeWidth={2} />
-      <Line x1={r} y1={r} x2={r} y2={r * 0.45} stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
-      <Line x1={r} y1={r} x2={r * 1.38} y2={r * 1.2} stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
-      <Circle cx={r} cy={r} r={2.2} fill="#FFFFFF" />
-    </Svg>
+    <View style={[styles.timeBox, { width: w, height: h }]}>
+      <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+        <Path d={d} fill="#FFFFFF" />
+      </Svg>
+      <Text style={[styles.timeText, { fontSize: h * 0.64, lineHeight: h }, late && { color: '#E5303C' }]}>{c}</Text>
+    </View>
   );
+});
+
+const NOTICE_GAP = 60;
+
+/** The running line under the wallet; "Detail" opens the rules. */
+const NoticeBar = memo(function NoticeBar({ text, onDetail }: { text: string; onDetail: () => void }) {
+  const [textW, setTextW] = useState(0);
+  const run = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!textW) return;
+    run.setValue(0);
+    const loop = Animated.loop(Animated.timing(run, { toValue: 1, duration: (textW + NOTICE_GAP) * 24, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [textW, run]);
+  return (
+    <View style={styles.notice}>
+      <MaterialCommunityIcons name="volume-high" size={20} color={G2} />
+      <View style={styles.noticeClip}>
+        <Animated.View style={[styles.noticeRun, { transform: [{ translateX: run.interpolate({ inputRange: [0, 1], outputRange: [0, -(textW + NOTICE_GAP)] }) }] }]}>
+          <Text numberOfLines={1} style={[styles.noticeText, { marginRight: NOTICE_GAP }]} onLayout={(e) => setTextW(Math.round(e.nativeEvent.layout.width))}>
+            {text}
+          </Text>
+          {/* The same line again behind it, so the run has no gap. */}
+          <Text numberOfLines={1} style={styles.noticeText} accessibilityElementsHidden importantForAccessibility="no">
+            {text}
+          </Text>
+        </Animated.View>
+      </View>
+      <Pressable onPress={withTapSound(onDetail)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Detail" style={styles.noticeBtn}>
+        <LinearGradient colors={[G1, G2]} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} />
+        <MaterialCommunityIcons name="fire" size={14} color="#FFE08A" />
+        <Text style={styles.noticeBtnText}>Detail</Text>
+      </Pressable>
+    </View>
+  );
+});
+
+/** For each number 0–9, in the results given (newest first): periods since it last came, the usual wait, how often it came, and its longest run. */
+function numberStats(list: WinGoHistoryEntry[]): { label: string; values: number[] }[] {
+  const nums = list.filter((h) => !h.house).map((h) => h.number);
+  const all = Array.from({ length: 10 }, (_, n) => n);
+  const count = all.map((n) => nums.filter((x) => x === n).length);
+  const run = all.map((n) => {
+    let best = 0;
+    let now = 0;
+    for (const x of nums) {
+      now = x === n ? now + 1 : 0;
+      best = Math.max(best, now);
+    }
+    return best;
+  });
+  return [
+    { label: 'Missing', values: all.map((n) => (nums.includes(n) ? nums.indexOf(n) : nums.length)) },
+    { label: 'Avg missing', values: all.map((n) => Math.round((nums.length - count[n]) / (count[n] + 1))) },
+    { label: 'Frequency', values: count },
+    { label: 'Max in a row', values: run },
+  ];
 }
 
 // ---------- screen ----------
@@ -260,6 +286,9 @@ export default function WinGoScreen() {
   const sheet = useRef(new Animated.Value(0)).current;
   const winPop = useRef(new Animated.Value(0)).current;
   const lockPulse = useRef(new Animated.Value(1)).current;
+  const spin = useRef(new Animated.Value(0)).current;
+  // Where the green top ends: a little above the bottom of the timers.
+  const [topH, setTopH] = useState(0);
 
   const P = config?.payouts ?? FALLBACK;
   const housePercent = config?.houseChancePercent ?? FALLBACK_HOUSE_PERCENT;
@@ -486,7 +515,7 @@ export default function WinGoScreen() {
 
   // ---- layout ----
   const pad = 12;
-  const ballSize = Math.min(54, (W - pad * 2 - 24 - 4 * 14) / 5);
+  const ballSize = Math.min(58, (W - pad * 2 - 20 - 20 - 4 * 12) / 5);
   const mm = String(Math.floor(secsLeft / 60)).padStart(2, '0');
   const ss = String(secsLeft % 60).padStart(2, '0');
   const rows = history.slice(0, 100);
@@ -501,64 +530,82 @@ export default function WinGoScreen() {
   const chartRowH = 42;
   const chartX0 = chartW * 0.3;
   const chartStep = (chartW * 0.58) / 10;
+  const stats = useMemo(() => numberStats(history.slice(0, 100)), [history]);
+  const openRules = useCallback(() => setShowRules(true), []);
+  const notice = `Win Go: one number from 0 to 9 every ${DURATION_EVERY[duration]}. Betting closes in the last ${lockSeconds} seconds.${taxPercent > 0 ? ` ${taxPercent}% tax on every bet.` : ''} Tap Detail to see how the result is chosen.`;
+  const refresh = () => {
+    spin.setValue(0);
+    Animated.timing(spin, { toValue: 1, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    refreshWallet();
+  };
+  // Small phones: the colour buttons and the logo are a little smaller so that nothing touches.
+  const tight = W < 375;
+  const lastBall = W < 340 ? 22 : 27;
+  const boxW = Math.min(25, (W - pad * 2) / 2 / 6.9);
 
   return (
     <View style={styles.root}>
       <ScrollView nestedScrollEnabled contentContainerStyle={{ paddingBottom: (sheetOpen ? sheetH : 0) + insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+        {/* The green top, ending in a wide curve behind the timers */}
+        <LinearGradient colors={[G3, G1]} start={{ x: 0, y: 0.4 }} end={{ x: 1, y: 0.6 }} style={[styles.top, { height: topH || insets.top + 330, borderBottomLeftRadius: W * 0.2, borderBottomRightRadius: W * 0.2 }]} />
+
         {/* Header */}
-        <LinearGradient colors={[G1, G2, G3]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.header, { paddingTop: insets.top + 4, height: insets.top + 60 + 130 }]}>
-          <View pointerEvents="none" style={[styles.headerArc, { width: W * 1.4, height: W * 1.4, borderRadius: W * 0.7, right: -W * 0.9, top: -W * 0.55 }]} />
-          <View style={styles.headerRow}>
-            <Pressable onPress={withTapSound(() => navigation.goBack())} hitSlop={10} style={styles.headerBtn}>
-              <MaterialCommunityIcons name="chevron-left" size={30} color="#FFFFFF" />
-            </Pressable>
-            <View style={styles.headerRight}>
-              <Pressable onPress={withTapSound(() => navigation.navigate('Help'))} hitSlop={8} style={styles.headerIcon}>
-                <MaterialCommunityIcons name="headset" size={20} color="#FFFFFF" />
-              </Pressable>
-              <Pressable onPress={withTapSound(() => setShowRules(true))} hitSlop={8} style={styles.headerIcon}>
-                <MaterialCommunityIcons name="information-variant" size={20} color="#FFFFFF" />
-              </Pressable>
-            </View>
+        <View style={[styles.headerRow, { marginTop: insets.top + 4 }]}>
+          <Pressable onPress={withTapSound(() => navigation.goBack())} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={styles.headerBtn}>
+            <MaterialCommunityIcons name="chevron-left" size={32} color="#FFFFFF" />
+          </Pressable>
+          <View pointerEvents="none" style={styles.logoWrap}>
+            <Image source={require('../../assets/wingo/logo.webp')} fadeDuration={0} resizeMode="contain" accessibilityLabel="NovaPlay" style={[styles.logo, tight && { width: 128 }]} />
           </View>
-        </LinearGradient>
+          <View style={styles.headerRight}>
+            <Pressable onPress={withTapSound(() => navigation.navigate('Help'))} hitSlop={6} accessibilityRole="button" accessibilityLabel="Help" style={styles.headerIcon}>
+              <MaterialCommunityIcons name="headset" size={24} color="#FFFFFF" />
+            </Pressable>
+            <SoundToggle size={24} style={styles.headerIcon} />
+          </View>
+        </View>
 
         {/* Wallet */}
         <View style={[styles.card, styles.wallet, { marginHorizontal: pad }]}>
           <View style={styles.walletRow}>
             <Text style={styles.walletAmount}>₹{coins.toFixed(2)}</Text>
-            <Pressable onPress={() => refreshWallet()} hitSlop={8}>
-              <MaterialCommunityIcons name="refresh" size={20} color={MUTED} />
+            <Pressable onPress={refresh} hitSlop={10} accessibilityRole="button" accessibilityLabel="Refresh balance">
+              <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+                <MaterialCommunityIcons name="refresh" size={24} color="#9AA3A0" />
+              </Animated.View>
             </Pressable>
           </View>
           <View style={styles.walletLabelRow}>
-            <MaterialCommunityIcons name="wallet" size={18} color={G2} />
+            <MaterialCommunityIcons name="wallet" size={20} color={G2} />
             <Text style={styles.walletLabel}>Wallet balance</Text>
           </View>
           <View style={styles.walletBtns}>
-            <Pressable onPress={withTapSound(() => navigation.navigate('Withdraw'))} style={[styles.walletBtn, styles.walletBtnOutline]}>
+            <Pressable onPress={withTapSound(() => navigation.navigate('Withdraw'))} accessibilityRole="button" style={({ pressed }) => [styles.walletBtn, styles.walletBtnOutline, pressed && styles.down]}>
               <Text style={[styles.walletBtnText, { color: G2 }]}>Withdraw</Text>
             </Pressable>
-            <Pressable onPress={withTapSound(() => navigation.navigate('Deposit'))} style={styles.walletBtn}>
-              <LinearGradient colors={[G2, G3]} style={[StyleSheet.absoluteFill, { borderRadius: 22 }]} />
+            <Pressable onPress={withTapSound(() => navigation.navigate('Deposit'))} accessibilityRole="button" style={({ pressed }) => [styles.walletBtn, styles.walletBtnFull, pressed && styles.down]}>
               <Text style={[styles.walletBtnText, { color: '#FFFFFF' }]}>Deposit</Text>
             </Pressable>
           </View>
         </View>
 
+        <View style={{ marginHorizontal: pad }}>
+          <NoticeBar text={notice} onDetail={openRules} />
+        </View>
+
         {/* Duration tracks */}
-        <View style={[styles.card, styles.durations, { marginHorizontal: pad }]}>
+        <View style={[styles.card, styles.durations, { marginHorizontal: pad }]} onLayout={(e) => setTopH(Math.round(e.nativeEvent.layout.y + e.nativeEvent.layout.height * 0.52))}>
           {DURATIONS.map((d) => {
             const on = d === duration;
             return (
-              <Pressable key={d} onPress={() => d !== duration && setDuration(d)} style={styles.durTab}>
-                {on && <LinearGradient colors={['#3FC47A', G2]} style={[StyleSheet.absoluteFill, { borderRadius: 12 }]} />}
+              <Pressable key={d} onPress={() => d !== duration && setDuration(d)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`Win Go ${DURATION_LABEL[d]}`} style={styles.durTab}>
+                {on && <LinearGradient colors={['#2F9E5C', '#8CCBA5', '#F4FBF6']} locations={[0, 0.55, 1]} style={[StyleSheet.absoluteFill, styles.durOn]} />}
                 {/* Wrapped so it stacks above the tab's gradient on every platform. */}
                 <View>
-                  <ClockIcon on={on} size={40} />
+                  <ClockIcon on={on} size={Math.min(50, (W - pad * 2) / 5 - 16)} />
                 </View>
-                <Text style={[styles.durText, on && { color: '#FFFFFF' }]}>Win Go</Text>
-                <Text style={[styles.durText, on && { color: '#FFFFFF' }]}>{DURATION_LABEL[d]}</Text>
+                <Text style={[styles.durText, on && { color: G3 }]}>Win Go</Text>
+                <Text style={[styles.durText, on && { color: G3 }]}>{DURATION_LABEL[d]}</Text>
               </Pressable>
             );
           })}
@@ -566,87 +613,87 @@ export default function WinGoScreen() {
 
         {/* Ticket: rules, last results, countdown */}
         <View style={[styles.ticket, { marginHorizontal: pad }]}>
-          <LinearGradient colors={['#2FAE67', G2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} />
-          <View style={[styles.notch, { top: -9 }]} />
-          <View style={[styles.notch, { bottom: -9 }]} />
+          <LinearGradient colors={['#067C46', G1]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={[StyleSheet.absoluteFill, { borderRadius: 14 }]} />
           <View style={styles.ticketLeft}>
-            <Pressable onPress={withTapSound(() => setShowRules(true))} style={styles.howBtn}>
-              <MaterialCommunityIcons name="file-document-outline" size={14} color="#FFFFFF" />
+            <Pressable onPress={withTapSound(openRules)} accessibilityRole="button" style={styles.howBtn}>
+              <MaterialCommunityIcons name="file-document-outline" size={17} color="#FFFFFF" />
               <Text style={styles.howText}>How to play</Text>
             </Pressable>
-            <Text style={styles.ticketGame}>Win Go {DURATION_LABEL[duration]}</Text>
-            <View style={styles.ticketBalls}>
-              {history.slice(0, 5).map((h) => (h.house ? <HouseBall key={h.periodNumber} size={24} /> : <NumberBall key={h.periodNumber} n={h.number} size={24} />))}
+            <Text style={styles.ticketGame}>WinGo {DURATION_NAME[duration]}</Text>
+            <View style={[styles.ticketBalls, { width: lastBall * 5 + 16 }]}>
+              {history.slice(0, 5).map((h) => (
+                <PopIn key={h.periodNumber}>{h.house ? <HouseBall size={lastBall} /> : <NumberBall n={h.number} size={lastBall} />}</PopIn>
+              ))}
             </View>
           </View>
-          <View style={styles.ticketDivider} />
+          <Svg width={2} height={104} style={styles.ticketDivider}>
+            <Line x1={1} y1={0} x2={1} y2={104} stroke="#8FD9B0" strokeWidth={1.6} strokeDasharray="5 4" />
+          </Svg>
           <View style={styles.ticketRight}>
             <Text style={styles.ticketLabel}>Time remaining</Text>
             <View style={styles.digits}>
-              {[mm[0], mm[1], ':', ss[0], ss[1]].map((c, i) =>
-                c === ':' ? (
-                  <Text key={i} style={styles.digitColon}>
-                    :
-                  </Text>
-                ) : (
-                  <View key={i} style={styles.digit}>
-                    <Text style={styles.digitText}>{round ? c : '-'}</Text>
-                  </View>
-                )
-              )}
+              <TimeBox c={round ? mm[0] : '-'} w={boxW} h={boxW * 1.5} cut="first" late={locked} />
+              <TimeBox c={round ? mm[1] : '-'} w={boxW} h={boxW * 1.5} late={locked} />
+              <TimeBox c=":" w={boxW * 0.66} h={boxW * 1.5} late={locked} />
+              <TimeBox c={round ? ss[0] : '-'} w={boxW} h={boxW * 1.5} late={locked} />
+              <TimeBox c={round ? ss[1] : '-'} w={boxW} h={boxW * 1.5} cut="last" late={locked} />
             </View>
-            <Text style={styles.ticketPeriod}>{round?.periodNumber ?? '—'}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={styles.ticketPeriod}>
+              {round?.periodNumber ?? '—'}
+            </Text>
           </View>
+          <View style={[styles.notch, { top: -10 }]} />
+          <View style={[styles.notch, { bottom: -10 }]} />
         </View>
 
         {/* Betting */}
-        <View style={[styles.card, { marginHorizontal: pad, marginTop: 12 }]}>
-          <View style={styles.colorRow}>
+        <View style={[styles.betPanel, { marginHorizontal: pad }]}>
+          <View style={[styles.colorRow, tight && { gap: 8 }]}>
             {(
               [
-                { key: 'GREEN', label: 'Green', rate: P.color, style: styles.btnGreen, colors: ['#3FD17F', '#16994F'] },
-                { key: 'VIOLET', label: 'Violet', rate: P.violet, style: styles.btnViolet, colors: ['#C184F5', '#8C3FD8'] },
-                { key: 'RED', label: 'Red', rate: P.color, style: styles.btnRed, colors: ['#FF7385', '#E0263E'] },
+                { key: 'GREEN', label: 'Green', rate: P.color, style: styles.btnGreen, colors: ['#4CC283', '#34A069'] },
+                { key: 'VIOLET', label: 'Violet', rate: P.violet, style: styles.btnViolet, colors: ['#C274FF', '#A443F2'] },
+                { key: 'RED', label: 'Red', rate: P.color, style: styles.btnRed, colors: ['#FF6F74', '#F5434A'] },
               ] as const
             ).map((b) => (
-              <Pressable key={b.key} onPress={() => choose(b.key)} style={({ pressed }) => [styles.colorBtn, b.style, pressed && { opacity: 0.85 }]}>
-                <LinearGradient colors={[b.colors[0], b.colors[1]]} style={StyleSheet.absoluteFill} />
-                <Text style={styles.colorBtnText}>{b.label}</Text>
-                <Text style={styles.colorBtnRate}>{b.rate}X</Text>
+              <Pressable key={b.key} onPress={() => choose(b.key)} accessibilityRole="button" accessibilityLabel={`${b.label} ${b.rate}X`} style={({ pressed }) => [styles.colorBtn, tight && { paddingHorizontal: 8 }, b.style, { boxShadow: `0px 3px 6px ${b.colors[1]}59` }, pressed && styles.down]}>
+                <LinearGradient colors={[b.colors[0], b.colors[1]]} style={[StyleSheet.absoluteFill, b.style]} />
+                <Text style={[styles.colorBtnText, tight && { fontSize: 15 }]}>{b.label}</Text>
+                <Text style={[styles.colorBtnText, tight && { fontSize: 15 }]}>{b.rate}X</Text>
               </Pressable>
             ))}
           </View>
 
           <View style={styles.ballPanel}>
             {Array.from({ length: 10 }, (_, n) => (
-              <Pressable key={n} onPress={() => choose(`NUM:${n}`)} style={[styles.ballCell, randomFlash === n && styles.ballFlash]}>
+              <Pressable key={n} onPress={() => choose(`NUM:${n}`)} accessibilityRole="button" accessibilityLabel={`Number ${n}`} style={({ pressed }) => [styles.ballCell, randomFlash === n && styles.ballFlash, pressed && styles.ballDown]}>
                 <NumberBall n={n} size={ballSize} />
                 <Text style={styles.ballRate}>{P.number}X</Text>
               </Pressable>
             ))}
           </View>
 
-          <View style={styles.multRow}>
-            <Pressable onPress={pickRandom} style={styles.randomBtn}>
-              <Text style={styles.randomText}>Random</Text>
+          <View style={[styles.multRow, tight && { gap: 4 }]}>
+            <Pressable onPress={pickRandom} accessibilityRole="button" style={({ pressed }) => [styles.randomBtn, pressed && styles.down]}>
+              <Text style={[styles.randomText, tight && { fontSize: 13 }]}>Random</Text>
             </Pressable>
             {MULTIPLIERS.map((m) => (
               <Pressable key={m} onPress={() => setMult(m)} style={[styles.multBtn, mult === m && styles.multOn]}>
-                <Text style={[styles.multText, mult === m && { color: '#FFFFFF' }]}>X{m}</Text>
+                <Text numberOfLines={1} style={[styles.multText, tight && { fontSize: 12 }, mult === m && { color: '#FFFFFF' }]}>X{m}</Text>
               </Pressable>
             ))}
           </View>
 
           <View style={styles.bsPill}>
-            <Pressable onPress={() => choose('BIG')} style={styles.bsHalf}>
-              <LinearGradient colors={['#FFC260', C_BIG]} style={StyleSheet.absoluteFill} />
+            <Pressable onPress={() => choose('BIG')} accessibilityRole="button" style={({ pressed }) => [styles.bsHalf, pressed && { opacity: 0.85 }]}>
+              <LinearGradient colors={['#FFB94F', '#FF9F1C']} style={StyleSheet.absoluteFill} />
               <Text style={styles.bsText}>Big</Text>
-              <Text style={styles.bsRate}>{P.size}X</Text>
+              <Text style={styles.bsText}>{P.size}X</Text>
             </Pressable>
-            <Pressable onPress={() => choose('SMALL')} style={styles.bsHalf}>
-              <LinearGradient colors={['#7DB4FF', C_SMALL]} style={StyleSheet.absoluteFill} />
+            <Pressable onPress={() => choose('SMALL')} accessibilityRole="button" style={({ pressed }) => [styles.bsHalf, pressed && { opacity: 0.85 }]}>
+              <LinearGradient colors={['#82B6FA', '#5B99EF']} style={StyleSheet.absoluteFill} />
               <Text style={styles.bsText}>Small</Text>
-              <Text style={styles.bsRate}>{P.size}X</Text>
+              <Text style={styles.bsText}>{P.size}X</Text>
             </Pressable>
           </View>
 
@@ -679,27 +726,29 @@ export default function WinGoScreen() {
                   setPage(0);
                   if (t.key === 'my') loadMyBets();
                 }}
-                style={[styles.histTab, !on && { backgroundColor: '#E6E9E7' }]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                style={[styles.histTab, !on && { backgroundColor: '#E7E8EC' }]}
               >
-                {on && <LinearGradient colors={[G1, G3]} style={[StyleSheet.absoluteFill, { borderRadius: 10 }]} />}
-                <Text style={[styles.histTabText, on && { color: '#FFFFFF' }]}>{t.label}</Text>
+                {on && <LinearGradient colors={[G1, '#0D6B3D']} style={[StyleSheet.absoluteFill, { borderRadius: 10 }]} />}
+                <Text numberOfLines={1} style={[styles.histTabText, tight && { fontSize: 13 }, on && { color: '#FFFFFF' }]}>{t.label}</Text>
               </Pressable>
             );
           })}
         </View>
 
-        <View style={[styles.card, { marginHorizontal: pad, marginTop: 10, overflow: 'hidden', padding: 0 }]}>
+        <View style={[styles.card, styles.histCard, { marginHorizontal: pad }]}>
           {historyTab === 'game' && (
             <>
-              <LinearGradient colors={[G1, G2]} style={styles.tableHead}>
+              <View style={styles.tableHead}>
                 <Text style={[styles.th, { flex: 1.7 }]}>Period</Text>
                 <Text style={[styles.th, { flex: 1 }]}>Number</Text>
                 <Text style={[styles.th, { flex: 1.1 }]}>Big Small</Text>
                 <Text style={[styles.th, { flex: 0.9 }]}>Color</Text>
-              </LinearGradient>
-              {pageRows.map((h, i) => (
-                <View key={h.periodNumber} style={[styles.tr, i % 2 === 1 && { backgroundColor: '#F7F9F8' }]}>
-                  <Text style={[styles.td, { flex: 1.7, fontSize: 12 }]}>{h.periodNumber}</Text>
+              </View>
+              {pageRows.map((h) => (
+                <View key={h.periodNumber} style={styles.tr}>
+                  <Text style={[styles.td, { flex: 1.7 }]}>{h.periodNumber}</Text>
                   {h.house ? (
                     // House: every bet lost, whatever the number.
                     <View style={{ flex: 3, alignItems: 'center' }}>
@@ -708,9 +757,9 @@ export default function WinGoScreen() {
                   ) : (
                     <>
                       <View style={{ flex: 1, alignItems: 'center' }}>
-                        <ResultDigit n={h.number} size={24} />
+                        <ResultDigit n={h.number} size={30} />
                       </View>
-                      <Text style={[styles.td, { flex: 1.1, fontWeight: '700' }]}>{h.size === 'BIG' ? 'Big' : 'Small'}</Text>
+                      <Text style={[styles.td, styles.tdSize, { flex: 1.1 }]}>{h.size === 'BIG' ? 'Big' : 'Small'}</Text>
                       <View style={{ flex: 0.9, flexDirection: 'row', justifyContent: 'center', gap: 4 }}>
                         {h.colors.map((c) => (
                           <View key={c} style={[styles.dot, { backgroundColor: HEX[c] }]} />
@@ -726,10 +775,37 @@ export default function WinGoScreen() {
 
           {historyTab === 'chart' && (
             <>
-              <LinearGradient colors={[G1, G2]} style={styles.tableHead}>
+              <View style={styles.tableHead}>
                 <Text style={[styles.th, { flex: 1 }]}>Period</Text>
                 <Text style={[styles.th, { flex: 2 }]}>Number</Text>
-              </LinearGradient>
+              </View>
+              {rows.length > 0 && (
+                <View style={styles.stats}>
+                  <Text style={styles.statsTitle}>Statistics (last {rows.length} periods)</Text>
+                  <View style={styles.statsRow}>
+                    <Text style={[styles.statsLabel, { width: chartX0 }]}>Number</Text>
+                    {stats[0].values.map((_, n) => (
+                      <View key={n} style={{ width: chartStep, alignItems: 'center' }}>
+                        <View style={[styles.chartCell, { borderColor: HEX[colorsOf(n)[0]] }]}>
+                          <Text style={[styles.chartCellText, { color: HEX[colorsOf(n)[0]] }]}>{n}</Text>
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                  {stats.map((st) => (
+                    <View key={st.label} style={styles.statsRow}>
+                      <Text numberOfLines={1} style={[styles.statsLabel, { width: chartX0 }]}>
+                        {st.label}
+                      </Text>
+                      {st.values.map((v, n) => (
+                        <Text key={n} style={[styles.statsValue, { width: chartStep }]}>
+                          {v}
+                        </Text>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              )}
               <View style={{ height: Math.max(1, pageRows.length) * chartRowH }}>
                 <Svg width={chartW} height={Math.max(1, pageRows.length) * chartRowH} style={StyleSheet.absoluteFill}>
                   {pageRows.slice(0, -1).map((h, i) => {
@@ -814,14 +890,14 @@ export default function WinGoScreen() {
           )}
 
           <View style={styles.pager}>
-            <Pressable onPress={() => setPage((p) => Math.max(0, p - 1))} style={[styles.pageBtn, page === 0 && { opacity: 0.35 }]}>
-              <MaterialCommunityIcons name="chevron-left" size={26} color="#FFFFFF" />
+            <Pressable onPress={() => setPage((p) => Math.max(0, p - 1))} accessibilityRole="button" accessibilityLabel="Previous page" style={[styles.pageBtn, page === 0 && styles.pageOff]}>
+              <MaterialCommunityIcons name="chevron-left" size={28} color={page === 0 ? '#9CA3AF' : '#FFFFFF'} />
             </Pressable>
             <Text style={styles.pageText}>
               {page + 1}/{pageCount}
             </Text>
-            <Pressable onPress={() => setPage((p) => Math.min(pageCount - 1, p + 1))} style={[styles.pageBtn, page >= pageCount - 1 && { opacity: 0.35 }]}>
-              <MaterialCommunityIcons name="chevron-right" size={26} color="#FFFFFF" />
+            <Pressable onPress={() => setPage((p) => Math.min(pageCount - 1, p + 1))} accessibilityRole="button" accessibilityLabel="Next page" style={[styles.pageBtn, page >= pageCount - 1 && styles.pageOff]}>
+              <MaterialCommunityIcons name="chevron-right" size={28} color={page >= pageCount - 1 ? '#9CA3AF' : '#FFFFFF'} />
             </Pressable>
           </View>
         </View>
@@ -1031,73 +1107,89 @@ const shadow = { shadowColor: '#0B3D22', shadowOpacity: 0.1, shadowRadius: 10, s
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: PAGE_BG },
-  // Height is set inline: status bar + icon row + the part the wallet card overlaps.
-  header: { borderBottomRightRadius: 60, overflow: 'hidden' },
-  headerArc: { position: 'absolute', backgroundColor: 'rgba(255,255,255,0.07)' },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, height: 48 },
+  // Height is set inline, from where the timers stand.
+  top: { position: 'absolute', left: 0, right: 0, top: 0 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, height: 52 },
   headerBtn: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  headerRight: { flexDirection: 'row', gap: 10, paddingRight: 6 },
-  headerIcon: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  logoWrap: { position: 'absolute', left: 88, right: 88, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  logo: { width: 168, maxWidth: '100%', height: 34 },
+  headerRight: { flexDirection: 'row', gap: 2 },
+  headerIcon: { width: 38, height: 40, alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: '#FFFFFF', borderRadius: 18, padding: 12, ...shadow },
-  wallet: { marginTop: -130, alignItems: 'center', paddingVertical: 18, borderRadius: 24 },
-  walletRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  walletAmount: { color: INK, fontSize: 26, fontWeight: '900' },
-  walletLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  walletLabel: { fontFamily: SERIF, color: INK, fontSize: 15, fontWeight: '600' },
-  walletBtns: { flexDirection: 'row', gap: 16, marginTop: 16 },
-  walletBtn: { width: 132, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  walletBtnOutline: { borderWidth: 2, borderColor: G2, backgroundColor: '#FFFFFF' },
-  walletBtnText: { fontFamily: SERIF, fontSize: 16, fontWeight: '800' },
-  durations: { marginTop: 12, flexDirection: 'row', padding: 6, gap: 4 },
-  durTab: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12, overflow: 'hidden', gap: 2 },
-  durText: { fontFamily: SERIF, color: MUTED, fontSize: 11, fontWeight: '700' },
-  ticket: { marginTop: 12, height: 120, borderRadius: 14, flexDirection: 'row', ...shadow },
-  notch: { position: 'absolute', left: '54%', marginLeft: -9, width: 18, height: 18, borderRadius: 9, backgroundColor: PAGE_BG },
-  ticketLeft: { width: '54%', padding: 12, justifyContent: 'space-between' },
-  howBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)' },
-  howText: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  ticketGame: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  ticketBalls: { flexDirection: 'row', gap: 4, minHeight: 24 },
-  ticketDivider: { width: 0, marginVertical: 12, borderLeftWidth: 1.5, borderColor: 'rgba(255,255,255,0.6)', borderStyle: 'dashed' },
-  ticketRight: { flex: 1, padding: 12, alignItems: 'flex-end', justifyContent: 'space-between' },
-  ticketLabel: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
-  digits: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  digit: { width: 24, height: 32, borderRadius: 4, backgroundColor: '#F4FBF7', alignItems: 'center', justifyContent: 'center' },
-  digitText: { color: G2, fontSize: 20, fontWeight: '900' },
-  digitColon: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', marginHorizontal: 1 },
-  ticketPeriod: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
-  colorRow: { flexDirection: 'row', gap: 10 },
-  colorBtn: { flex: 1, height: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, overflow: 'hidden' },
-  btnGreen: { borderTopRightRadius: 14, borderBottomLeftRadius: 14, borderTopLeftRadius: 4, borderBottomRightRadius: 4 },
-  btnViolet: { borderRadius: 10 },
-  btnRed: { borderTopLeftRadius: 14, borderBottomRightRadius: 14, borderTopRightRadius: 4, borderBottomLeftRadius: 4 },
-  colorBtnText: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
-  colorBtnRate: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  ballPanel: { marginTop: 12, padding: 10, borderRadius: 14, backgroundColor: '#F1F3F2', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
-  ballCell: { width: '19%', alignItems: 'center', paddingVertical: 4, borderRadius: 12 },
-  ballFlash: { backgroundColor: '#FFE9A8' },
-  ballRate: { color: MUTED, fontSize: 11, fontWeight: '700', marginTop: 2 },
-  multRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 12 },
-  randomBtn: { height: 36, paddingHorizontal: 10, borderRadius: 8, borderWidth: 1.5, borderColor: C_RED, alignItems: 'center', justifyContent: 'center' },
-  randomText: { fontFamily: SERIF, color: C_RED, fontSize: 13, fontWeight: '800' },
-  multBtn: { flex: 1, height: 36, borderRadius: 8, backgroundColor: '#F1F3F2', alignItems: 'center', justifyContent: 'center' },
-  multOn: { backgroundColor: G1 },
-  multText: { fontFamily: SERIF, color: INK, fontSize: 12, fontWeight: '800' },
-  bsPill: { flexDirection: 'row', marginTop: 12, height: 48, borderRadius: 24, overflow: 'hidden' },
-  bsHalf: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18 },
-  bsText: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 17, fontWeight: '900' },
-  bsRate: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
+  down: { transform: [{ scale: 0.96 }] },
+  wallet: { marginTop: 6, alignItems: 'center', paddingTop: 16, paddingBottom: 18, borderRadius: 26 },
+  walletRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  walletAmount: { color: INK, fontSize: 28, fontWeight: '900' },
+  walletLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 2 },
+  walletLabel: { fontFamily: SERIF, color: INK, fontSize: 16 },
+  walletBtns: { flexDirection: 'row', alignSelf: 'stretch', gap: 18, marginTop: 16, paddingHorizontal: 10 },
+  walletBtn: { flex: 1, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  walletBtnOutline: { borderWidth: 1.5, borderColor: G2, backgroundColor: '#FFFFFF', boxShadow: '0px 2px 0px #1D864E' },
+  walletBtnFull: { backgroundColor: G2, boxShadow: '0px 3px 0px #0B5A31' },
+  walletBtnText: { fontFamily: SERIF, fontSize: 18, fontWeight: '700' },
+  notice: { marginTop: 12, height: 42, borderRadius: 21, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingRight: 7, ...shadow },
+  noticeClip: { flex: 1, height: 42, overflow: 'hidden' },
+  // Far wider than the screen, so that the line stays on one row at its own width.
+  noticeRun: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4000, flexDirection: 'row', alignItems: 'center' },
+  noticeText: { fontFamily: SERIF, color: '#33413A', fontSize: 14, flexShrink: 0 },
+  noticeBtn: { height: 28, borderRadius: 14, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  noticeBtnText: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
+  durations: { marginTop: 12, flexDirection: 'row', padding: 0 },
+  durTab: { flex: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 10, gap: 1 },
+  durOn: { borderRadius: 18, borderWidth: 1, borderColor: '#DDF0E4' },
+  durText: { fontFamily: SERIF, color: '#A9AFB3', fontSize: 13, lineHeight: 18 },
+  ticket: { marginTop: 16, height: 132, borderRadius: 14, flexDirection: 'row', ...shadow },
+  notch: { position: 'absolute', left: '50%', marginLeft: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: PAGE_BG },
+  ticketLeft: { width: '50%', paddingVertical: 12, paddingHorizontal: 12, justifyContent: 'space-between' },
+  howBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 30, borderRadius: 15, borderWidth: 1.2, borderColor: '#FFFFFF' },
+  howText: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 14 },
+  ticketGame: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 15, marginLeft: 4 },
+  ticketBalls: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 27, maxWidth: '100%' },
+  ticketDivider: { position: 'absolute', left: '50%', marginLeft: -1, top: 14 },
+  ticketRight: { flex: 1, paddingVertical: 12, paddingHorizontal: 12, alignItems: 'flex-end', justifyContent: 'space-between' },
+  ticketLabel: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  digits: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  timeBox: { alignItems: 'center', justifyContent: 'center' },
+  timeText: { fontFamily: SERIF, color: G3, fontWeight: '900', textAlign: 'center' },
+  ticketPeriod: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 18, fontWeight: '700', letterSpacing: 0.3 },
+  betPanel: { marginTop: 14, backgroundColor: '#EAEAED', borderRadius: 18, padding: 10 },
+  colorRow: { flexDirection: 'row', gap: 14 },
+  colorBtn: { flex: 1, height: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 11 },
+  btnGreen: { borderTopRightRadius: 12, borderBottomLeftRadius: 12 },
+  btnViolet: { borderRadius: 12 },
+  btnRed: { borderTopLeftRadius: 12, borderBottomRightRadius: 12 },
+  colorBtnText: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 17, fontWeight: '600' },
+  ballPanel: { marginTop: 14, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 14, backgroundColor: '#F5F5F7', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 6 },
+  ballCell: { width: '19%', alignItems: 'center', paddingVertical: 4, borderRadius: 14 },
+  ballDown: { transform: [{ scale: 0.9 }] },
+  ballFlash: { backgroundColor: '#FFE9A8', transform: [{ scale: 1.1 }] },
+  ballRate: { fontFamily: SERIF, color: '#7E8689', fontSize: 13, marginTop: 3 },
+  multRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },
+  randomBtn: { height: 34, paddingHorizontal: 9, borderRadius: 7, borderWidth: 1.2, borderColor: C_RED, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  randomText: { fontFamily: SERIF, color: C_RED, fontSize: 14 },
+  multBtn: { flex: 1, height: 34, borderRadius: 7, backgroundColor: '#F7F7F9', alignItems: 'center', justifyContent: 'center' },
+  multOn: { backgroundColor: G2 },
+  multText: { fontFamily: SERIF, color: '#6B7376', fontSize: 13 },
+  bsPill: { flexDirection: 'row', marginTop: 14, height: 46, borderRadius: 23, overflow: 'hidden' },
+  bsHalf: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  bsText: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 19, fontWeight: '600' },
   lockOverlay: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.6)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
   lockDigit: { width: 96, height: 140, borderRadius: 16, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   lockDigitText: { color: G2, fontSize: 96, fontWeight: '900' },
-  histTabs: { flexDirection: 'row', gap: 8, marginTop: 18 },
-  histTab: { flex: 1, height: 42, borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  histTabText: { fontFamily: SERIF, color: MUTED, fontSize: 14, fontWeight: '800' },
-  tableHead: { flexDirection: 'row', alignItems: 'center', height: 42, paddingHorizontal: 8 },
-  th: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 13, fontWeight: '800', textAlign: 'center' },
-  tr: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E3E8E5' },
+  histTabs: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  histTab: { flex: 1, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  histTabText: { fontFamily: SERIF, color: '#7E8689', fontSize: 15, fontWeight: '600' },
+  histCard: { marginTop: 14, overflow: 'hidden', padding: 0, borderRadius: 12 },
+  tableHead: { flexDirection: 'row', alignItems: 'center', height: 44, paddingHorizontal: 8, backgroundColor: G2 },
+  th: { fontFamily: SERIF, color: '#FFFFFF', fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  tr: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#EEF0F3' },
   td: { color: INK, fontSize: 13, textAlign: 'center' },
-  tdNum: { fontSize: 24, fontWeight: '900', textAlign: 'center' },
+  tdSize: { fontFamily: SERIF, fontSize: 16 },
+  stats: { paddingVertical: 10, borderBottomWidth: 6, borderBottomColor: '#F1F2F6' },
+  statsTitle: { fontFamily: SERIF, color: INK, fontSize: 14, fontWeight: '700', paddingHorizontal: 12, marginBottom: 4 },
+  statsRow: { flexDirection: 'row', alignItems: 'center', height: 27 },
+  statsLabel: { fontFamily: SERIF, color: '#5C6663', fontSize: 12, paddingLeft: 12 },
+  statsValue: { color: '#5C6663', fontSize: 12, textAlign: 'center' },
   dot: { width: 12, height: 12, borderRadius: 6 },
   empty: { color: MUTED, textAlign: 'center', padding: 20 },
   chartRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#E3E8E5' },
@@ -1116,8 +1208,9 @@ const styles = StyleSheet.create({
   statusTag: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
   statusTagText: { fontSize: 11, fontWeight: '800' },
   myAmount: { fontSize: 13, fontWeight: '900', marginTop: 3 },
-  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 34, paddingVertical: 16 },
-  pageBtn: { width: 42, height: 42, borderRadius: 8, backgroundColor: G2, alignItems: 'center', justifyContent: 'center' },
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 34, paddingVertical: 20 },
+  pageBtn: { width: 42, height: 42, borderRadius: 10, backgroundColor: G2, alignItems: 'center', justifyContent: 'center' },
+  pageOff: { backgroundColor: '#E7E8EC' },
   pageText: { color: INK, fontSize: 14, fontWeight: '800' },
   sheetBackdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: 'hidden', ...shadow, elevation: 20 },
