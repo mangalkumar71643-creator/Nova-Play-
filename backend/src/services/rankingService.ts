@@ -41,7 +41,7 @@ export async function getRanking(userId: string, period?: RankingPeriod) {
     SELECT t."userId", u.uid, SUM(t.amount)::float8 AS won
     FROM "Transaction" t JOIN "User" u ON u.id = t."userId"
     WHERE t.type IN ('GAME_PAYOUT', 'BET_PAYOUT') AND t.status = 'COMPLETED' AND t."createdAt" >= ${window.since}
-      AND u.role = 'USER'
+      AND u.role = 'USER' AND u."deletedAt" IS NULL
     GROUP BY t."userId", u.uid
     ORDER BY won DESC, t."userId"`;
   const myIndex = rows.findIndex((r) => r.userId === userId);

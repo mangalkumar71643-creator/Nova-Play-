@@ -34,7 +34,7 @@ export async function balanceMismatches(userId?: string) {
     )
     SELECT w."userId", u.uid, u."firstName", u."lastName", u.phone, w.balance, COALESCE(l.ledger, 0) AS ledger
     FROM "Wallet" w JOIN "User" u ON u.id = w."userId" LEFT JOIN ledger l ON l."userId" = w."userId"
-    WHERE ABS(w.balance - COALESCE(l.ledger, 0)) >= 0.01 AND (${userId ?? null}::text IS NULL OR w."userId" = ${userId ?? null})
+    WHERE ABS(w.balance - COALESCE(l.ledger, 0)) >= 0.01 AND u."deletedAt" IS NULL AND (${userId ?? null}::text IS NULL OR w."userId" = ${userId ?? null})
     ORDER BY ABS(w.balance - COALESCE(l.ledger, 0)) DESC
     LIMIT 200`;
   return rows.map((r) => ({

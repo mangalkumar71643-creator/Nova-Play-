@@ -181,6 +181,9 @@ model User {
   banReason String?
   bannedAt  DateTime?
 
+  // Deleted by the admin (deletePlayerService.ts): who it was is erased, the money rows stay. In no list, no count.
+  deletedAt DateTime?
+
   // Responsible gambling
   isSelfExcluded      Boolean   @default(false)
   selfExclusionUntil  DateTime?

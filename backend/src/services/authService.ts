@@ -181,7 +181,7 @@ async function alertNewPlayer(p: { uid: number | null; phone: string; signupBonu
   try {
     const [inviter, today] = await Promise.all([
       p.inviterId ? prisma.user.findUnique({ where: { id: p.inviterId }, select: { uid: true } }) : null,
-      prisma.user.count({ where: { role: "USER", createdAt: { gte: istDayStart() } } }),
+      prisma.user.count({ where: { role: "USER", deletedAt: null, createdAt: { gte: istDayStart() } } }),
     ]);
     const time = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
     await alertAdmins({
@@ -355,7 +355,7 @@ export async function listPasswordResetRequests() {
 
 /** Admin: a fresh one-time code for a player (15 minutes, 5 tries) to give by hand; an open request of theirs shows it too. */
 export async function adminIssueResetCode(uid: number) {
-  const user = await prisma.user.findUnique({ where: { uid }, select: { id: true, phone: true, role: true } });
+  const user = await prisma.user.findUnique({ where: { uid, deletedAt: null }, select: { id: true, phone: true, role: true } });
   if (!user || user.role !== "USER") throw new ApiError(404, "No player with that UID.");
   if (!user.phone) throw new ApiError(400, "This player has no mobile number.");
   const { code, expiresAt } = await issueAdminCode(user.phone);
@@ -430,7 +430,7 @@ export async function adminSetPlayerPassword(adminId: string, adminPassword: str
   await assertAdminPassword(adminId, adminPassword);
   const password = chosen ?? makePassword();
   assertPasswordOk(password);
-  const user = await prisma.user.findUnique({ where: { uid }, select: { id: true, role: true } });
+  const user = await prisma.user.findUnique({ where: { uid, deletedAt: null }, select: { id: true, role: true } });
   if (!user || user.role === "ADMIN") throw new ApiError(404, "No player with that UID.");
   await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password), failedLogins: 0, loginLockedUntil: null } });
   return { ok: true, password };
