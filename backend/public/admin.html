@@ -348,7 +348,7 @@
   .need small { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-left: 6px; }
   .dash-grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 18px; margin-bottom: 18px; }
   .dcard { min-width: 0; display: flex; flex-direction: column; border-radius: 18px; padding: 15px 20px 18px; border: 1px solid rgba(52, 214, 160, 0.3); background: linear-gradient(180deg, #061a21, #030e14 60%); box-shadow: 0 0 26px -16px rgba(0, 255, 160, 0.7); }
-  .dc-chart { grid-column: span 15; } .dc-act { grid-column: span 9; } .dc-quick { grid-column: span 8; } .dc-top { grid-column: span 9; } .dc-srv { grid-column: span 7; }
+  .dc-chart { grid-column: span 15; } .dc-act { grid-column: span 9; } .dc-quick { grid-column: 1 / -1; } .dc-top { grid-column: span 14; } .dc-srv { grid-column: span 10; }
   .dc-h { display: flex; align-items: center; gap: 12px; min-height: 40px; padding-bottom: 13px; margin-bottom: 14px; border-bottom: 1px solid rgba(72, 220, 180, 0.13); }
   .dc-h h2 { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
   .dc-ic { display: flex; flex: none; color: var(--green); filter: drop-shadow(0 0 8px rgba(0, 255, 150, 0.45)); }
@@ -384,11 +384,13 @@
   .act small { display: block; font-size: 13px; font-weight: 500; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .act > b { font-size: 16px; font-weight: 800; white-space: nowrap; }
   .act > b.in { color: var(--green); } .act > b.wait { color: var(--amber); } .act > b.bad { color: #ff8b86; }
-  .quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: 1; }
-  .quick button { min-height: 86px; padding: 10px 8px; border-radius: 15px; border: 1px solid rgb(var(--q) / 0.95); color: #fff; font-size: 15px; font-weight: 700; line-height: 1.25; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 32%, rgba(0, 0, 0, 0.36)), rgb(var(--q2)); box-shadow: 0 0 18px -7px rgb(var(--q)), inset 0 1px 0 rgba(255, 255, 255, 0.35); transition: transform 0.12s, filter 0.15s; }
+  .quick { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 12px; flex: 1; }
+  .quick button { position: relative; min-height: 92px; padding: 10px 8px; border-radius: 15px; border: 1px solid rgb(var(--q) / 0.95); color: #fff; font-size: 15px; font-weight: 700; line-height: 1.25; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 32%, rgba(0, 0, 0, 0.36)), rgb(var(--q2)); box-shadow: 0 0 18px -7px rgb(var(--q)), inset 0 1px 0 rgba(255, 255, 255, 0.35); transition: transform 0.12s, filter 0.15s; }
   .quick button:hover { filter: brightness(1.1); }
   .quick button:active { transform: scale(0.97); }
-  .quick svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
+  .quick button.sm { font-size: 14px; }
+  .quick .nav-badge { position: absolute; top: 6px; right: 6px; text-shadow: none; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); }
+  .quick svg { flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4)); }
   .tstats { display: flex; flex-direction: column; justify-content: space-between; gap: 13px; flex: 1; }
   .tstat { display: flex; align-items: center; gap: 14px; }
   .tstat > i { width: 40px; height: 40px; }
@@ -700,7 +702,7 @@
     .kpis { grid-template-columns: 1fr 1fr; }
     .kpi-tx b { font-size: 26px; }
     .dc-chart { grid-column: 1 / -1; }
-    .dc-act, .dc-quick, .dc-top, .dc-srv { grid-column: span 12; }
+    .dc-act { grid-column: 1 / -1; } .dc-top, .dc-srv { grid-column: span 12; }
   }
   @media (max-width: 860px) {
     :root { --bar: 66px; }
@@ -768,8 +770,10 @@
     .ch-pick button { flex-wrap: wrap; padding: 5px 9px; border-radius: 11px; border-color: var(--border-soft); gap: 2px 7px; line-height: 1.2; text-align: left; }
     .ch-pick button b { flex: 1 0 100%; padding-left: 17px; font-size: 14.5px; }
     .ch-box { height: 226px; margin: 0 -4px; }
-    .quick { gap: 10px; }
-    .quick button { min-height: 82px; }
+    /* phone: the first six two in a row, all the others three in a row */
+    .quick { gap: 10px; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .quick button { min-height: 82px; grid-column: span 3; }
+    .quick button.sm { min-height: 84px; grid-column: span 2; padding: 9px 4px; font-size: 13px; line-height: 1.2; gap: 7px; }
     .srv-body { padding-top: 6px; }
     .form-row > * { min-width: 130px; }
     .wd-card { padding: 16px 14px 22px; gap: 11px; }
@@ -816,7 +820,7 @@
     .people tr.detail-row { display: block; padding-bottom: 14px; }
     .people td { display: block; }
   }
-  @media (max-width: 350px) { .people .row-actions .icon-btn svg { display: none; } }
+  @media (max-width: 350px) { .people .row-actions .icon-btn svg { display: none; } .quick { gap: 8px; } .quick button.sm { font-size: 12px; padding: 8px 2px; } }
   /* Bonus page: the app's Deposit screen amounts, each with its bonus badge */
   .dep-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 12px; }
   @media (max-width: 760px) { .dep-cols { grid-template-columns: 1fr; } }
@@ -2810,7 +2814,7 @@
     var bar = tabbar.querySelector('[data-badge="' + tab + '"]');
     if (bar) bar.textContent = n ? (n > 99 ? '99+' : n) : '';
     navCounts[tab] = n;
-    navGroup.querySelectorAll('[data-nav-badge]').forEach(function (el) {
+    document.querySelectorAll('[data-nav-badge]').forEach(function (el) {
       var sum = el.getAttribute('data-nav-badge').split(' ').reduce(function (t, id) { return t + (navCounts[id] || 0); }, 0);
       el.textContent = sum > 99 ? '99+' : sum || ''; el.hidden = !sum;
     });
@@ -3182,9 +3186,32 @@
   function srvAgo() { document.getElementById('srvAgo').textContent = srvAt ? 'Last checked: ' + agoText(srvAt) : ''; }
   document.getElementById('srvCheck').addEventListener('click', loadServer);
   renderServer('wait', 'Checking the server', '');
-  // ---- The jobs done most
-  document.getElementById('dashQuick').innerHTML = [['users', 'users', 'Manage', 'Users', '40 140 255', '10 92 214'], ['deposit-desk', 'wallet', 'Manage', 'Deposits', '40 226 120', '6 142 66'], ['withdraw-desk', 'go', 'Manage', 'Withdrawals', '170 96 255', '116 38 214'], ['giftcodes', 'gift', 'Send', 'Rewards', '255 184 40', '222 118 0'], ['result-rules', 'gear', 'Game', 'Settings', '40 204 232', '0 128 156'], ['reports', 'bars', 'View', 'Reports', '255 92 140', '212 26 82']]
-    .map(function (q) { return '<button type="button" data-goto="' + q[0] + '" style="--q:' + q[4] + ';--q2:' + q[5] + ';">' + solid(q[1], 27) + '<span>' + q[2] + '<br/>' + q[3] + ' →</span></button>'; }).join('');
+  // ---- Quick Actions: the jobs done most in big, then every other page of the menu (a page added to MENU gets its
+  // button here by itself). The colour tells the kind: every promotion is orange, every game teal...
+  (function () {
+    var big = [['users', 'users', 'Manage', 'Users'], ['deposit-desk', 'wallet', 'Manage', 'Deposits'], ['withdraw-desk', 'go', 'Manage', 'Withdrawals'], ['giftcodes', 'gift', 'Send', 'Rewards'], ['result-rules', 'gear', 'Game', 'Settings'], ['reports', 'bars', 'View', 'Reports']];
+    var COLOUR = {
+      'Users': ['40 140 255', '10 92 214'], 'Deposits': ['40 226 120', '6 142 66'], 'Deposit History': ['60 224 190', '0 128 108'],
+      'Withdrawals': ['170 96 255', '116 38 214'], 'Payment Gateway': ['255 214 70', '164 118 0'], 'Reports': ['255 92 140', '212 26 82'],
+      'Problems': ['255 104 96', '196 34 34'], 'Game Settings': ['40 204 232', '0 128 156'], 'Promotions': ['255 184 40', '222 118 0'],
+      'App Screens': ['132 140 255', '70 74 214'], 'Support': ['90 190 255', '0 112 184'], 'Settings': ['160 180 206', '74 92 120'],
+    };
+    var tile = function (id, menu, cls, body) {
+      var c = COLOUR[menu] || COLOUR['Settings'];
+      return '<button type="button"' + cls + ' data-goto="' + id + '" style="--q:' + c[0] + ';--q2:' + c[1] + ';">' + body + '<span class="nav-badge" data-nav-badge="' + id + '" hidden></span></button>';
+    };
+    var menuOf = {}, rest = '';
+    MENU.forEach(function (m) { m.tabs.forEach(function (id) { menuOf[id] = m.label; }); });
+    MENU.forEach(function (m) {
+      m.tabs.forEach(function (id) {
+        if (id === 'dashboard' || big.some(function (q) { return q[0] === id; })) return;
+        rest += tile(id, m.label, ' class="sm"', icon(TAB_INFO[id].icon, 24) + '<span>' + escapeHtml(TAB_INFO[id].label).replace(' (', '<br/>(') + '</span>');
+      });
+    });
+    document.getElementById('dashQuick').innerHTML = big.map(function (q) {
+      return tile(q[0], menuOf[q[0]], '', solid(q[1], 27) + '<span>' + q[2] + '<br/>' + q[3] + ' →</span>');
+    }).join('') + rest;
+  })();
   document.querySelectorAll('[data-solid]').forEach(function (el) { el.innerHTML = solid(el.getAttribute('data-solid'), Number(el.getAttribute('data-size')) || 27); });
   document.getElementById('quickRocket').innerHTML = rocketArt(38);
   document.getElementById('growRocket').innerHTML = rocketArt(118, true);
