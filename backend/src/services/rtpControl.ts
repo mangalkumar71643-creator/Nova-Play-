@@ -13,13 +13,15 @@ import { LOTTERY_RTP } from "./lotteryHouse";
  *  - sevenUp: 7 Up Down (the same for itself)
  *  - moneyComing: Money Coming (owner's request, 2027-01-02). A slot: what each number pays stays, the RTP moves how often the
  *    reels stop on a blank (moneyComingService.ts). Default 89.85%, what its reels give with every stop equally likely
+ *  - treasureDig: Treasure Dig (owner's request, 2027-01-02). A cash-out game like Mines, with a number of its own, so that it
+ *    went on at the 90% it always had when it came into this list. The dig keeps the number it was started at
  * A game's own number wins over its group's, a group's over the server default (the env value). Everything is held as a
  * share of 1 (0.9 = 90%) and read at the moment it is needed, so a change applies from the next bet / round. The other slots, the
  * poker games, Blackjack and the lottery games have their return in their reels, paytables or draw rules: no number to
  * move, so they are listed as fixed (the lottery games' House chance is the Result Rules table below).
  */
 
-export type RtpGroup = "instant" | "crash" | "table" | "sevenUp" | "moneyComing";
+export type RtpGroup = "instant" | "crash" | "table" | "sevenUp" | "moneyComing" | "treasureDig";
 
 export const RTP_GROUPS: { key: RtpGroup; name: string; hint: string }[] = [
   { key: "instant", name: "Instant & Cash-out games", hint: "Dice, Limbo, Red Button, Plinko, Keno, Hi-Lo, Mines, Chicken Road, Ring Gauntlet, Dragon Tower, Pump, Coin Flip" },
@@ -27,6 +29,7 @@ export const RTP_GROUPS: { key: RtpGroup; name: string; hint: string }[] = [
   { key: "table", name: "Table games", hint: "Dragon Tiger, Andar Bahar, Teen Patti, Roulette, Baccarat" },
   { key: "sevenUp", name: "7 Up Down", hint: "Its own RTP, kept apart from the other table games" },
   { key: "moneyComing", name: "Money Coming", hint: "Slot: a higher RTP wins more often, what each number pays stays the same" },
+  { key: "treasureDig", name: "Treasure Dig", hint: "Beach dig: a higher RTP pays more for every find, the crabs stay as they are" },
 ];
 
 /** Every game that has an RTP number to move: its report key (gameReportService.ts), name and group. */
@@ -60,6 +63,7 @@ export const RTP_GAMES: { key: string; name: string; group: RtpGroup }[] = [
   { key: "Baccarat", name: "Baccarat", group: "table" },
   { key: "SevenUpDown", name: "7 Up Down", group: "sevenUp" },
   { key: "MoneyComing", name: "Money Coming", group: "moneyComing" },
+  { key: "TreasureDig", name: "Treasure Dig", group: "treasureDig" },
 ];
 const GAME_GROUP = new Map(RTP_GAMES.map((g) => [g.key, g.group]));
 
@@ -80,6 +84,8 @@ export function groupDefaultRtp(group: RtpGroup): number {
       return Number(process.env.SEVEN_UP_DOWN_RTP ?? 0.98);
     case "moneyComing":
       return Number(process.env.MONEY_COMING_RTP ?? 0.8985);
+    case "treasureDig":
+      return Number(process.env.TREASURE_DIG_RTP ?? 0.9);
   }
 }
 

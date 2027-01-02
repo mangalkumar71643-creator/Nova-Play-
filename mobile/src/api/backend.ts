@@ -708,6 +708,8 @@ export interface TreasureRound {
   multiplier: string;
   payout: string;
   status: 'PENDING' | 'WON' | 'LOST' | 'VOID';
+  /** What 0, 1, 2, ... finds pay in this round: it keeps the multipliers it started with. (Not in the history.) */
+  multipliers?: number[];
   /** Only once the round is over. */
   crabMounds?: number[];
   serverSeedHash: string;
