@@ -3,7 +3,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, type GestureResponderEvent, Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiClientError } from '../api/client';
 import {
@@ -504,13 +504,20 @@ export default function RingGauntletScreen() {
 
   // ---------- sizes ----------
   const headerH = insets.top + 46;
-  const playSize = Math.max(88, Math.min(116, W * 0.28));
-  const controlsH = insets.bottom + 97 + playSize / 2 + 38;
+  // The button stands free between the boxes, so that a tap on the bet arrows or on CASHOUT never lands on it.
+  const playSize = Math.max(68, Math.min(84, W * 0.205));
+  const playGap = playSize + 14;
+  // Only the round face counts, not the corners of its square. (A press without a place, e.g. from a screen reader, always does.)
+  const onFace = (e: GestureResponderEvent) => {
+    const { locationX, locationY } = e.nativeEvent;
+    return !(Math.hypot(locationX - playSize / 2, locationY - playSize / 2) > playSize / 2 + 2);
+  };
+  const controlsH = insets.bottom + 157;
   const plateH = 50;
   const room = H - headerH - controlsH - plateH - 26;
   const size = Math.round(Math.max(220, Math.min(W - 12, room, 540)));
   const rowW = Math.min(W - 20, 440);
-  const boxW = (rowW - (playSize - 12)) / 2;
+  const boxW = (rowW - playGap) / 2;
 
   const x = boardValue(config, shown);
   const stake = round ? round.stake : bet;
@@ -633,7 +640,7 @@ export default function RingGauntletScreen() {
       <Animated.View style={[styles.fill, { backgroundColor: '#B00018', opacity: red.interpolate({ inputRange: [0, 1], outputRange: [0, 0.34] }) }]} pointerEvents="none" />
 
       <View style={[styles.controls, { height: controlsH, paddingBottom: insets.bottom }]}>
-        <View style={[styles.row, { width: rowW, gap: playSize - 12 }]}>
+        <View style={[styles.row, { width: rowW, gap: playGap }]}>
           <View style={[styles.box, { width: boxW, height: 44, justifyContent: 'center', paddingHorizontal: 12 }]}>
             <Text style={styles.boxLabel}>BALANCE</Text>
             <Text style={[styles.balance, balanceText.length > 12 ? { fontSize: 12 } : balanceText.length > 10 ? { fontSize: 13.5 } : null]} testID="rg-balance" numberOfLines={1}>
@@ -654,7 +661,7 @@ export default function RingGauntletScreen() {
           </Pressable>
         </View>
 
-        <View style={[styles.row, { width: rowW, gap: playSize - 12, marginTop: 9 }]}>
+        <View style={[styles.row, { width: rowW, gap: playGap, marginTop: 9 }]}>
           <View style={[styles.box, { width: boxW, height: 62, flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 5 }, locked && { opacity: 0.6 }]}>
             <Pressable onPress={withTapSound(openBet)} style={{ flex: 1 }} accessibilityRole="button" accessibilityLabel="Bet">
               <Text style={styles.boxLabel}>BET</Text>
@@ -692,7 +699,7 @@ export default function RingGauntletScreen() {
           </Pressable>
         </View>
 
-        <View style={{ marginTop: playSize / 2 - 20, alignItems: 'center' }}>
+        <View style={{ marginTop: 14, alignItems: 'center' }}>
           <Text style={styles.lastWin} testID="rg-last">
             LAST WIN: {lastWin === null ? '–' : money(lastWin)}
           </Text>
@@ -700,27 +707,23 @@ export default function RingGauntletScreen() {
 
         {/* the big button sits across the rows */}
         <Pressable
-          onPress={auto ? withTapSound(toggleAuto) : spin}
+          onPress={(e) => onFace(e) && (auto ? withTapSound(toggleAuto) : spin)()}
           disabled={busy && !auto}
           onPressIn={() => Animated.timing(press, { toValue: 1, duration: 60, useNativeDriver: true }).start()}
           onPressOut={() => Animated.timing(press, { toValue: 0, duration: 120, useNativeDriver: true }).start()}
-          style={[styles.play, { width: playSize, height: playSize, left: (W - playSize) / 2, top: 75 - playSize / 2 }]}
+          style={[styles.play, { width: playSize, height: playSize, left: (W - playSize) / 2, top: 57.5 - playSize / 2, borderRadius: playSize / 2 }]}
           accessibilityRole="button"
           accessibilityLabel={auto ? 'Stop auto' : round ? 'Free spin' : 'Play'}
           testID="rg-play"
         >
-          <Animated.View style={{ flex: 1, opacity: busy && !auto ? 0.66 : 1, transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] }) }] }}>
-            <Image
-              source={A.glow}
-              tintColor="#FFB02E"
-              style={[styles.playGlow, { left: -playSize * 0.25, top: -playSize * 0.25, width: playSize * 1.5, height: playSize * 1.5 }]}
-              resizeMode="stretch"
-              fadeDuration={0}
-            />
+          <Animated.View pointerEvents="none" style={{ flex: 1, opacity: busy && !auto ? 0.66 : 1, transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 0.93] }) }] }}>
+            <View style={[styles.playGlow, { left: -playSize * 0.25, top: -playSize * 0.25, width: playSize * 1.5, height: playSize * 1.5 }]}>
+              <Image source={A.glow} tintColor="#FFB02E" style={styles.fill} resizeMode="stretch" fadeDuration={0} />
+            </View>
             <Image source={auto ? A.stop : A.play} style={styles.fill} resizeMode="stretch" fadeDuration={0} />
             {round ? (
               <View style={styles.freeWrap} pointerEvents="none">
-                <Text style={styles.free} testID="rg-free">
+                <Text style={styles.free} numberOfLines={1} testID="rg-free">
                   FREE SPIN
                 </Text>
               </View>
@@ -810,7 +813,7 @@ const styles = StyleSheet.create({
   lastWin: { color: INK, fontWeight: '800', fontSize: 12.5, letterSpacing: 0.4 },
   play: { position: 'absolute', zIndex: 4 },
   playGlow: { position: 'absolute', opacity: 0.34 },
-  freeWrap: { position: 'absolute', left: 0, right: 0, bottom: -2, alignItems: 'center' },
+  freeWrap: { position: 'absolute', left: -20, right: -20, bottom: -16, alignItems: 'center' },
   free: {
     color: '#2A1600',
     fontWeight: '900',
