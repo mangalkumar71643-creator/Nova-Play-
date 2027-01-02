@@ -414,15 +414,66 @@ export async function getRoundBets(periodNumber: string, limit = 100) {
   return bets.map(toPublicBet);
 }
 
-/** Biggest recent wins across all players, for the "Top" tab. */
-export async function getTopBets(limit = 50) {
-  const bets = await prisma.aviatorBet.findMany({
-    where: { status: "WON" },
-    orderBy: { payout: "desc" },
-    take: limit,
-    select: publicBetSelect,
+/** The periods of the "Top" lists, in days back from now. */
+const TOP_PERIOD_DAYS = { day: 1, month: 30, year: 365 } as const;
+export type TopPeriod = keyof typeof TOP_PERIOD_DAYS;
+const periodStart = (period: TopPeriod) => new Date(Date.now() - TOP_PERIOD_DAYS[period] * 24 * 60 * 60 * 1000);
+
+/** The "Top" lists look through many rows and hardly change, so an answer is used again for a short while. */
+const TOP_LIST_KEEP_MS = { day: 15_000, month: 60_000, year: 300_000 } as const;
+const topLists = new Map<string, { until: number; list: Promise<unknown> }>();
+function remembered<T>(key: string, keepMs: number, load: () => Promise<T>): Promise<T> {
+  const kept = topLists.get(key);
+  if (kept && kept.until > Date.now()) return kept.list as Promise<T>;
+  const list = load();
+  topLists.set(key, { until: Date.now() + keepMs, list });
+  list.catch(() => topLists.delete(key));
+  return list;
+}
+
+/** A round's crash point and seed are fixed before it starts: they may only be shown once the plane has gone. */
+const isOver = (round: { settled: boolean; crashTime: Date }) => round.settled || round.crashTime.getTime() <= Date.now();
+
+/** The best cash-outs of all players for the "Top" tab: the highest multipliers ("x") or the biggest wins ("win"), of a period or of all time. */
+export async function getTopBets(limit = 50, sort: "x" | "win" = "win", period?: TopPeriod) {
+  return remembered(`bets:${sort}:${period}:${limit}`, TOP_LIST_KEEP_MS[period ?? "month"], async () => {
+    const bets = await prisma.aviatorBet.findMany({
+      where: { status: "WON", ...(sort === "x" && { cashoutMultiplier: { not: null } }), ...(period && { createdAt: { gte: periodStart(period) } }) },
+      orderBy: sort === "x" ? [{ cashoutMultiplier: "desc" }, { payout: "desc" }] : [{ payout: "desc" }],
+      take: limit,
+      select: { ...publicBetSelect, round: { select: { periodNumber: true, crashMultiplier: true, settled: true, crashTime: true } } },
+    });
+    return bets.map(({ round, ...bet }) => ({
+      ...toPublicBet(bet),
+      round: { periodNumber: round.periodNumber, crashMultiplier: isOver(round) ? round.crashMultiplier : null },
+    }));
   });
-  return bets.map(toPublicBet);
+}
+
+/** The rounds in which the plane flew highest, for the "Top" tab. */
+export async function getTopRounds(limit = 50, period: TopPeriod = "day") {
+  return remembered(`rounds:${period}:${limit}`, TOP_LIST_KEEP_MS[period], () =>
+    prisma.aviatorRound.findMany({
+      where: { settled: true, bettingStartTime: { gte: periodStart(period) } },
+      orderBy: [{ crashMultiplier: "desc" }, { bettingStartTime: "desc" }],
+      take: limit,
+      select: { periodNumber: true, bettingStartTime: true, crashMultiplier: true },
+    })
+  );
+}
+
+/** One round for the "Provably Fair" window: the hash is known from the start, the seed and the result once the plane has gone. */
+export async function getRoundInfo(periodNumber: string) {
+  const round = await prisma.aviatorRound.findUnique({ where: { periodNumber } });
+  if (!round) throw new ApiError(404, "This round was not found.");
+  const over = isOver(round);
+  return {
+    periodNumber: round.periodNumber,
+    bettingStartTime: round.bettingStartTime,
+    serverSeedHash: round.serverSeedHash,
+    serverSeed: over ? round.serverSeed : null,
+    crashMultiplier: over ? round.crashMultiplier : null,
+  };
 }
 
 export function getAviatorConfig() {

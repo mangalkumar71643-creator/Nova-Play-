@@ -608,6 +608,7 @@ model AviatorBet {
 
   @@index([userId])
   @@index([roundId])
+  @@index([createdAt])
 }
 
 // One row per play — unlike Aviator/ColorGame there's no shared betting
