@@ -30,9 +30,9 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   our own 3D balls and dice in the middle, modelled and rendered with Blender (`make_objects.py`), then `node scripts/art/build.js lottery-tiles`.
 * `teenpatticlub/` draws the back of the cards (`card-back`), the emblem and the felt grain of the table, and the Home tile of Teen Patti Club
   (the card faces and the chips are drawn live by the app, as SVG, so they stay sharp at any size).
-* `ringgauntlet/` draws the wheel's plate (bezel, three recessed tracks, grooves), the four sentinels (one per ring and the lost one), the PLAY
-  button, the logo, the backdrop and the Home tile of Ring Gauntlet; the lit arcs, the numbers on the segments and the badges are live SVG
-  (the geometry in `plate.js` and in `screens/ring/RingWheel.tsx` must match).
+* `ringgauntlet/b3d/` models and renders the board of Ring Gauntlet with Blender (`pip install bpy`): `board.py` (the black-gold board, empty and
+  lit), `coin.py` (the coin's five faces in seven positions), `buttons.py` (PLAY, STOP, the logo), then `pack.py` cuts the lit segments out, writes
+  `assets/ringgauntlet/*.webp` and fills the table in `src/screens/ring/board.ts`. `ringgauntlet/icon.js` draws the Home tile from those pictures.
 * `turbosevens/` draws the symbols of the reels (`symbols.js`, build it first: the board and the icon embed them), the machine's top
   (`board.js`: marquee, paytable with its lit digits, the bonus-reel panel), the reel window (`reels.js`), the steel frame (`frame.js`),
   the control deck and the buttons; the reels, the WIN and balance digits and the lights are live.

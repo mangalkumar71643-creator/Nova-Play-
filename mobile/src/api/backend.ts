@@ -4443,93 +4443,79 @@ export function fetchClubHistory(limit = 30) {
   return apiFetch<ClubHistoryHand[]>(`/teen-patti-club/history?limit=${limit}`);
 }
 
-// ---- Ring Gauntlet (climb the segments of a ring, cash out any time; three rings: outer square, middle triangle, inner circle) ----
-export type RingKey = 'OUTER' | 'MIDDLE' | 'INNER';
-export interface RingSegment {
-  step: number;
-  kind: 'x' | 'plus' | 'bonus';
-  /** What the ring shows: "1.9X", "+1.4X", "BONUS". */
-  label: string;
-  multiplier: number;
-  /** Chance of surviving this segment once the round is on it, and of getting this far from the start. */
-  chance: number;
-  reach: number;
+// ---- Ring Gauntlet (the rules of Vortex: three rings at once, one bet for a round, OUT takes the board) ----
+export type RingShape = 'CIRCLE' | 'TRIANGLE' | 'SQUARE';
+/** What a spin lands: a ring's sign, a blank (nothing happens) or OUT (everything on the board is lost, the round ends). */
+export type RingSymbol = RingShape | 'BLANK' | 'OUT';
+export interface RingBoardFill {
+  circle: number;
+  triangle: number;
+  square: number;
 }
-export interface RingInfo {
-  ring: RingKey;
-  shape: 'SQUARE' | 'TRIANGLE' | 'CIRCLE';
-  steps: RingSegment[];
-  /** The outer ring's bonus wheel: what it adds to the last multiplier, with its weight (out of 100). */
-  wheel: { add: number; weight: number }[];
-}
-export interface RingGauntletConfig {
+export interface RingBoardConfig {
   minStake: number;
   maxStake: number;
   maxPayout: number;
-  rtp: number;
-  maxPartCashouts: number;
-  /** The odds table new rounds are played on (2: the gentle table of 2026-11-26; older servers leave it out). */
-  paytable?: number;
-  rings: RingInfo[];
+  rtpPercent: number;
+  maxSpins: number;
+  /** Chances (per cent) of the spin that starts a round. */
+  startChances: Record<RingSymbol, number>;
+  /** What the bonus of the full square ring adds to its last number (one of them, each as likely). */
+  bonusAdds: number[];
+  /** `bonus`: what a hit on the full ring pays, x the bet (the square ring has the bonus above instead). */
+  rings: { ring: RingShape; ladder: number[]; bonus: number }[];
 }
-export interface RingGauntletRound {
+export interface RingBoardRound extends RingBoardFill {
   id: string;
-  ring: RingKey;
   stake: number;
-  /** Segments survived so far. */
-  currentStep: number;
-  steps: number;
+  spins: number;
+  /** What the board is worth, x the bet. */
   multiplier: number;
-  /** Part of the stake still in play (1, 0.5, 0.25, 0.125). */
-  share: number;
-  banked: number;
-  partCashouts: number;
+  /** Paid so far: part cash-outs, the bonus of a full ring, the cash-out. */
   payout: number;
-  bonus: number;
-  auto: boolean;
   status: 'PENDING' | 'WON' | 'LOST';
-  /** What a cash-out would pay right now (0 once the round has ended). */
-  value: number;
-  canPartCashout: boolean;
-  next: { step: number; label: string; multiplier: number; chance: number } | null;
-  /** The odds table the round is played on. */
-  paytable?: number;
-  /** Only for a round on an older table than the game's (started before the table changed): the segments of its ring
-   * as that round plays them, for the wheel to show instead of the game's current ones. */
-  table?: RingSegment[];
+  endReason: 'OUT' | 'CASHOUT' | 'BONUS' | 'MAX_PAYOUT' | 'SPIN_LIMIT' | null;
+  nextChances: Record<RingSymbol, number>;
   serverSeedHash: string;
   clientSeed: string;
   nonce: number;
   createdAt: string;
   settledAt: string | null;
 }
-export interface RingGauntletMove {
-  round: RingGauntletRound;
-  survived: boolean;
+export interface RingSpinResult {
+  round: RingBoardRound;
+  symbol: RingSymbol;
+  before: RingBoardFill;
+  /** Paid at once by a hit on a full ring. */
+  instant: number;
+  bonusAdd: number | null;
+  /** Paid because the round ended by itself with segments on the board. */
+  cashedOut: number;
+  balance: number;
 }
-export function fetchRingGauntletConfig() {
-  return apiFetch<RingGauntletConfig>('/ring-gauntlet/config');
+export interface RingPayoutResult {
+  round: RingBoardRound;
+  paid: number;
+  balance: number;
 }
-export function fetchRingGauntletCurrent() {
-  return apiFetch<RingGauntletRound | null>('/ring-gauntlet/current');
+export function fetchRingBoardConfig() {
+  return apiFetch<RingBoardConfig>('/ring-gauntlet/v2/config');
 }
-export function fetchRingGauntletHistory(limit = 30) {
-  return apiFetch<RingGauntletRound[]>(`/ring-gauntlet/my-history?limit=${limit}`);
+/** The open round, if any. `oldPayout`: an open round of the game as it was before was cashed out for this much. */
+export function fetchRingBoardCurrent() {
+  return apiFetch<{ round: RingBoardRound | null; oldPayout: number }>('/ring-gauntlet/v2/current');
 }
-export function startRingGauntlet(stake: number, ring: RingKey) {
-  return apiFetch<RingGauntletMove>('/ring-gauntlet/start', { method: 'POST', body: JSON.stringify({ stake, ring }) });
+export function fetchRingBoardHistory(limit = 30) {
+  return apiFetch<RingBoardRound[]>(`/ring-gauntlet/v2/history?limit=${limit}`);
 }
-export function advanceRingGauntlet(roundId: string) {
-  return apiFetch<RingGauntletMove>('/ring-gauntlet/advance', { method: 'POST', body: JSON.stringify({ roundId }) });
+export function spinRingBoard(stake: number) {
+  return apiFetch<RingSpinResult>('/ring-gauntlet/v2/spin', { method: 'POST', body: JSON.stringify({ stake }) });
 }
-export function cashOutRingGauntlet(roundId: string) {
-  return apiFetch<RingGauntletRound>('/ring-gauntlet/cashout', { method: 'POST', body: JSON.stringify({ roundId }) });
+export function cashOutRingBoard(roundId: string) {
+  return apiFetch<RingPayoutResult>('/ring-gauntlet/v2/cashout', { method: 'POST', body: JSON.stringify({ roundId }) });
 }
-export function partCashOutRingGauntlet(roundId: string) {
-  return apiFetch<RingGauntletRound>('/ring-gauntlet/part-cashout', { method: 'POST', body: JSON.stringify({ roundId }) });
-}
-export function autoRingGauntlet(stake: number, ring: RingKey, target: number) {
-  return apiFetch<RingGauntletMove>('/ring-gauntlet/auto', { method: 'POST', body: JSON.stringify({ stake, ring, target }) });
+export function partCashOutRingBoard(roundId: string) {
+  return apiFetch<RingPayoutResult>('/ring-gauntlet/v2/part-cashout', { method: 'POST', body: JSON.stringify({ roundId }) });
 }
 
 // ---- Turbo Sevens (one-payline 777 slot with a fourth bonus reel: multipliers, cash symbols, a respin wheel) ----
