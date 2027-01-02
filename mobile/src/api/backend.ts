@@ -351,8 +351,39 @@ export function fetchAviatorRoundBets(periodNumber: string, limit = 100) {
   );
 }
 
-export function fetchAviatorTopBets(limit = 50) {
-  return apiFetch<AviatorPublicBet[]>(`/aviator/top-bets?limit=${limit}`);
+export type AviatorTopPeriod = 'day' | 'month' | 'year';
+
+export interface AviatorTopBet extends AviatorPublicBet {
+  /** The round it was won in; the crash point is null while that round is still flying. */
+  round?: { periodNumber: string; crashMultiplier: string | null };
+}
+
+/** The highest cash-outs ('x') or the biggest wins ('win') of the last day, month or year. */
+export function fetchAviatorTopBets(sort: 'x' | 'win', period: AviatorTopPeriod, limit = 30) {
+  return apiFetch<AviatorTopBet[]>(`/aviator/top-bets?sort=${sort}&period=${period}&limit=${limit}`);
+}
+
+export interface AviatorTopRound {
+  periodNumber: string;
+  bettingStartTime: string;
+  crashMultiplier: string;
+}
+
+export function fetchAviatorTopRounds(period: AviatorTopPeriod, limit = 30) {
+  return apiFetch<AviatorTopRound[]>(`/aviator/top-rounds?period=${period}&limit=${limit}`);
+}
+
+export interface AviatorRoundInfo {
+  periodNumber: string;
+  bettingStartTime: string;
+  serverSeedHash: string;
+  /** Both null while the plane is still flying. */
+  serverSeed: string | null;
+  crashMultiplier: string | null;
+}
+
+export function fetchAviatorRoundInfo(periodNumber: string) {
+  return apiFetch<AviatorRoundInfo>(`/aviator/round/${encodeURIComponent(periodNumber)}`);
 }
 
 // ---- Chicken Road ----------------------------------------------------

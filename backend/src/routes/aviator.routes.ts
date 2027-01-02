@@ -10,7 +10,9 @@ import {
   getMyBets,
   getMyCurrentBet,
   getRoundBets,
+  getRoundInfo,
   getTopBets,
+  getTopRounds,
   placeAviatorBet,
 } from "../services/aviatorService";
 
@@ -89,12 +91,32 @@ router.get(
   })
 );
 
+const topPeriod = z.enum(["day", "month", "year"]);
+
 router.get(
   "/top-bets",
   requireAuth,
   asyncHandler(async (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 50, 100);
-    res.json(await getTopBets(limit));
+    const { sort, period } = z.object({ sort: z.enum(["x", "win"]).optional(), period: topPeriod.optional() }).parse(req.query);
+    res.json(await getTopBets(limit, sort, period));
+  })
+);
+
+router.get(
+  "/top-rounds",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const limit = Math.min(Number(req.query.limit) || 50, 100);
+    res.json(await getTopRounds(limit, topPeriod.optional().parse(req.query.period)));
+  })
+);
+
+router.get(
+  "/round/:periodNumber",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    res.json(await getRoundInfo(req.params.periodNumber));
   })
 );
 
