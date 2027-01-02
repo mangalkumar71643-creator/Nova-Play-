@@ -7,9 +7,10 @@ import { SOLO_RULES_KEY, parseSoloRules } from "./soloRuleService";
 import { RTP_SETTING_KEY, parseRtpSettings } from "./rtpControl";
 import apkRelease from "../config/apkRelease.json";
 
-/** Re-read the Setting table at most this often per server instance. */
-const REFRESH_MS = 15_000;
+/** Re-read the Setting table at most this often per server instance: a change saved in the panel counts everywhere within 2 seconds. */
+const REFRESH_MS = 2_000;
 let loadedAt = 0;
+let loading: Promise<void> | null = null;
 
 export const MIN_MAX_PAYOUT = 1000;
 export const MAX_MAX_PAYOUT = NO_PAYOUT_LIMIT;
@@ -17,7 +18,13 @@ export const MAX_MAX_PAYOUT = NO_PAYOUT_LIMIT;
 const MAX_PAYOUT_KEY = "maxPayoutCap";
 
 async function load() {
-  const rows = await prisma.setting.findMany({ where: { key: { in: [MAX_PAYOUT_KEY, SOLO_RULES_KEY, GATEWAY_SETTING_KEY, RTP_SETTING_KEY] } } });
+  const [rows, integrationsFailed] = await Promise.all([
+    prisma.setting.findMany({ where: { key: { in: [MAX_PAYOUT_KEY, SOLO_RULES_KEY, GATEWAY_SETTING_KEY, RTP_SETTING_KEY] } } }),
+    loadIntegrationSettings().then(
+      () => null,
+      (err) => ({ err })
+    ),
+  ]);
   const maxPayout = Number(rows.find((r) => r.key === MAX_PAYOUT_KEY)?.value);
   runtimeSettings.maxPayout = Number.isFinite(maxPayout) && maxPayout > 0 ? maxPayout : undefined;
   // Admin → Result Rules: what a round with one player does in each least-rule game.
@@ -26,20 +33,30 @@ async function load() {
   runtimeSettings.rtp = parseRtpSettings(rows.find((r) => r.key === RTP_SETTING_KEY)?.value);
   // Admin -> Payment gateways: which payment company is live for deposits and payouts.
   setLoadedGatewayChoice(parseGatewayChoice(rows.find((r) => r.key === GATEWAY_SETTING_KEY)?.value));
-  await loadIntegrationSettings();
   loadedAt = Date.now();
+  if (integrationsFailed) throw integrationsFailed.err; // the settings above count all the same
 }
 
 /** Keeps runtimeSettings fresh; called before every request. A failed read keeps the last known values. */
 export async function refreshSettingsIfStale() {
   if (Date.now() - loadedAt < REFRESH_MS) return;
-  try {
-    await load();
-  } catch (err) {
-    loadedAt = Date.now();
-    console.error("Settings refresh failed", err);
-  }
+  // Requests that come in while the settings are being read wait for that one read.
+  loading ??= load()
+    .catch((err) => {
+      loadedAt = Date.now();
+      console.error("Settings refresh failed", err);
+    })
+    .finally(() => {
+      loading = null;
+    });
+  await loading;
 }
+
+/**
+ * Reads what is stored right now, whatever this server remembers: for the panel's settings pages, which must show what is
+ * really saved and must not write an older copy back. Fails when the database can't be read.
+ */
+export const reloadSettings = () => load();
 
 export function getGameSettings() {
   return { maxPayout: env.games.maxPayout, maxStake: env.games.maxStake, minMaxPayout: MIN_MAX_PAYOUT, maxMaxPayout: MAX_MAX_PAYOUT };
