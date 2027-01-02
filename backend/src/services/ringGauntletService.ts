@@ -3,8 +3,6 @@ import { prisma } from "../db/prismaClient";
 import { ApiError } from "../middleware/errorHandler";
 import { env } from "../config/env";
 import { fairRandomFloat } from "../utils/rng";
-import { assertCanTransact } from "./responsibleGamblingService";
-import { nextRoundSeedMaterial } from "./fairnessService";
 import { gameRtp } from "./rtpControl";
 import {
   CURRENT_PAYTABLE,
@@ -14,16 +12,17 @@ import {
   SegmentInfo,
   multiplierAfter,
   paytableOf,
-  playRing,
   ringShape,
-  ringSteps,
   ringTable,
   wheelAdd,
   wheelSegments,
 } from "./ringGauntletEngine";
 
 /**
- * Ring Gauntlet: one private round per play. The player picks a ring (outer
+ * Ring Gauntlet as it was until app 1.0.160 (`rules` 1). New rounds are played by ringBoardService.ts; the older apps can still see,
+ * finish and cash out a round they have open, and are asked to update to start one.
+ *
+ * One private round per play. The player picks a ring (outer
  * square, middle triangle, inner circle), pays the stake, and every PLAY press
  * tries the next segment of that ring. Each survived segment raises the
  * cash-out value; a failed one loses the round. The odds are in
@@ -39,10 +38,6 @@ function floor2(n: number): number {
 }
 
 const ROUND_CHANGED = "This round was updated by another request. Please refresh and try again.";
-
-function isRing(value: string): value is RingKey {
-  return (RING_KEYS as string[]).includes(value);
-}
 
 /** A segment as the apps get it. */
 function publicSegment(seg: SegmentInfo) {
@@ -146,46 +141,10 @@ function bonusRoll(serverSeed: string, clientSeed: string, nonce: number): numbe
   return fairRandomFloat(serverSeed, clientSeed, nonce * 1000 + 900);
 }
 
-/** Debits the stake inside the transaction (one open round per player; same locked-bonus wagering as the other games). */
-async function takeStake(tx: Prisma.TransactionClient, userId: string, stake: number) {
-  // Serialise starts per player so two parallel taps can't both pass the "no open round" check and open two rounds.
-  await tx.$queryRaw`SELECT id FROM "Wallet" WHERE "userId" = ${userId} FOR UPDATE`;
-  const existing = await tx.ringGauntletRound.findFirst({ where: { userId, status: "PENDING" } });
-  if (existing) throw new ApiError(400, "Finish your current round before starting a new one.");
-
-  const wallet = await tx.wallet.findUniqueOrThrow({ where: { userId } });
-  // Conditional debit so two simultaneous starts can't overdraw the wallet.
-  const debited = await tx.wallet.updateMany({
-    where: { userId, balance: { gte: stake } },
-    data: { balance: { decrement: stake } },
-  });
-  if (debited.count === 0) throw new ApiError(400, "Insufficient balance");
-
-  if (Number(wallet.lockedBonus) > 0) {
-    const newProgress = Number(wallet.wageringProgress) + stake;
-    await tx.wallet.update({
-      where: { userId },
-      data:
-        newProgress >= Number(wallet.wageringRequired)
-          ? { lockedBonus: 0, wageringRequired: 0, wageringProgress: 0 }
-          : { wageringProgress: { increment: stake } },
-    });
-  }
-  await tx.transaction.create({ data: { userId, type: "GAME_STAKE", amount: stake, status: "COMPLETED" } });
-}
-
 async function creditPayout(tx: Prisma.TransactionClient, userId: string, payout: number) {
   if (payout <= 0) return;
   await tx.wallet.update({ where: { userId }, data: { balance: { increment: payout } } });
   await tx.transaction.create({ data: { userId, type: "GAME_PAYOUT", amount: payout, status: "COMPLETED" } });
-}
-
-function checkStake(stake: number) {
-  if (!Number.isFinite(stake) || stake < env.games.minStake || stake > env.games.maxStake) {
-    throw new ApiError(400, `Stake must be between ${env.games.minStake} and ${env.games.maxStake}.`);
-  }
-  // Whole paise only: the wallet works in two decimals.
-  if (Math.abs(stake * 100 - Math.round(stake * 100)) > 1e-9) throw new ApiError(400, "The stake can have two decimals at most.");
 }
 
 /** Where a round stands after the segments tried so far: what to write on it and what to pay. */
@@ -249,30 +208,10 @@ async function claimRound(tx: Prisma.TransactionClient, round: RoundRow, data: P
 
 async function loadActiveRound(tx: Prisma.TransactionClient, userId: string, roundId: string) {
   const round = await tx.ringGauntletRound.findUnique({ where: { id: roundId } });
-  if (!round) throw new ApiError(404, "Round not found.");
+  if (!round || round.rules !== 1) throw new ApiError(404, "Round not found.");
   if (round.userId !== userId) throw new ApiError(403, "Not your round.");
   if (round.status !== "PENDING") throw new ApiError(400, "This round has already ended.");
   return round;
-}
-
-/** Pays the stake and tries the first segment (one tap: the bet is placed and the first segment is revealed). */
-export async function startRingGauntletRound(userId: string, stake: number, ring: string) {
-  checkStake(stake);
-  if (!isRing(ring)) throw new ApiError(400, "Invalid ring.");
-  await assertCanTransact(userId);
-
-  const { serverSeed, serverSeedHash, clientSeed, nonce } = await nextRoundSeedMaterial(userId);
-
-  return prisma.$transaction(async (tx) => {
-    await takeStake(tx, userId, stake);
-    const created = await tx.ringGauntletRound.create({
-      data: { userId, ring, stake, paytable: CURRENT_PAYTABLE, serverSeed, serverSeedHash, clientSeed, nonce },
-    });
-    const outcome = tryNextSegment(created);
-    const updated = await claimRound(tx, created, outcome.data);
-    await creditPayout(tx, userId, outcome.credit);
-    return { round: toPublicRound(updated), survived: updated.status !== "LOST" };
-  });
 }
 
 export async function advanceRingGauntletRound(userId: string, roundId: string) {
@@ -318,72 +257,18 @@ export async function partCashOutRingGauntletRound(userId: string, roundId: stri
   });
 }
 
-/**
- * Autoplay: the whole round in one request. Segments 1..target are tried one after another and the round is cashed
- * out the moment `target` is survived (the last segment of a ring pays its bonus and ends the round by itself).
- * It is the same round as a hand-played one: same draws, same odds, same record.
- */
-export async function autoRingGauntletRound(userId: string, stake: number, ring: string, target: number) {
-  checkStake(stake);
-  if (!isRing(ring)) throw new ApiError(400, "Invalid ring.");
-  if (!Number.isInteger(target) || target < 1 || target > ringSteps(ring, CURRENT_PAYTABLE)) throw new ApiError(400, "Invalid target segment.");
-  await assertCanTransact(userId);
-
-  const { serverSeed, serverSeedHash, clientSeed, nonce } = await nextRoundSeedMaterial(userId);
-  const outcome = playRing(
-    ring,
-    gameRtp("RingGauntlet"),
-    target,
-    (step) => segmentRoll(serverSeed, clientSeed, nonce, step),
-    () => bonusRoll(serverSeed, clientSeed, nonce),
-    CURRENT_PAYTABLE
-  );
-
-  let multiplier = 0;
-  let status: "WON" | "LOST" = "LOST";
-  let credit = 0;
-  if (!outcome.eliminated) {
-    multiplier = multiplierAfter(ring, outcome.survived, outcome.bonus, CURRENT_PAYTABLE);
-    credit = cappedPayout(stake, multiplier);
-    status = "WON";
-  }
-
-  return prisma.$transaction(async (tx) => {
-    await takeStake(tx, userId, stake);
-    const created = await tx.ringGauntletRound.create({
-      data: {
-        userId,
-        ring,
-        stake,
-        currentStep: outcome.survived,
-        multiplier,
-        payout: credit,
-        bonus: outcome.bonus,
-        auto: true,
-        paytable: CURRENT_PAYTABLE,
-        status,
-        settledAt: new Date(),
-        serverSeed,
-        serverSeedHash,
-        clientSeed,
-        nonce,
-      },
-    });
-    await creditPayout(tx, userId, credit);
-    return { round: toPublicRound(created), survived: status === "WON" };
-  });
-}
-
 export async function getMyCurrentRingGauntletRound(userId: string) {
-  const round = await prisma.ringGauntletRound.findFirst({ where: { userId, status: "PENDING" } });
+  const round = await prisma.ringGauntletRound.findFirst({ where: { userId, status: "PENDING", rules: 1 } });
   return round ? toPublicRound(round) : null;
 }
 
 export async function getMyRingGauntletHistory(userId: string, limit = 30) {
   const rounds = await prisma.ringGauntletRound.findMany({
-    where: { userId, status: { not: "PENDING" } },
+    where: { userId, rules: 1, status: { not: "PENDING" } },
     orderBy: { createdAt: "desc" },
     take: limit,
   });
   return rounds.map(toPublicRound);
 }
+
+export const OLD_RULES_MESSAGE = "Ring Gauntlet has new rules. Please update NovaPlay (or refresh this page) to play it.";

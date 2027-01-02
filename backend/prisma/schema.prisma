@@ -2704,6 +2704,17 @@ model RingGauntletRound {
   /// The odds table the round is played on (ringGauntletEngine.ts PAYTABLES), kept until it ends. 1: the first table,
   /// rounds started before 2026-11-26 (the default fills them in); new rounds are written with the current one.
   paytable       Int       @default(1)
+  /// 1: pick one ring and climb it (until app 1.0.160). 2: the rules of Vortex, all three rings at once (ringBoardService.ts); these
+  /// rounds use the columns below (`ring` is "ALL", `multiplier` what the board is worth, `payout` what was paid so far).
+  rules       Int       @default(1)
+  /// Segments filled on each ring.
+  circle      Int       @default(0)
+  triangle    Int       @default(0)
+  square      Int       @default(0)
+  spins       Int       @default(0)
+  /// What happened, one code each (ringBoardService.ts EVENT_CODE).
+  events      Int[]     @default([])
+  endReason   String?
   status         BetStatus @default(PENDING)
   serverSeed     String
   serverSeedHash String
