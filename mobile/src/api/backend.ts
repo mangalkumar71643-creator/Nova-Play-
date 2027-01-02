@@ -265,7 +265,7 @@ export interface AviatorRoundView {
  * that hangs is given up on after 3 s, so the next poll goes out instead of
  * the game waiting on it.
  */
-async function fetchRound<T>(path: string) {
+export async function fetchRound<T>(path: string) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3000);
   try {
