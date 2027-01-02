@@ -2,22 +2,9 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Dimensions, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '../components/AppText';
-import Svg, {
-  Circle,
-  Defs,
-  Ellipse,
-  LinearGradient as SvgLinearGradient,
-  Path,
-  RadialGradient,
-  Rect,
-  Stop,
-  Text as SvgText,
-} from 'react-native-svg';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { RootStackParamList } from '../navigation/types';
 import { ApiClientError } from '../api/client';
 import {
   SevenUpDownArea,
@@ -31,26 +18,22 @@ import {
   fetchSevenUpDownMyRound,
   placeSevenUpDownBets,
 } from '../api/backend';
-import { useGameState } from '../state/GameStateContext';
+import { Text } from '../components/AppText';
 import ResultRuleNotice, { ResultRuleButton } from '../components/ResultRuleNotice';
-import { winLimit } from '../utils/limits';
-import GameBackdrop from '../components/GameBackdrop';
+import { AVATARS } from '../data/avatars';
+import { RootStackParamList } from '../navigation/types';
+import { playFor } from '../sound/engine';
 import { playChipBet, withPopupSound, withTapSound } from '../sound/ui';
 import { useBetCalls } from '../sound/useBetCalls';
-import { fonts } from '../theme';
-
-const W = Dimensions.get('window').width;
-const BOARD_PAD = 8;
+import { useAuth } from '../state/AuthContext';
+import { useGameState } from '../state/GameStateContext';
+import { winLimit } from '../utils/limits';
+import { ART, CHIPS } from './sevenupdown/art';
+import { DiceStage, Pair } from './sevenupdown/DiceStage';
+import { CREAM, GOLD, WOOD, areaWins, round2, shortAmount } from './sevenupdown/look';
+import { BetBand, BigBox, COLUMNS, Cell, Clock, FILL, Flight, FlyingChip, Medal, Mood, Roadmap, RoundButton, Strip, WinPlate, stripHeight } from './sevenupdown/Parts';
 
 const CHIP_VALUES = [1, 5, 10, 50, 100, 500];
-const CHIP_COLORS: Record<number, string> = {
-  1: '#6B7A90',
-  5: '#D93A3A',
-  10: '#1E9E4A',
-  50: '#2563EB',
-  100: '#262626',
-  500: '#8B2FC9',
-};
 const DEFAULT_CHIP = 10;
 
 // Shown when the config hasn't loaded yet — same formula as the server
@@ -71,482 +54,52 @@ const FALLBACK_MULTIPLIERS: Record<SevenUpDownArea, number> = {
   N12: 35.28,
 };
 
-// Every box on the board has its own background.
-const BIG_BOXES: { area: SevenUpDownArea; label: string; watermark: string; colors: [string, string]; border: string }[] =
-  [
-    { area: 'DOWN', label: '2-6', watermark: 'DOWN', colors: ['#27B556', '#0B5E27'], border: '#6CF09A' },
-    { area: 'SEVEN', label: '7', watermark: 'LUCKY', colors: ['#3A8CF0', '#123A85'], border: '#8CC4FF' },
-    { area: 'UP', label: '8-12', watermark: 'UP', colors: ['#EE4B3F', '#86130F'], border: '#FF9A90' },
-  ];
-const NUMBER_CELLS: { area: SevenUpDownArea; n: number; colors: [string, string] }[] = [
-  { area: 'N2', n: 2, colors: ['#11968B', '#08433E'] },
-  { area: 'N3', n: 3, colors: ['#8B4CF0', '#3F1885'] },
-  { area: 'N4', n: 4, colors: ['#E0661E', '#7A2A0A'] },
-  { area: 'N5', n: 5, colors: ['#D93A83', '#76123F'] },
-  { area: 'N6', n: 6, colors: ['#2F63E8', '#152F80'] },
-  { area: 'N8', n: 8, colors: ['#23A04F', '#0D4A23'] },
-  { area: 'N9', n: 9, colors: ['#D4921A', '#6E4205'] },
-  { area: 'N10', n: 10, colors: ['#1597B8', '#0A3F52'] },
-  { area: 'N11', n: 11, colors: ['#A646E8', '#4A1675'] },
-  { area: 'N12', n: 12, colors: ['#D63030', '#6E0E0E'] },
+const BIG: ('DOWN' | 'SEVEN' | 'UP')[] = ['DOWN', 'SEVEN', 'UP'];
+/** How the three large boxes share the width. */
+const SHARE = { DOWN: 35 / 96, SEVEN: 26 / 96, UP: 35 / 96 };
+const NUMBERS = [
+  [2, 3, 4, 5, 6],
+  [8, 9, 10, 11, 12],
 ];
-
-const BIG_H = W * 0.29;
-// The 7 box is the narrowest; size every watermark to fit inside it.
-const SEVEN_BOX_W = ((W - BOARD_PAD * 2 - 12) * 26) / 96;
-function watermarkSize(text: string): number {
-  return Math.min(BIG_H * 0.3, (SEVEN_BOX_W - 8) / (text.length * 0.72));
-}
-const CELL_H = W * 0.165;
-
-const CUP_W = Math.min(W * 0.58, 260);
-const CUP_H = CUP_W * 0.98;
-const BASE_H = CUP_W * 0.36;
-const DOME_W = CUP_W * 0.8;
-const DOME_H = CUP_W * 0.66;
-const DIE_SIZE = CUP_W * 0.22;
-// Cup dice: 3D cubes resting on the felt, circling it while they roll.
-const DIE3D_BOX = DIE_SIZE * 1.3 + DIE_SIZE * 0.14;
-const FELT_CY = CUP_H - BASE_H + BASE_H * 0.46;
-const DIE_REST = [
-  { x: -DIE_SIZE * 0.72, y: -DIE_SIZE * 0.05, tilt: '-4deg' },
-  { x: DIE_SIZE * 0.72, y: DIE_SIZE * 0.12, tilt: '3deg' },
-];
-const ORBIT_RX = CUP_W * 0.17;
-const ORBIT_RY = BASE_H * 0.16;
-const ORBIT_STEPS = Array.from({ length: 13 }, (_, i) => i / 12);
-
-const HISTORY_COLUMNS = 14;
+const PAD = 8;
+const GAP = 6;
 const WIN_CARD_MS = 3000;
 /** How long the "Bet Now" / "Bet Locked" banner stays (before it leaves): with its 0.36 s in and 0.26 s out about as long as the spoken calls (1.6 s and 1.9 s). */
 const BANNER_MS = 1300;
-/**
- * The "Bet Now" / "Bet Locked" banner is a slim dark band across the screen with a thin gold line on each edge and gold text, laid over the
- * top of the three big bet areas. Sizes as a share of the screen's width, measured on the reference the owner showed (a 1280 px wide
- * screenshot: band 152 px high = 11.9 %, text 588 px wide = 45.9 %, gold lines 6-8 px); BANNER_AT is where the middle of the band is
- * on the big areas (0 = their top edge, 1 = their bottom edge).
- */
-const BANNER_H = Math.round(W * 0.119);
-const BANNER_LINE = Math.max(2, Math.round(W * 0.0065));
-const BANNER_FONT = W * 0.082;
+/** Where the middle of that banner is on the large boxes (0 = their top edge, 1 = their bottom edge). */
 const BANNER_AT = 0.4;
-const BOARD_PAD_TOP = 8;
-/** The banner's text: the app's ExtraBold on the web; on the phone SVG text takes the system's black weight (as in the Win Go balls). */
-const BANNER_FONT_FAMILY = Platform.OS === 'web' ? fonts.extra : undefined;
-const BANNER_FONT_WEIGHT = Platform.OS === 'web' ? undefined : '900';
 const TOAST_MS = 1600;
-
-function areaWins(area: SevenUpDownArea, total: number): boolean {
-  if (area === 'DOWN') return total <= 6;
-  if (area === 'UP') return total >= 8;
-  if (area === 'SEVEN') return total === 7;
-  return total === Number(area.slice(1));
-}
-
-function totalColor(total: number): string {
-  if (total === 7) return '#2F7BE0';
-  return total < 7 ? '#1E9E4A' : '#D93A3A';
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
 
 function errorMessage(err: unknown): string {
   return err instanceof ApiClientError ? err.message : 'Network error — please try again.';
 }
 
-function chipColorFor(amount: number): string {
-  const v = [...CHIP_VALUES].reverse().find((c) => c <= amount) ?? CHIP_VALUES[0];
-  return CHIP_COLORS[v];
-}
-
-function shortAmount(n: number): string {
-  if (n >= 1000) return `${round2(n / 1000)}k`;
-  return String(round2(n));
-}
-
-// ---------- visual pieces ----------
-
-const PIPS: Record<number, number[]> = {
-  1: [4],
-  2: [0, 8],
-  3: [0, 4, 8],
-  4: [0, 2, 6, 8],
-  5: [0, 2, 4, 6, 8],
-  6: [0, 2, 3, 5, 6, 8],
-};
-
-const Die = memo(function Die({ value, size }: { value: number; size: number }) {
-  // Asian-style dice: the 1 and the 4 have red pips.
-  const red = value === 1 || value === 4;
-  const pip = value === 1 ? size * 0.28 : size * 0.18;
-  const inset = size * 0.2;
-  const step = (size - inset * 2) / 2;
-  return (
-    <LinearGradient
-      colors={['#FFFFFF', '#E9E9EC', '#C9C9D0']}
-      start={{ x: 0.2, y: 0 }}
-      end={{ x: 0.9, y: 1 }}
-      style={[styles.die, { width: size, height: size, borderRadius: size * 0.2 }]}
-    >
-      {PIPS[value].map((i) => (
-        <View
-          key={i}
-          style={{
-            position: 'absolute',
-            width: pip,
-            height: pip,
-            borderRadius: pip / 2,
-            left: inset + (i % 3) * step - pip / 2,
-            top: inset + Math.floor(i / 3) * step - pip / 2,
-            backgroundColor: red ? '#D0142C' : '#17171A',
-          }}
-        />
-      ))}
-    </LinearGradient>
-  );
-});
-
-// Faces seen alongside each front face (top, right). Opposite faces sum to
-// 7, so every pair here is a real neighbouring pair on a die.
-const SIDE_FACES: Record<number, [number, number]> = {
-  1: [2, 3],
-  2: [3, 1],
-  3: [1, 2],
-  4: [1, 5],
-  5: [1, 3],
-  6: [2, 4],
-};
-const PIP_UV: Record<number, [number, number][]> = {
-  1: [[0.5, 0.5]],
-  2: [[0.27, 0.27], [0.73, 0.73]],
-  3: [[0.27, 0.27], [0.5, 0.5], [0.73, 0.73]],
-  4: [[0.27, 0.27], [0.73, 0.27], [0.27, 0.73], [0.73, 0.73]],
-  5: [[0.27, 0.27], [0.73, 0.27], [0.5, 0.5], [0.27, 0.73], [0.73, 0.73]],
-  6: [[0.27, 0.25], [0.73, 0.25], [0.27, 0.5], [0.73, 0.5], [0.27, 0.75], [0.73, 0.75]],
-};
-
-type Pt = [number, number];
-
-/** Closed path through `pts` with every corner rounded off by up to `r`
- * (quadratic curve through the corner), so faces meet cleanly. */
-function roundedPoly(pts: Pt[], r: number): string {
-  const n = pts.length;
-  let d = '';
-  for (let i = 0; i < n; i++) {
-    const prev = pts[(i + n - 1) % n];
-    const cur = pts[i];
-    const next = pts[(i + 1) % n];
-    const toPrev = [prev[0] - cur[0], prev[1] - cur[1]];
-    const toNext = [next[0] - cur[0], next[1] - cur[1]];
-    const lp = Math.hypot(toPrev[0], toPrev[1]);
-    const ln = Math.hypot(toNext[0], toNext[1]);
-    const rp = Math.min(r, lp / 2);
-    const rn = Math.min(r, ln / 2);
-    const a: Pt = [cur[0] + (toPrev[0] / lp) * rp, cur[1] + (toPrev[1] / lp) * rp];
-    const b: Pt = [cur[0] + (toNext[0] / ln) * rn, cur[1] + (toNext[1] / ln) * rn];
-    d += `${i === 0 ? 'M' : 'L'} ${a[0].toFixed(2)} ${a[1].toFixed(2)} Q ${cur[0].toFixed(2)} ${cur[1].toFixed(2)} ${b[0].toFixed(2)} ${b[1].toFixed(2)} `;
-  }
-  return `${d}Z`;
-}
-
-/** A die drawn as one rounded block: a bevelled silhouette with the front,
- * top and right faces inset on it, each face's pips projected onto it. */
-const Die3D = memo(function Die3D({ value, size }: { value: number; size: number }) {
-  const a = size;
-  const dx = a * 0.3; // depth, going back-right...
-  const dy = a * 0.24; // ...and up
-  const pad = a * 0.07;
-  const width = a + dx + pad * 2;
-  const height = a + dy + pad * 2;
-  const [top, right] = SIDE_FACES[value];
-
-  const front = (u: number, v: number): Pt => [pad + u * a, pad + dy + v * a];
-  // top: v = 1 is the edge shared with the front face
-  const topF = (u: number, v: number): Pt => [pad + u * a + (1 - v) * dx, pad + dy - (1 - v) * dy];
-  // right: u = 0 is the edge shared with the front face
-  const rightF = (u: number, v: number): Pt => [pad + a + u * dx, pad + dy - u * dy + v * a];
-
-  const silhouette: Pt[] = [front(0, 1), front(0, 0), topF(0, 0), topF(1, 0), rightF(1, 1), front(1, 1)];
-  const inset = (face: (u: number, v: number) => Pt, e: number): Pt[] => [
-    face(e, e),
-    face(1 - e, e),
-    face(1 - e, 1 - e),
-    face(e, 1 - e),
-  ];
-
-  const pips = (face: (u: number, v: number) => Pt, n: number, shade: number) => {
-    const red = n === 1 || n === 4;
-    const r = n === 1 ? 0.13 : 0.085;
-    const ring = (cu: number, cv: number, rr: number) => {
-      const pts: Pt[] = [];
-      for (let k = 0; k < 16; k++) {
-        const t = (k / 16) * Math.PI * 2;
-        pts.push(face(cu + rr * Math.cos(t), cv + rr * Math.sin(t)));
-      }
-      return `M ${pts.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join(' L ')} Z`;
-    };
-    return PIP_UV[n].map(([cu, cv], i) => (
-      <React.Fragment key={i}>
-        <Path d={ring(cu, cv, r)} fill={red ? '#B80F2A' : '#15151B'} fillOpacity={shade} />
-        {/* Light catching the lower-right rim makes each pip read as a dimple. */}
-        <Path d={ring(cu + r * 0.25, cv + r * 0.25, r * 0.55)} fill={red ? '#E8465E' : '#4A4A56'} fillOpacity={0.55 * shade} />
-      </React.Fragment>
-    ));
-  };
-
-  return (
-    <Svg width={width} height={height}>
-      <Defs>
-        <SvgLinearGradient id="d3edge" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#E9E9EE" />
-          <Stop offset="1" stopColor="#A7A7B3" />
-        </SvgLinearGradient>
-        <SvgLinearGradient id="d3front" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" />
-          <Stop offset="1" stopColor="#E6E6EC" />
-        </SvgLinearGradient>
-        <SvgLinearGradient id="d3top" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" />
-          <Stop offset="1" stopColor="#F3F3F7" />
-        </SvgLinearGradient>
-        <SvgLinearGradient id="d3right" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#D2D2DA" />
-          <Stop offset="1" stopColor="#ADADB9" />
-        </SvgLinearGradient>
-      </Defs>
-      {/* Bevelled body: one rounded outline, so every corner meets. */}
-      <Path d={roundedPoly(silhouette, a * 0.16)} fill="url(#d3edge)" />
-      <Path d={roundedPoly(inset(rightF, 0.07), a * 0.08)} fill="url(#d3right)" />
-      <Path d={roundedPoly(inset(topF, 0.07), a * 0.08)} fill="url(#d3top)" />
-      <Path d={roundedPoly(inset(front, 0.045), a * 0.14)} fill="url(#d3front)" />
-      {pips(topF, top, 0.7)}
-      {pips(rightF, right, 0.65)}
-      {pips(front, value, 1)}
-    </Svg>
-  );
-});
-
-const Chip = memo(function Chip({ value, size, label }: { value: number; size: number; label?: string }) {
-  const color = CHIP_COLORS[value] ?? chipColorFor(value);
-  const r = size / 2;
-  const ringR = r - size * 0.1;
-  const circ = 2 * Math.PI * ringR;
-  const text = label ?? String(value);
-  const fontSize = size * (text.length > 3 ? 0.22 : 0.28);
-  return (
-    <Svg width={size} height={size}>
-      <Circle cx={r} cy={r} r={r - 0.5} fill={color} stroke="#00000055" strokeWidth={1} />
-      <Circle
-        cx={r}
-        cy={r}
-        r={ringR}
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth={size * 0.13}
-        strokeDasharray={`${circ / 16} ${circ / 16}`}
-      />
-      <Circle cx={r} cy={r} r={size * 0.3} fill="#FFFFFF" stroke={color} strokeWidth={1.5} />
-      <SvgText x={r} y={r + fontSize * 0.36} fontSize={fontSize} fontWeight="bold" fill={color} textAnchor="middle">
-        {text}
-      </SvgText>
-    </Svg>
-  );
-});
-
-function CupBase() {
-  return (
-    <Svg width={CUP_W} height={BASE_H}>
-      <Defs>
-        <SvgLinearGradient id="baseRim" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#5A5A60" />
-          <Stop offset="0.5" stopColor="#1E1E22" />
-          <Stop offset="1" stopColor="#050506" />
-        </SvgLinearGradient>
-        <RadialGradient id="baseFelt" cx="50%" cy="45%" r="60%">
-          <Stop offset="0" stopColor="#23B064" />
-          <Stop offset="1" stopColor="#0A5530" />
-        </RadialGradient>
-      </Defs>
-      <Ellipse cx={CUP_W / 2} cy={BASE_H / 2} rx={CUP_W / 2 - 1} ry={BASE_H / 2 - 1} fill="url(#baseRim)" />
-      <Ellipse
-        cx={CUP_W / 2}
-        cy={BASE_H / 2}
-        rx={CUP_W / 2 - 4}
-        ry={BASE_H / 2 - 4}
-        fill="none"
-        stroke="#8A8A92"
-        strokeOpacity={0.5}
-        strokeWidth={1.5}
-      />
-      <Ellipse cx={CUP_W / 2} cy={BASE_H * 0.46} rx={CUP_W * 0.4} ry={BASE_H * 0.34} fill="url(#baseFelt)" />
-    </Svg>
-  );
-}
-
-function Dome() {
-  const w = DOME_W;
-  const h = DOME_H;
-  return (
-    <Svg width={w} height={h + h * 0.1}>
-      <Defs>
-        <SvgLinearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.34} />
-          <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0.06} />
-          <Stop offset="0.75" stopColor="#FFFFFF" stopOpacity={0.1} />
-          <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0.3} />
-        </SvgLinearGradient>
-      </Defs>
-      <Path
-        d={`M 1 ${h} L 1 ${h * 0.5} C 1 ${-h * 0.08}, ${w - 1} ${-h * 0.08}, ${w - 1} ${h * 0.5} L ${w - 1} ${h} Z`}
-        fill="url(#glass)"
-        stroke="#FFFFFF"
-        strokeOpacity={0.45}
-        strokeWidth={1.5}
-      />
-      <Path
-        d={`M ${w * 0.16} ${h * 0.62} C ${w * 0.14} ${h * 0.3}, ${w * 0.26} ${h * 0.14}, ${w * 0.4} ${h * 0.1}`}
-        stroke="#FFFFFF"
-        strokeOpacity={0.6}
-        strokeWidth={3}
-        strokeLinecap="round"
-        fill="none"
-      />
-      <Ellipse cx={w / 2} cy={h} rx={w / 2 - 1} ry={h * 0.08} fill="none" stroke="#FFFFFF" strokeOpacity={0.35} strokeWidth={1.5} />
-    </Svg>
-  );
-}
-
-const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const RING = 62;
-const RING_R = 26;
-const RING_C = 2 * Math.PI * RING_R;
-
-/** Countdown to the end of betting. Ticks on its own so the rest of the
- * screen doesn't re-render every frame. */
-function TimerRing({ betEndMs, totalMs, offsetRef }: { betEndMs: number; totalMs: number; offsetRef: React.MutableRefObject<number> }) {
-  const progress = useRef(new Animated.Value(0)).current;
-  const [secs, setSecs] = useState(0);
-
-  useEffect(() => {
-    const remaining = Math.max(0, betEndMs - (Date.now() + offsetRef.current));
-    progress.setValue(Math.min(1, remaining / totalMs));
-    const anim = Animated.timing(progress, {
-      toValue: 0,
-      duration: remaining,
-      easing: Easing.linear,
-      useNativeDriver: false,
-    });
-    anim.start();
-    const tick = () => setSecs(Math.max(0, Math.ceil((betEndMs - (Date.now() + offsetRef.current)) / 1000)));
-    tick();
-    const id = setInterval(tick, 250);
-    return () => {
-      anim.stop();
-      clearInterval(id);
-    };
-  }, [betEndMs, totalMs, offsetRef, progress]);
-
-  const dashOffset = progress.interpolate({ inputRange: [0, 1], outputRange: [RING_C, 0] });
-  const urgent = secs <= 3;
-  return (
-    <View style={styles.ring}>
-      <Svg width={RING} height={RING}>
-        <Circle cx={RING / 2} cy={RING / 2} r={RING_R + 3} fill="#1A0A06" fillOpacity={0.75} />
-        <Circle cx={RING / 2} cy={RING / 2} r={RING_R} fill="none" stroke="#4A2412" strokeWidth={5} />
-        <AnimatedCircle
-          cx={RING / 2}
-          cy={RING / 2}
-          r={RING_R}
-          fill="none"
-          stroke={urgent ? '#FF4B3E' : '#FFB21E'}
-          strokeWidth={5}
-          strokeLinecap="round"
-          strokeDasharray={`${RING_C} ${RING_C}`}
-          strokeDashoffset={dashOffset}
-          rotation={-90}
-          origin={`${RING / 2}, ${RING / 2}`}
-        />
-      </Svg>
-      <Text style={[styles.ringText, urgent && styles.ringTextUrgent]}>{secs}</Text>
-    </View>
-  );
-}
-
-type AreaState = 'normal' | 'win' | 'lose';
-
-const BetBox = memo(function BetBox({
-  area,
-  label,
-  multiplier,
-  watermark,
-  colors,
-  border,
-  total,
-  state,
-  big,
-  onPress,
-  glow,
-}: {
-  area: SevenUpDownArea;
-  label: string;
-  multiplier: number;
-  watermark?: string;
-  colors: [string, string];
-  border: string;
-  total: number;
-  state: AreaState;
-  big: boolean;
-  onPress: (area: SevenUpDownArea) => void;
-  glow: Animated.Value;
-}) {
-  return (
-    <Pressable onPress={() => onPress(area)} style={({ pressed }) => [styles.boxOuter, big ? styles.bigOuter : styles.cellOuter, pressed && styles.boxPressed]}>
-      <LinearGradient colors={colors} start={{ x: 0, y: 0 }} end={{ x: 0.3, y: 1 }} style={[styles.boxFill, { borderColor: state === 'win' ? '#FFD84D' : border + '66' }, state === 'win' && styles.boxWin]}>
-        <LinearGradient colors={['rgba(255,255,255,0.22)', 'rgba(255,255,255,0)']} style={styles.boxShine} pointerEvents="none" />
-        {watermark && (
-          <Text style={[styles.watermark, { fontSize: watermarkSize(watermark) }]} numberOfLines={1}>
-            {watermark}
-          </Text>
-        )}
-        <Text style={[big ? styles.bigLabel : styles.cellLabel]} numberOfLines={1} adjustsFontSizeToFit>
-          {label}
-        </Text>
-        <Text style={big ? styles.bigMult : styles.cellMult}>{multiplier}x</Text>
-        {state === 'win' && <Animated.View pointerEvents="none" style={[styles.winGlow, { opacity: glow }]} />}
-        {state === 'lose' && <View pointerEvents="none" style={styles.loseShade} />}
-        {total > 0 && (
-          <View style={big ? styles.bigChip : styles.cellChip} pointerEvents="none">
-            <Chip value={total} size={big ? 34 : 24} label={shortAmount(total)} />
-          </View>
-        )}
-      </LinearGradient>
-    </Pressable>
-  );
-});
-
-// ---------- screen ----------
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 type PlacedChip = { key: number; area: SevenUpDownArea; amount: number; id?: string };
 
 export default function SevenUpDownScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
+  const windowSize = useWindowDimensions();
   const { coins, refreshWallet } = useGameState();
+  const { phone, avatarId } = useAuth();
 
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
   const [config, setConfig] = useState<SevenUpDownConfig | null>(null);
   const [view, setView] = useState<SevenUpDownRoundView | null>(null);
   const [history, setHistory] = useState<SevenUpDownHistoryEntry[]>([]);
   const [chips, setChips] = useState<PlacedChip[]>([]);
   const [selectedChip, setSelectedChip] = useState(DEFAULT_CHIP);
   const [chipPickerOpen, setChipPickerOpen] = useState(false);
+  const [roadOpen, setRoadOpen] = useState(false);
   const [win, setWin] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [banner, setBanner] = useState<{ text: string; start: boolean } | null>(null);
-  /** Where the board begins on the screen (the banner lies over its big areas). */
-  const [boardTop, setBoardTop] = useState<number | null>(null);
-  const [rollFaces, setRollFaces] = useState<[number, number]>([3, 5]);
+  const [banner, setBanner] = useState<string | null>(null);
+  const [flights, setFlights] = useState<Flight[]>([]);
+  /** The round whose dice have come to rest on the screen: only then its result is shown anywhere. */
+  const [landed, setLanded] = useState<string | null>(null);
+  const [lastDice, setLastDice] = useState<Pair | null>(null);
   const [, setPhaseTick] = useState(0);
 
   const offsetRef = useRef(0);
@@ -565,14 +118,7 @@ export default function SevenUpDownScreen() {
   const betCalls = useBetCalls();
 
   const bannerAnim = useRef(new Animated.Value(0)).current;
-  const shake = useRef(new Animated.Value(0)).current;
-  const rollMode = useRef(new Animated.Value(0)).current;
-  const orbit = useRef(new Animated.Value(0)).current;
-  const spin = useRef(new Animated.Value(0)).current;
-  const hop = useRef(new Animated.Value(0)).current;
-  const domeLift = useRef(new Animated.Value(0)).current;
-  const totalPop = useRef(new Animated.Value(0)).current;
-  const glow = useRef(new Animated.Value(0.2)).current;
+  const glow = useRef(new Animated.Value(0.1)).current;
 
   const multipliers = config?.multipliers ?? FALLBACK_MULTIPLIERS;
   const minStake = config?.minStake ?? 1;
@@ -584,20 +130,18 @@ export default function SevenUpDownScreen() {
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
 
-  /** The banner of the start ("Bet Now") and the end ("Bet Locked") of betting: it opens over the big bet areas, shows its text, and closes. */
+  /** The banner of the start ("Bet Now") and the end ("Bet Locked") of betting: it opens over the large boxes, shows its text, and closes. */
   const showBanner = useCallback(
-    (text: string, start: boolean) => {
-      setBanner({ text, start });
+    (text: string) => {
+      setBanner(text);
       bannerAnim.setValue(0);
       Animated.timing(bannerAnim, { toValue: 1, duration: 360, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
       if (bannerTimer.current) clearTimeout(bannerTimer.current);
       bannerTimer.current = setTimeout(() => {
-        Animated.timing(bannerAnim, { toValue: 2, duration: 260, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(
-          () => mountedRef.current && setBanner(null)
-        );
+        Animated.timing(bannerAnim, { toValue: 2, duration: 260, easing: Easing.in(Easing.quad), useNativeDriver: true }).start(() => mountedRef.current && setBanner(null));
       }, BANNER_MS);
     },
-    [bannerAnim]
+    [bannerAnim],
   );
 
   const enqueue = useCallback((op: () => Promise<void>) => {
@@ -637,8 +181,8 @@ export default function SevenUpDownScreen() {
     };
   }, [loadHistory]);
 
-  // Round polling: chained so slow responses never overlap, and quicker
-  // right around the reveal / next-round moments.
+  // Round polling: chained so slow responses never overlap. Near the end of a phase the next question is asked just after that moment, so
+  // the answer with the new phase (and the dice) is here as early as it can be.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let alive = true;
@@ -652,17 +196,19 @@ export default function SevenUpDownScreen() {
         if (!alive) return;
         const measured = new Date(v.serverTime).getTime() - (sentAt + receivedAt) / 2;
         offsetRef.current = first ? measured : offsetRef.current * 0.7 + measured * 0.3;
-        setView(v);
-        const srvNow = Date.now() + offsetRef.current;
-        const nextEdge = Math.min(
-          ...[v.betEndTime, v.resultTime, v.endTime].map((t) => new Date(t).getTime()).filter((t) => t > srvNow)
-        );
-        if (Number.isFinite(nextEdge) && nextEdge - srvNow < 1200) delay = 250;
         if (first) {
           first = false;
           periodRef.current = v.periodNumber;
+          // Opened while a result is shown: the dice already lie there.
+          if (v.phase === 'RESULT') setLanded(v.periodNumber);
           syncMyRound();
         }
+        setView(v);
+        const srvNow = Date.now() + offsetRef.current;
+        const [betEnd, result, end] = [v.betEndTime, v.resultTime, v.endTime].map((t) => new Date(t).getTime());
+        const next = [betEnd, result, end].find((t) => t > srvNow);
+        if ((srvNow >= result && v.phase !== 'RESULT') || next === undefined) delay = 150;
+        else if (next - srvNow < 1200) delay = Math.max(60, next - srvNow + 25);
       } catch {
         delay = 1500;
       }
@@ -675,20 +221,54 @@ export default function SevenUpDownScreen() {
     };
   }, [syncMyRound]);
 
+  /** The result of a round that the server has given but the dice have not shown yet. */
+  const dueRef = useRef<SevenUpDownHistoryEntry | null>(null);
+
+  const openedRef = useRef(true);
+  /** Shows a result everywhere (once): it goes into the history, and this player's winnings are asked for. */
+  const reveal = useCallback(() => {
+    const due = dueRef.current;
+    if (!due || resultHandledRef.current === due.periodNumber) return;
+    resultHandledRef.current = due.periodNumber;
+    dueRef.current = null;
+    setHistory((h) => (h[0]?.periodNumber === due.periodNumber ? h : [due, ...h].slice(0, 100)));
+    // (Just opened with the result on the table: the bets of this round may still be on their way, so the server is asked anyway.)
+    const opened = openedRef.current;
+    openedRef.current = false;
+    if (chipsRef.current.length === 0 && !opened) return;
+    // Let queued placements finish first so every bet is counted.
+    enqueue(async () => {
+      try {
+        const res = await fetchSevenUpDownMyRound(due.periodNumber);
+        const won = round2(res.bets.reduce((sum, b) => sum + Number(b.payout), 0));
+        if (mountedRef.current && won > 0) setWin(won);
+      } catch {
+        // Winnings still land in the wallet; the card is just skipped.
+      }
+      refreshWallet();
+    });
+  }, [enqueue, refreshWallet]);
+
   // New round: last round's chips become the "again" set.
   useEffect(() => {
     if (!view) return;
     if (periodRef.current !== null && periodRef.current !== view.periodNumber) {
+      reveal(); // (only when the dice of the last round never got to rest: a slow connection)
+      if (resultHandledRef.current !== periodRef.current) {
+        // The result of the last round was never seen here (the app was away).
+        loadHistory();
+        refreshWallet();
+      }
       const placed = chipsRef.current.filter((c) => c.id);
       if (placed.length > 0) lastRoundRef.current = placed.map((c) => ({ area: c.area, amount: c.amount }));
       setChips([]);
       idMapRef.current.clear();
       // Betting opens on a new round: the banner and the voice say so.
-      showBanner('Bet Now', true);
+      showBanner('Bet Now');
       betCalls.open(view.periodNumber);
     }
     periodRef.current = view.periodNumber;
-  }, [view, showBanner, betCalls]);
+  }, [view, showBanner, betCalls, reveal, loadHistory, refreshWallet]);
 
   // Re-render exactly when betting closes / the dice are due locally.
   useEffect(() => {
@@ -702,7 +282,7 @@ export default function SevenUpDownScreen() {
             setPhaseTick((x) => x + 1);
             // Betting closes: the "Bet Locked" banner and the voice say so.
             if (i === 0) {
-              showBanner('Bet Locked', false);
+              showBanner('Bet Locked');
               betCalls.close(period);
             }
           }, wait + 20)
@@ -714,40 +294,27 @@ export default function SevenUpDownScreen() {
   const srvNow = Date.now() + offsetRef.current;
   const betEndMs = view ? new Date(view.betEndTime).getTime() : 0;
   const bettingOpen = !!view && srvNow < betEndMs;
-  const phase: 'BETTING' | 'ROLLING' | 'RESULT' = !view
-    ? 'BETTING'
-    : bettingOpen
-      ? 'BETTING'
-      : view.phase === 'RESULT' && view.dice
-        ? 'RESULT'
-        : 'ROLLING';
-  const resultTotal = phase === 'RESULT' && view?.total ? view.total : null;
+  const period = view?.periodNumber ?? null;
+  const given = !bettingOpen && view?.phase === 'RESULT' ? view.dice : null;
+  const [d1, d2] = [given?.[0] ?? 0, given?.[1] ?? 0];
+  const known = useMemo<Pair | null>(() => (d1 && d2 ? [d1, d2] : null), [d1, d2]);
+  /** The result may be seen: it is known and the dice lie still. */
+  const resultTotal = known && landed === period ? (view?.total ?? null) : null;
+  const rolling = !!view && !bettingOpen && landed !== period;
 
-  // Reveal: record the result, then work out this player's winnings.
+  // A result arrived: it is kept until the dice have shown it.
   useEffect(() => {
-    if (!view || view.phase !== 'RESULT' || !view.dice || resultHandledRef.current === view.periodNumber) return;
-    const period = view.periodNumber;
-    resultHandledRef.current = period;
-    setHistory((h) =>
-      h[0]?.periodNumber === period
-        ? h
-        : [{ periodNumber: period, dice1: view.dice![0], dice2: view.dice![1], total: view.total! }, ...h].slice(0, 100)
-    );
-    const hadBets = chipsRef.current.length > 0;
-    if (hadBets) {
-      // Let queued placements finish first so every bet is counted.
-      enqueue(async () => {
-        try {
-          const res = await fetchSevenUpDownMyRound(period);
-          const won = round2(res.bets.reduce((sum, b) => sum + Number(b.payout), 0));
-          if (mountedRef.current && won > 0) setWin(won);
-        } catch {
-          // Winnings still land in the wallet; the card is just skipped.
-        }
-        refreshWallet();
-      });
-    }
-  }, [view, enqueue, refreshWallet]);
+    if (!view || view.phase !== 'RESULT' || !view.dice || view.total == null) return;
+    if (resultHandledRef.current === view.periodNumber) return;
+    dueRef.current = { periodNumber: view.periodNumber, dice1: view.dice[0], dice2: view.dice[1], total: view.total };
+    setLastDice((d) => (d && d[0] === view.dice![0] && d[1] === view.dice![1] ? d : [view.dice![0], view.dice![1]]));
+    if (landed === view.periodNumber) reveal();
+  }, [view, landed, reveal]);
+
+  const onLanded = useCallback(() => setLanded(periodRef.current), []);
+  const onHeard = useCallback(() => playFor('sevenupdown', 'land'), []);
+  /** A late result: the rattle goes on as long as the dice do. */
+  const onAgain = useCallback(() => playFor('sevenupdown', 'reveal', { from: 0.85 }), []);
 
   useEffect(() => {
     if (win === null) return;
@@ -755,75 +322,15 @@ export default function SevenUpDownScreen() {
     return () => clearTimeout(id);
   }, [win]);
 
-  // Cup animations, all on the native driver.
+  // The winning boxes pulse.
   useEffect(() => {
-    if (phase === 'ROLLING') {
-      const loop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(shake, { toValue: 1, duration: 70, useNativeDriver: true }),
-          Animated.timing(shake, { toValue: -1, duration: 140, useNativeDriver: true }),
-          Animated.timing(shake, { toValue: 0, duration: 70, useNativeDriver: true }),
-        ])
-      );
-      loop.start();
-      // Dice tumble around the cup: circle it, spin, and hop.
-      Animated.timing(rollMode, { toValue: 1, duration: 180, useNativeDriver: true }).start();
-      const orbitLoop = Animated.loop(
-        Animated.timing(orbit, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true })
-      );
-      const spinLoop = Animated.loop(
-        Animated.timing(spin, { toValue: 1, duration: 420, easing: Easing.linear, useNativeDriver: true })
-      );
-      const hopLoop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(hop, { toValue: 1, duration: 110, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-          Animated.timing(hop, { toValue: 0, duration: 110, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-        ])
-      );
-      orbitLoop.start();
-      spinLoop.start();
-      hopLoop.start();
-      const faces = setInterval(
-        () => setRollFaces([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]),
-        110
-      );
-      return () => {
-        loop.stop();
-        shake.setValue(0);
-        clearInterval(faces);
-        orbitLoop.stop();
-        spinLoop.stop();
-        hopLoop.stop();
-        // Settle: finish the current turn upright and roll back to rest.
-        Animated.parallel([
-          Animated.timing(spin, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-          Animated.spring(rollMode, { toValue: 0, friction: 6, tension: 70, useNativeDriver: true }),
-          Animated.timing(hop, { toValue: 0, duration: 120, useNativeDriver: true }),
-        ]).start(() => spin.setValue(0));
-      };
-    }
-  }, [phase, shake, rollMode, orbit, spin, hop]);
-
-  useEffect(() => {
-    Animated.timing(domeLift, {
-      toValue: phase === 'RESULT' ? 1 : 0,
-      duration: phase === 'RESULT' ? 380 : 250,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-    if (phase === 'RESULT') {
-      totalPop.setValue(0);
-      Animated.spring(totalPop, { toValue: 1, friction: 5, useNativeDriver: true }).start();
-      const pulse = Animated.loop(
-        Animated.sequence([
-          Animated.timing(glow, { toValue: 0.55, duration: 450, useNativeDriver: true }),
-          Animated.timing(glow, { toValue: 0.15, duration: 450, useNativeDriver: true }),
-        ])
-      );
-      pulse.start();
-      return () => pulse.stop();
-    }
-  }, [phase, domeLift, totalPop, glow]);
+    if (resultTotal === null) return;
+    const pulse = Animated.loop(
+      Animated.sequence([Animated.timing(glow, { toValue: 0.42, duration: 380, useNativeDriver: true }), Animated.timing(glow, { toValue: 0.06, duration: 380, useNativeDriver: true })]),
+    );
+    pulse.start();
+    return () => pulse.stop();
+  }, [resultTotal, glow]);
 
   const areaTotals = useMemo(() => {
     const m: Partial<Record<SevenUpDownArea, number>> = {};
@@ -833,6 +340,60 @@ export default function SevenUpDownScreen() {
   const myTotal = useMemo(() => round2(chips.reduce((s, c) => s + c.amount, 0)), [chips]);
   const unconfirmed = useMemo(() => round2(chips.filter((c) => !c.id).reduce((s, c) => s + c.amount, 0)), [chips]);
   const displayBalance = Math.max(0, round2(coins - unconfirmed));
+
+  // ---------- sizes ----------
+  const W = room?.w ?? windowSize.width;
+  const H = room?.h ?? windowSize.height;
+  /** The width of the board: the whole phone, and a phone's width in the middle of a wide screen. */
+  const M = Math.min(W, 500);
+  const u = M / 412;
+  const size = useMemo(() => {
+    const head = insets.top + 50;
+    const free = H - head - insets.bottom;
+    const bar = Math.round(clamp(34 * u, 30, 38));
+    const big = Math.round(clamp(free * 0.165, 74, 140 * u));
+    const cell = Math.round(clamp(free * 0.078, 36, 66 * u));
+    const balance = Math.round(clamp(free * 0.038, 24, 32));
+    const controls = Math.round(clamp(free * 0.122, 66, 104 * u));
+    const board = PAD + big + GAP + 2 * cell + 2 + balance;
+    const stage = Math.max(150, free - bar - board - controls);
+    const stripW = Math.min(W - 16, M - 16);
+    const strip = 7 + stripHeight(stripW);
+    const k = clamp((stage - strip - 2) / 229, 0.4, 1.28 * Math.max(1, u));
+    const spare = Math.max(0, stage - strip - 229 * k);
+    return { head, bar, big, cell, balance, controls, board, stage, stripW, k, cx: W / 2, cy: stage - 89 * k - spare * 0.36, left: (W - M) / 2 };
+  }, [H, M, W, insets.bottom, insets.top, u]);
+  const inner = M - 2 * PAD - 2 * GAP;
+  const cellW = (M - 2 * PAD - 1) / 5;
+  const boardTop = size.head + size.stage + size.bar;
+  /** Sizes in the row of buttons, which is lower on a short phone. */
+  const b = Math.min(u, size.controls / 92);
+  const hand = { x: size.left + M * 0.514, y: boardTop + size.board + size.controls - 44 * b };
+
+  /** The middle of a box on the screen: where a chip flies to. */
+  const spotRef = useRef<(area: SevenUpDownArea) => { x: number; y: number }>(() => ({ x: 0, y: 0 }));
+  spotRef.current = (area) => {
+    const x0 = size.left + PAD;
+    if (area === 'DOWN') return { x: x0 + inner * SHARE.DOWN * 0.78, y: boardTop + PAD + size.big * 0.78 };
+    if (area === 'SEVEN') return { x: x0 + inner * (SHARE.DOWN + SHARE.SEVEN * 0.74) + GAP, y: boardTop + PAD + size.big * 0.78 };
+    if (area === 'UP') return { x: x0 + inner * (1 - SHARE.UP * 0.22) + 2 * GAP, y: boardTop + PAD + size.big * 0.78 };
+    const n = Number(area.slice(1));
+    const row = n > 7 ? 1 : 0;
+    return { x: x0 + cellW * (n - (row ? 8 : 2) + 0.8), y: boardTop + PAD + size.big + GAP + size.cell * (row + 0.3) };
+  };
+  const handRef = useRef(hand);
+  handRef.current = hand;
+
+  const flightDone = useCallback((key: number) => setFlights((f) => f.filter((q) => q.key !== key)), []);
+  /** The chips of these bets fly from the hand to their boxes (only when the bets are taken). */
+  const throwChips = useCallback((entries: { area: SevenUpDownArea; amount: number }[]) => {
+    const from = handRef.current;
+    const added = entries.slice(0, 8).map((e) => {
+      const to = spotRef.current(e.area);
+      return { key: keyRef.current++, value: CHIPS[e.amount] ? e.amount : 0, x0: from.x, y0: from.y, x1: to.x, y1: to.y };
+    });
+    setFlights((f) => [...f.slice(-12), ...added]);
+  }, []);
 
   const placeChips = useCallback(
     (entries: { area: SevenUpDownArea; amount: number }[]) => {
@@ -858,6 +419,7 @@ export default function SevenUpDownScreen() {
       const keys = new Set(added.map((c) => c.key));
       setChips((prev) => [...prev, ...added]);
       playChipBet();
+      throwChips(entries);
       enqueue(async () => {
         try {
           const res = await placeSevenUpDownBets(entries);
@@ -874,7 +436,7 @@ export default function SevenUpDownScreen() {
         }
       });
     },
-    [enqueue, refreshWallet, showToast]
+    [enqueue, refreshWallet, showToast, throwChips],
   );
 
   // Refs so the memoised tap handler always sees current values.
@@ -894,7 +456,7 @@ export default function SevenUpDownScreen() {
       setChipPickerOpen(false);
       placeChips([{ area, amount: selectedChipRef.current }]);
     },
-    [placeChips]
+    [placeChips],
   );
 
   const undo = () => {
@@ -950,7 +512,7 @@ export default function SevenUpDownScreen() {
     placeChips(aggregate(lastRoundRef.current));
   };
 
-  const recent = history.slice(0, HISTORY_COLUMNS).reverse();
+  const recent = useMemo(() => history.slice(0, COLUMNS).reverse(), [history]);
   const stats = useMemo(() => {
     const n = history.length;
     if (n === 0) return null;
@@ -964,36 +526,25 @@ export default function SevenUpDownScreen() {
     };
   }, [history]);
 
-  const shownDice: [number, number] =
-    phase === 'RESULT' && view?.dice
-      ? view.dice
-      : phase === 'ROLLING'
-        ? rollFaces
-        : history[0]
-          ? [history[0].dice1, history[0].dice2]
-          : [3, 4];
-
-  const statusText =
-    phase === 'BETTING' ? 'PLACE YOUR BETS' : phase === 'ROLLING' ? 'NO MORE BETS' : `RESULT  ${resultTotal ?? ''}`;
-
-  const areaState = (area: SevenUpDownArea): AreaState =>
-    resultTotal === null ? 'normal' : areaWins(area, resultTotal) ? 'win' : 'lose';
-
-  const shakeX = shake.interpolate({ inputRange: [-1, 1], outputRange: [-5, 5] });
-  const domeY = domeLift.interpolate({ inputRange: [0, 1], outputRange: [0, -CUP_W * 0.5] });
-  const domeOpacity = domeLift.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const mood = (area: SevenUpDownArea): Mood => (bettingOpen || !view ? 'open' : resultTotal === null ? 'shut' : areaWins(area, resultTotal) ? 'win' : 'lose');
+  const statusText = !view || bettingOpen ? 'PLACE YOUR BETS' : resultTotal === null ? 'NO MORE BETS' : `RESULT ${resultTotal}`;
+  const before = history[0];
+  const lying = useMemo<Pair | null>(() => lastDice ?? (before ? [before.dice1, before.dice2] : null), [lastDice, before]);
+  const clockSize = clamp(68 * u, 54, 76);
+  const clockAt = { position: 'absolute' as const, right: size.left + 9 * u, top: size.cy - 96 * size.k - clockSize / 2 };
+  const button = 48 * b;
+  const at = (x: number) => ({ position: 'absolute' as const, left: size.left + M * x - button / 2, top: size.controls - 44 * b - button / 2 });
+  const face = 50 * b;
 
   return (
-    <View style={styles.root}>
-      <GameBackdrop theme="emerald" />
+    <View style={styles.root} onLayout={(e) => setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <ResultRuleNotice active={config?.resultRule === 'LEAST_PAYOUT'} game="7 Up Down" taxPercent={config?.taxPercent} solo={config?.soloRule} />
-      {/* Header */}
-      <LinearGradient colors={['#4A1119', '#2A070C']} style={[styles.header, { paddingTop: insets.top + 6 }]}>
+      <LinearGradient colors={['#4A1119', '#2A070C']} style={[styles.header, { height: size.head, paddingTop: insets.top }]}>
         <Pressable onPress={withTapSound(() => navigation.goBack())} style={styles.backBtn} hitSlop={8}>
           <MaterialCommunityIcons name="chevron-left" size={30} color="#F5B942" />
-          <Text style={styles.title}>7 UP DOWN</Text>
+          <Text style={[styles.title, { fontSize: Math.min(20, W * 0.052) }]}>7 UP DOWN</Text>
         </Pressable>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={styles.headRight}>
           <ResultRuleButton active={config?.resultRule === 'LEAST_PAYOUT'} game="7 Up Down" size={30} />
           <Pressable onPress={withTapSound(() => navigation.navigate('Deposit'))} style={styles.depositPill}>
             <MaterialCommunityIcons name="wallet-plus" size={20} color="#F5B942" />
@@ -1002,247 +553,119 @@ export default function SevenUpDownScreen() {
         </View>
       </LinearGradient>
 
-      {/* Table */}
-      <View style={styles.table}>
-        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none" viewBox={`0 0 ${W} 300`}>
-          <Defs>
-            <RadialGradient id="felt" cx="50%" cy="62%" r="70%">
-              <Stop offset="0" stopColor="#17904F" />
-              <Stop offset="0.7" stopColor="#0B5D32" />
-              <Stop offset="1" stopColor="#063A1F" />
-            </RadialGradient>
-            <SvgLinearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#3A1109" />
-              <Stop offset="1" stopColor="#5B2412" />
-            </SvgLinearGradient>
-            <SvgLinearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#C98A4B" />
-              <Stop offset="1" stopColor="#6B3515" />
-            </SvgLinearGradient>
-          </Defs>
-          <Rect x={0} y={0} width={W} height={300} fill="url(#felt)" />
-          <Path d={`M0 0 H${W} V92 Q${W / 2} 150 0 92 Z`} fill="url(#wall)" />
-          <Path d={`M0 92 Q${W / 2} 150 ${W} 92`} stroke="url(#rim)" strokeWidth={9} fill="none" />
-          <Path d={`M0 97 Q${W / 2} 155 ${W} 97`} stroke="#E8B06A" strokeOpacity={0.35} strokeWidth={1.5} fill="none" />
-        </Svg>
+      {/* The table with the dice */}
+      <View style={[styles.stage, { height: size.stage }]}>
+        <DiceStage cx={size.cx} cy={size.cy} k={size.k} width={W} rolling={rolling} result={known} lying={lying} onAgain={onAgain} onHeard={onHeard} onLanded={onLanded} />
+        <LinearGradient pointerEvents="none" colors={['rgba(10,2,0,0.62)', 'rgba(10,2,0,0)']} style={styles.topShade} />
+        <Strip width={size.stripW} rounds={recent} stats={stats} />
+        {view && bettingOpen && (
+          <View pointerEvents="none" style={clockAt}>
+            <Clock size={clockSize} endMs={betEndMs} totalMs={(config?.betSeconds ?? 13) * 1000} offset={offsetRef} />
+          </View>
+        )}
+        {resultTotal !== null && (
+          <View pointerEvents="none" style={clockAt}>
+            <Medal key={period} total={resultTotal} size={clockSize} />
+          </View>
+        )}
+        {win !== null && (
+          <View pointerEvents="box-none" style={[styles.winWrap, { top: size.cy - 138 * size.k }]}>
+            <WinPlate amount={win} u={clamp(size.k, 0.72, 1)} onClose={withPopupSound(() => setWin(null))} />
+          </View>
+        )}
+        {roadOpen && <Roadmap width={size.stripW} rounds={history} onClose={() => setRoadOpen(false)} />}
+      </View>
 
-        {/* Results strip */}
-        <View style={styles.historyPanel}>
-          <View style={styles.statsRow}>
-            <Text style={styles.statText}>
-              <Text style={styles.statKey}>2~6 </Text>
-              {stats ? `${stats.down}%` : '—'}
+      {/* The wooden bar */}
+      <View style={[styles.bar, { height: size.bar }]}>
+        <Image source={ART.bar} style={FILL} resizeMode="stretch" fadeDuration={0} />
+        <View style={[styles.barRow, { width: M }]}>
+          <Pressable onPress={withTapSound(() => setRoadOpen((o) => !o))} style={styles.road} hitSlop={{ top: 8, bottom: 6 }}>
+            <Text style={styles.roadText}>Roadmap</Text>
+            <View style={styles.roadArrow}>
+              <MaterialCommunityIcons name={roadOpen ? 'chevron-down' : 'chevron-up'} size={16} color="#4A1D08" />
+            </View>
+          </Pressable>
+          <Text style={[styles.status, { fontSize: Math.min(14, (M - 220) / 10.2) }, (!view || bettingOpen) && styles.statusLive]} numberOfLines={1}>
+            {statusText}
+          </Text>
+          <View style={styles.limits}>
+            <Text style={styles.limit} numberOfLines={1}>
+              Min <Text style={styles.min}>{minStake}</Text> Max <Text style={styles.max}>{maxStake}</Text>
             </Text>
-            <View style={styles.statDivider} />
-            <Text style={styles.statText}>
-              <Text style={styles.statKey}>8~12 </Text>
-              {stats ? `${stats.up}%` : '—'}
-            </Text>
-            <View style={styles.statDivider} />
-            <Text style={styles.statText}>
-              <Text style={styles.statKey}>7 </Text>
-              {stats ? `${stats.seven}%` : '—'}
-            </Text>
-            <Text style={styles.statNote} numberOfLines={1}>
-              Last {stats?.n ?? 100} rounds
+            <Text style={styles.limit} numberOfLines={1}>
+              Max win <Text style={styles.max}>{winLimit(config?.maxPayout)}</Text>
             </Text>
           </View>
-          <View style={styles.historyRow}>
-            {recent.map((h, i) => {
-              const latest = i === recent.length - 1;
-              return (
-                <View key={h.periodNumber} style={[styles.historyCol, latest && styles.historyColLatest]}>
-                  <View style={[styles.historyBadge, { backgroundColor: totalColor(h.total) }]}>
-                    <Text style={styles.historyBadgeText}>{h.total}</Text>
-                  </View>
-                  <Die value={h.dice1} size={16} />
-                  <View style={{ height: 3 }} />
-                  <Die value={h.dice2} size={16} />
-                </View>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* Dice cup */}
-        <View style={styles.cupArea}>
-          <Text style={styles.feltLogo}>7 UP DOWN</Text>
-          <View style={styles.cupBox}>
-            <View style={styles.cupBase}>
-              <CupBase />
-            </View>
-            {[0, 1].map((i) => {
-              const rest = DIE_REST[i];
-              const phaseShift = i * 0.5;
-              const orbitX = orbit.interpolate({
-                inputRange: ORBIT_STEPS,
-                outputRange: ORBIT_STEPS.map((t) => ORBIT_RX * Math.cos(2 * Math.PI * (t + phaseShift))),
-              });
-              const orbitY = orbit.interpolate({
-                inputRange: ORBIT_STEPS,
-                outputRange: ORBIT_STEPS.map((t) => ORBIT_RY * Math.sin(2 * Math.PI * (t + phaseShift))),
-              });
-              const tx = Animated.add(
-                rollMode.interpolate({ inputRange: [0, 1], outputRange: [rest.x, 0] }),
-                Animated.multiply(orbitX, rollMode)
-              );
-              const ty = Animated.add(
-                rollMode.interpolate({ inputRange: [0, 1], outputRange: [rest.y, 0] }),
-                Animated.multiply(orbitY, rollMode)
-              );
-              const hopY = Animated.multiply(hop.interpolate({ inputRange: [0, 1], outputRange: [0, -DIE_SIZE * 0.22] }), rollMode);
-              const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', i === 0 ? '360deg' : '-360deg'] });
-              const squash = spin.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [1, 0.8, 1, 0.8, 1] });
-              return (
-                <Animated.View
-                  key={i}
-                  pointerEvents="none"
-                  style={[styles.dieSlot, { transform: [{ translateX: tx }, { translateY: ty }] }]}
-                >
-                  <View style={styles.dieShadow} />
-                  <Animated.View style={{ transform: [{ translateY: hopY }, { rotate }, { scaleX: squash }] }}>
-                    <View style={{ transform: [{ rotate: rest.tilt }] }}>
-                      <Die3D value={shownDice[i]} size={DIE_SIZE} />
-                    </View>
-                  </Animated.View>
-                </Animated.View>
-              );
-            })}
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.dome, { opacity: domeOpacity, transform: [{ translateY: domeY }, { translateX: shakeX }] }]}
-            >
-              <Dome />
-            </Animated.View>
-            {resultTotal !== null && (
-              <Animated.View style={[styles.totalBadgeWrap, { transform: [{ scale: totalPop }] }]} pointerEvents="none">
-                <LinearGradient colors={['#FFE08A', '#D99A1E']} style={styles.totalBadgeRing}>
-                  <View style={[styles.totalBadge, { backgroundColor: totalColor(resultTotal) }]}>
-                    <Text style={styles.totalBadgeText}>{resultTotal}</Text>
-                  </View>
-                </LinearGradient>
-              </Animated.View>
-            )}
-          </View>
-          {view && phase === 'BETTING' && (
-            <View style={styles.ringWrap}>
-              <TimerRing betEndMs={betEndMs} totalMs={(config?.betSeconds ?? 13) * 1000} offsetRef={offsetRef} />
-            </View>
-          )}
-          {win !== null && (
-            <View style={styles.winWrap}>
-              <LinearGradient colors={['#3B1A06', '#1C0B02']} style={styles.winCard}>
-                <Text style={styles.winTitle}>YOU WIN</Text>
-                <Text style={styles.winAmount}>₹{win.toFixed(2)}</Text>
-              </LinearGradient>
-              <Pressable onPress={withPopupSound(() => setWin(null))} style={styles.winClose} hitSlop={10}>
-                <MaterialCommunityIcons name="close" size={20} color="#FFE08A" />
-              </Pressable>
-            </View>
-          )}
         </View>
       </View>
 
-      {/* Info bar */}
-      <LinearGradient colors={['#3A170B', '#220C05']} style={styles.infoBar}>
-        <View style={styles.infoTop}>
-          <Text style={styles.infoPeriod} numberOfLines={1}>
-            #{view?.periodNumber.slice(-5) ?? '-----'}
-          </Text>
-          <Text style={[styles.infoStatus, phase === 'BETTING' && styles.infoStatusLive]} numberOfLines={1}>
-            {statusText}
-          </Text>
-          <View style={styles.infoPeriod} />
+      {/* The board */}
+      <View style={{ height: size.board + size.controls + insets.bottom }}>
+        <Image source={ART.felt} style={FILL} resizeMode="stretch" fadeDuration={0} />
+        <View style={[styles.board, { width: M, height: size.board }]}>
+          <View style={styles.bigRow}>
+            {BIG.map((a) => (
+              <BigBox key={a} area={a} odds={multipliers[a]} total={areaTotals[a] ?? 0} mood={mood(a)} glow={glow} u={u} w={inner * SHARE[a]} h={size.big} onPress={onAreaPress} />
+            ))}
+          </View>
+          <View style={styles.grid}>
+            {NUMBERS.map((row, r) => (
+              <View key={r} style={styles.gridRow}>
+                {row.map((n) => {
+                  const a = `N${n}` as SevenUpDownArea;
+                  return <Cell key={n} n={n} odds={multipliers[a]} total={areaTotals[a] ?? 0} mood={mood(a)} glow={glow} u={u} w={cellW} h={size.cell} onPress={onAreaPress} />;
+                })}
+              </View>
+            ))}
+          </View>
+          <View style={[styles.balanceRow, { height: size.balance }]}>
+            <Text style={styles.balanceLabel} numberOfLines={1}>
+              Balance <Text style={styles.balanceValue}>₹{displayBalance.toFixed(2)}</Text>
+            </Text>
+            <Text style={styles.balanceLabel} numberOfLines={1}>
+              Your Bet <Text style={styles.balanceValue}>₹{myTotal.toFixed(2)}</Text>
+            </Text>
+          </View>
         </View>
-        <Text style={styles.infoLimits} numberOfLines={1}>
-          Min <Text style={styles.infoMin}>{minStake}</Text>  Max <Text style={styles.infoMax}>{maxStake}</Text>  Max win <Text style={styles.infoMax}>{winLimit(config?.maxPayout)}</Text>
-        </Text>
-      </LinearGradient>
 
-      {/* Board */}
-      <LinearGradient colors={['#0C5230', '#083A21']} style={styles.board} onLayout={(e) => setBoardTop(e.nativeEvent.layout.y)}>
-        <View style={styles.bigRow}>
-          {BIG_BOXES.map((b) => (
-            <View key={b.area} style={b.area === 'SEVEN' ? styles.bigSeven : styles.bigSide}>
-              <BetBox
-                area={b.area}
-                label={b.label}
-                multiplier={multipliers[b.area]}
-                watermark={b.watermark}
-                colors={b.colors}
-                border={b.border}
-                total={areaTotals[b.area] ?? 0}
-                state={areaState(b.area)}
-                big
-                onPress={onAreaPress}
-                glow={glow}
-              />
+        {/* The player, and the buttons round the chosen chip */}
+        <View style={[styles.controls, { height: size.controls }]}>
+          <View style={styles.line} />
+          <View style={[styles.me, { left: size.left + M * 0.1 - 40, top: size.controls - 50 * b - face / 2 }]}>
+            <View style={[styles.face, { width: face, height: face, borderRadius: face }]}>
+              <Image source={AVATARS[avatarId - 1]} style={styles.faceImage} resizeMode="cover" />
             </View>
-          ))}
-        </View>
-        {/* Two rows of five, each cell a fifth of its row. (Cells given a computed width and left to wrap could come out a hair too wide for the
-            row on a phone, and the fifth of each row dropped to the next one: four to a row, three rows, and a gap at the right.) */}
-        <View style={styles.grid}>
-          {[NUMBER_CELLS.slice(0, 5), NUMBER_CELLS.slice(5)].map((row, r) => (
-            <View key={r} style={styles.gridRow}>
-              {row.map((c) => (
-                <View key={c.area} style={styles.cellWrap}>
-                  <BetBox
-                    area={c.area}
-                    label={String(c.n)}
-                    multiplier={multipliers[c.area]}
-                    colors={c.colors}
-                    border="#FFD98A"
-                    total={areaTotals[c.area] ?? 0}
-                    state={areaState(c.area)}
-                    big={false}
-                    onPress={onAreaPress}
-                    glow={glow}
-                  />
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
-        <View style={styles.balanceRow}>
-          <Text style={styles.balanceLabel}>
-            Balance <Text style={styles.balanceValue}>₹{displayBalance.toFixed(2)}</Text>
-          </Text>
-          <Text style={styles.balanceLabel}>
-            Your Bet <Text style={styles.balanceValue}>₹{myTotal.toFixed(2)}</Text>
+            <Text style={styles.name} numberOfLines={1}>
+              Player{phone ? phone.slice(-4) : ''}
+            </Text>
+          </View>
+          <View style={at(0.335)}>
+            <RoundButton src={ART.again} size={button} onPress={again} />
+          </View>
+          <Pressable onPress={() => setChipPickerOpen((o) => !o)} style={{ position: 'absolute', left: hand.x - 42 * b, bottom: 0, width: 84 * b, height: 90 * b, alignItems: 'center' }}>
+            <Image source={ART.arch} style={FILL} resizeMode="stretch" fadeDuration={0} />
+            <Image source={CHIPS[selectedChip]} style={{ width: 68 * b, height: 68 * b, marginTop: 12 * b }} resizeMode="contain" fadeDuration={0} />
+          </Pressable>
+          <View style={at(0.685)}>
+            <RoundButton src={ART.double} size={button} onPress={double} />
+          </View>
+          <View style={at(0.807)}>
+            <RoundButton src={ART.undo} size={button} onPress={undo} />
+          </View>
+          <View style={at(0.929)}>
+            <RoundButton src={ART.clear} size={button} onPress={clearAll} />
+          </View>
+          <Text style={[styles.roundNo, { right: size.left + 8 }]} numberOfLines={1}>
+            {view?.periodNumber ?? ''}
           </Text>
         </View>
-      </LinearGradient>
-
-      {/* Controls */}
-      <LinearGradient colors={['#0A3D23', '#052414']} style={[styles.controls, { paddingBottom: insets.bottom + 10 }]}>
-        <Pressable onPress={again} style={styles.ctrlBtn}>
-          <MaterialCommunityIcons name="redo" size={24} color="#E9F5EC" />
-          <Text style={styles.ctrlLabel}>again</Text>
-        </Pressable>
-        <Pressable onPress={double} style={styles.ctrlBtn}>
-          <Text style={styles.ctrlBig}>x2</Text>
-          <Text style={styles.ctrlLabel}>double</Text>
-        </Pressable>
-        <Pressable onPress={() => setChipPickerOpen((o) => !o)} style={styles.mainChip}>
-          <LinearGradient colors={['#FFE08A', '#B7791F']} style={styles.mainChipRing}>
-            <Chip value={selectedChip} size={62} />
-          </LinearGradient>
-        </Pressable>
-        <Pressable onPress={undo} style={styles.ctrlBtn}>
-          <MaterialCommunityIcons name="undo-variant" size={24} color="#E9F5EC" />
-          <Text style={styles.ctrlLabel}>undo</Text>
-        </Pressable>
-        <Pressable onPress={clearAll} style={styles.ctrlBtn}>
-          <MaterialCommunityIcons name="close-thick" size={24} color="#FF4B3E" />
-          <Text style={styles.ctrlLabel}>clear</Text>
-        </Pressable>
-      </LinearGradient>
+      </View>
 
       {chipPickerOpen && (
         <>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setChipPickerOpen(false)} />
-          <View style={[styles.chipPicker, { bottom: insets.bottom + 92 }]}>
+          <View style={[styles.chipPicker, { bottom: insets.bottom + size.controls + 6 }]}>
             {CHIP_VALUES.filter((v) => v >= minStake && v <= maxStake).map((v) => (
               <Pressable
                 key={v}
@@ -1252,82 +675,20 @@ export default function SevenUpDownScreen() {
                 }}
                 style={[styles.pickerChip, v === selectedChip && styles.pickerChipActive]}
               >
-                <Chip value={v} size={46} />
+                <Image source={CHIPS[v]} style={{ width: 50 * u, height: 50 * u }} resizeMode="contain" fadeDuration={0} />
               </Pressable>
             ))}
           </View>
         </>
       )}
 
-      {/* Bet Now / Bet Locked: a slim dark band over the top of the big bet areas, gold lines on its edges, gold text */}
-      {banner && (
-        <View pointerEvents="none" style={styles.bannerLayer}>
-          <Animated.View
-            style={[
-              styles.banner,
-              {
-                top: (boardTop ?? 0) + BOARD_PAD_TOP + BIG_H * BANNER_AT - BANNER_H / 2 - BANNER_LINE,
-                height: BANNER_H + BANNER_LINE * 2,
-                opacity: bannerAnim.interpolate({ inputRange: [0, 0.5, 1, 1.5, 2], outputRange: [0, 1, 1, 1, 0], extrapolate: 'clamp' }),
-                transform: [{ scaleY: bannerAnim.interpolate({ inputRange: [0, 1, 2], outputRange: [0.15, 1, 0.15], extrapolate: 'clamp' }) }],
-              },
-            ]}
-          >
-            <LinearGradient
-              colors={['rgba(0,0,0,0)', 'rgba(8,4,2,0.8)', 'rgba(8,4,2,0.8)', 'rgba(0,0,0,0)']}
-              locations={[0, 0.06, 0.94, 1]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={{ position: 'absolute', left: 0, right: 0, top: BANNER_LINE, height: BANNER_H }}
-            />
-            {[0, 1].map((edge) => (
-              <React.Fragment key={edge}>
-                {/* the soft glow outside the gold line */}
-                <LinearGradient
-                  colors={edge === 0 ? ['rgba(240,205,120,0)', 'rgba(240,205,120,0.42)'] : ['rgba(240,205,120,0.42)', 'rgba(240,205,120,0)']}
-                  style={{ position: 'absolute', left: W * 0.1, right: W * 0.1, height: BANNER_LINE * 3, ...(edge === 0 ? { top: -BANNER_LINE * 2 } : { bottom: -BANNER_LINE * 2 }) }}
-                />
-                {/* the gold line: brightest in the middle, gone at the sides */}
-                <LinearGradient
-                  colors={['rgba(224,178,92,0)', 'rgba(232,186,98,1)', 'rgba(255,246,216,1)', 'rgba(232,186,98,1)', 'rgba(224,178,92,0)']}
-                  locations={[0, 0.07, 0.5, 0.93, 1]}
-                  start={{ x: 0, y: 0.5 }}
-                  end={{ x: 1, y: 0.5 }}
-                  style={{ position: 'absolute', left: 0, right: 0, height: BANNER_LINE, ...(edge === 0 ? { top: 0 } : { bottom: 0 }) }}
-                />
-              </React.Fragment>
-            ))}
-          </Animated.View>
-          <Animated.View
-            style={[
-              styles.bannerText,
-              {
-                top: (boardTop ?? 0) + BOARD_PAD_TOP + BIG_H * BANNER_AT - BANNER_H / 2,
-                height: BANNER_H,
-                opacity: bannerAnim.interpolate({ inputRange: [0, 0.6, 1, 1.5, 2], outputRange: [0, 1, 1, 1, 0], extrapolate: 'clamp' }),
-                transform: [{ translateX: bannerAnim.interpolate({ inputRange: [0, 1, 2], outputRange: [-W * 0.12, 0, W * 0.12], extrapolate: 'clamp' }) }],
-              },
-            ]}
-          >
-            <Svg width={W} height={BANNER_H}>
-              <Defs>
-                <SvgLinearGradient id="banGold" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor="#F9EDB4" />
-                  <Stop offset="0.45" stopColor="#EBD38E" />
-                  <Stop offset="0.72" stopColor="#E0A24C" />
-                  <Stop offset="1" stopColor="#EDBB62" />
-                </SvgLinearGradient>
-              </Defs>
-              <SvgText x={W / 2} y={BANNER_H * 0.47 + BANNER_FONT * 0.37 + 1.5} fontSize={BANNER_FONT} fontFamily={BANNER_FONT_FAMILY} fontWeight={BANNER_FONT_WEIGHT} fill="#1A0B00" fillOpacity={0.55} textAnchor="middle">
-                {banner.text}
-              </SvgText>
-              <SvgText x={W / 2} y={BANNER_H * 0.47 + BANNER_FONT * 0.37} fontSize={BANNER_FONT} fontFamily={BANNER_FONT_FAMILY} fontWeight={BANNER_FONT_WEIGHT} fill="url(#banGold)" textAnchor="middle">
-                {banner.text}
-              </SvgText>
-            </Svg>
-          </Animated.View>
-        </View>
-      )}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        {flights.map((f) => (
+          <FlyingChip key={f.key} f={f} size={60 * b} onDone={flightDone} />
+        ))}
+      </View>
+
+      {banner && <BetBand text={banner} width={W} middle={boardTop + PAD + size.big * BANNER_AT} v={bannerAnim} />}
 
       {toast && (
         <View style={styles.toast} pointerEvents="none">
@@ -1338,30 +699,18 @@ export default function SevenUpDownScreen() {
   );
 }
 
-const GOLD = '#FFD66B';
-
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#083A21' },
-  bannerLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  banner: { position: 'absolute', left: 0, right: 0 },
-  bannerText: { position: 'absolute', left: 0, right: 0 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    paddingBottom: 8,
-    borderBottomWidth: 1.5,
-    borderBottomColor: '#7A2A33',
-  },
+  root: { flex: 1, backgroundColor: '#04402A', overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10, borderBottomWidth: 1.5, borderBottomColor: '#7A2A33' },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   backBtn: { flexDirection: 'row', alignItems: 'center' },
-  title: { color: '#E7D9D2', fontSize: 20, fontWeight: '900', letterSpacing: 1.5, marginLeft: 2 },
+  title: { color: '#F3E3D6', fontWeight: '900', letterSpacing: 1.5, marginLeft: 2 },
   depositPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 6,
     borderRadius: 20,
     backgroundColor: '#3A0A10',
     borderWidth: 1.5,
@@ -1369,211 +718,50 @@ const styles = StyleSheet.create({
   },
   depositText: { color: '#F5B942', fontSize: 15, fontWeight: '700' },
 
-  table: { flex: 1, minHeight: 250, overflow: 'hidden' },
-  historyPanel: {
-    marginTop: 8,
-    marginHorizontal: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 5,
-    borderRadius: 6,
-    backgroundColor: 'rgba(30, 8, 4, 0.85)',
-    borderWidth: 1,
-    borderColor: '#8A5A2B',
-  },
-  statsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-  statText: { color: '#F5C35B', fontSize: 13, fontWeight: '800' },
-  statKey: { color: '#F5C35B' },
-  statDivider: { width: 1, height: 14, backgroundColor: '#8A5A2B' },
-  statNote: { flex: 1, textAlign: 'right', color: '#C9A77A', fontSize: 10 },
-  historyRow: { flexDirection: 'row', justifyContent: 'flex-start', gap: 3 },
-  historyCol: {
-    width: (W - 20 - 12 - 3 * (HISTORY_COLUMNS - 1)) / HISTORY_COLUMNS,
-    alignItems: 'center',
-    paddingVertical: 2,
-    borderRadius: 3,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  historyColLatest: { borderColor: '#FFD84D', backgroundColor: 'rgba(255,216,77,0.12)' },
-  historyBadge: { minWidth: 18, paddingHorizontal: 2, borderRadius: 2, alignItems: 'center', marginBottom: 3 },
-  historyBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  stage: { overflow: 'hidden', backgroundColor: '#1E0A05' },
+  topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 110 },
+  winWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 
-  cupArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  feltLogo: {
-    position: 'absolute',
-    color: '#FFFFFF',
-    opacity: 0.07,
-    fontSize: W * 0.13,
-    fontWeight: '900',
-    fontStyle: 'italic',
-    letterSpacing: 2,
-  },
-  cupBox: { width: CUP_W, height: CUP_H, alignItems: 'center' },
-  cupBase: { position: 'absolute', bottom: 0 },
-  dieSlot: {
-    position: 'absolute',
-    width: DIE3D_BOX,
-    height: DIE3D_BOX,
-    left: CUP_W / 2 - DIE3D_BOX / 2,
-    top: FELT_CY - DIE3D_BOX * 0.8,
-  },
-  dieShadow: {
-    position: 'absolute',
-    left: DIE3D_BOX * 0.1,
-    top: DIE3D_BOX * 0.8,
-    width: DIE3D_BOX * 0.85,
-    height: DIE_SIZE * 0.26,
-    borderRadius: DIE_SIZE * 0.13,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
-  dome: { position: 'absolute', bottom: BASE_H * 0.5 - DOME_H * 0.1 },
-  totalBadgeWrap: { position: 'absolute', top: 0 },
-  totalBadgeRing: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' },
-  totalBadge: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
-  totalBadgeText: { color: '#FFFFFF', fontSize: 22, fontWeight: '900' },
-  die: {
-    elevation: 5,
-    shadowColor: '#000',
-    shadowOpacity: 0.45,
-    shadowRadius: 3,
-    shadowOffset: { width: 1, height: 2 },
-  },
-  ringWrap: { position: 'absolute', right: 14, top: '38%' },
-  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
-  ringText: { position: 'absolute', color: '#FFB21E', fontSize: 26, fontWeight: '900' },
-  ringTextUrgent: { color: '#FF4B3E' },
-  winWrap: { position: 'absolute', top: 2, alignItems: 'center' },
-  winCard: {
-    alignItems: 'center',
-    paddingHorizontal: 34,
-    paddingVertical: 14,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: '#F5B942',
-  },
-  winTitle: { color: '#FFE08A', fontSize: 16, fontWeight: '900', letterSpacing: 3 },
-  winAmount: { color: '#FFFFFF', fontSize: 28, fontWeight: '900', marginTop: 2 },
-  winClose: {
-    marginTop: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#1C0B02',
-    borderWidth: 2,
-    borderColor: '#F5B942',
-  },
+  bar: { alignItems: 'center', justifyContent: 'center' },
+  barRow: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 },
+  road: { width: 96, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  roadText: { color: '#F2C98A', fontSize: 13, fontWeight: '700' },
+  roadArrow: { width: 18, height: 18, borderRadius: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F5B942' },
+  status: { flex: 1, textAlign: 'center', color: '#E3BE8C', fontWeight: '900', letterSpacing: 0.5 },
+  statusLive: { color: GOLD },
+  limits: { width: 104, alignItems: 'flex-end' },
+  limit: { color: '#E0B98A', fontSize: 9.5, lineHeight: 12.5, fontWeight: '700' },
+  min: { color: '#5BE584', fontWeight: '900' },
+  max: { color: '#FF8271', fontWeight: '900' },
 
-  infoBar: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    gap: 1,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#8A5A2B',
-  },
-  infoTop: { flexDirection: 'row', alignItems: 'center' },
-  infoPeriod: { width: 70, color: '#C9A77A', fontSize: 13, fontWeight: '700' },
-  infoStatus: { flex: 1, textAlign: 'center', color: '#C9A77A', fontSize: 15, fontWeight: '800', letterSpacing: 1 },
-  infoStatusLive: { color: GOLD },
-  infoLimits: { color: '#C9A77A', fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  infoMin: { color: '#4ADE80', fontWeight: '800' },
-  infoMax: { color: '#FF5A4E', fontWeight: '800' },
-
-  board: { paddingHorizontal: BOARD_PAD, paddingTop: BOARD_PAD_TOP },
-  bigRow: { flexDirection: 'row', gap: 6, marginBottom: 6 },
-  bigSide: { flex: 35, height: BIG_H },
-  bigSeven: { flex: 26, height: BIG_H },
-  grid: { borderRadius: 6, overflow: 'hidden' },
+  board: { alignSelf: 'center', paddingHorizontal: PAD, paddingTop: PAD },
+  bigRow: { flexDirection: 'row', gap: GAP, marginBottom: GAP },
+  grid: { borderTopWidth: 1, borderLeftWidth: 1, borderColor: 'rgba(240, 255, 246, 0.85)' },
   gridRow: { flexDirection: 'row' },
-  cellWrap: { flex: 1, height: CELL_H, padding: 2 },
-  boxOuter: { width: '100%', height: '100%' },
-  bigOuter: {},
-  cellOuter: {},
-  boxPressed: { transform: [{ scale: 0.97 }] },
-  boxFill: {
-    flex: 1,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  boxWin: { borderWidth: 3 },
-  boxShine: { position: 'absolute', top: 0, left: 0, right: 0, height: '45%' },
-  watermark: {
-    position: 'absolute',
-    bottom: 4,
-    left: 4,
-    right: 4,
-    textAlign: 'center',
-    color: '#FFFFFF',
-    opacity: 0.13,
-    fontSize: BIG_H * 0.3,
-    fontWeight: '900',
-  },
-  bigLabel: {
-    color: GOLD,
-    fontSize: BIG_H * 0.3,
-    fontWeight: '900',
-    textShadowColor: 'rgba(0,0,0,0.55)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 3,
-  },
-  bigMult: { color: '#FFF3D6', fontSize: 16, fontWeight: '800', marginTop: 2, opacity: 0.9 },
-  cellLabel: {
-    color: GOLD,
-    fontSize: CELL_H * 0.36,
-    fontWeight: '900',
-    textShadowColor: 'rgba(0,0,0,0.55)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  cellMult: { color: '#FFF3D6', fontSize: 12, fontWeight: '700', opacity: 0.9 },
-  winGlow: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#FFF3B0' },
-  loseShade: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.45)' },
-  bigChip: { position: 'absolute', right: 6, bottom: 6 },
-  cellChip: { position: 'absolute', right: 1, top: 1 },
-  balanceRow: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8 },
-  balanceLabel: { color: '#BFE3CB', fontSize: 15, fontWeight: '600' },
+  balanceRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  balanceLabel: { color: '#D5F3E2', fontSize: 14.5, fontWeight: '600' },
   balanceValue: { color: GOLD, fontWeight: '800' },
 
-  controls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingTop: 10,
-    paddingHorizontal: 6,
-    borderTopWidth: 1,
-    borderTopColor: '#1F6B40',
-  },
-  ctrlBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#12281A',
-    borderWidth: 2,
-    borderColor: '#2F5C40',
-  },
-  ctrlLabel: { color: '#CFE7D6', fontSize: 10, fontWeight: '600', marginTop: -1 },
-  ctrlBig: { color: '#E9F5EC', fontSize: 20, fontWeight: '900', marginTop: -2 },
-  mainChip: { marginTop: -18 },
-  mainChipRing: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center' },
+  controls: { width: '100%' },
+  line: { position: 'absolute', left: 0, right: 0, top: 0, height: 1, backgroundColor: 'rgba(220, 255, 236, 0.28)' },
+  me: { position: 'absolute', width: 80, alignItems: 'center' },
+  face: { borderWidth: 2, borderColor: '#E9C069', overflow: 'hidden', backgroundColor: '#0A2A1C' },
+  faceImage: { width: '100%', height: '100%' },
+  name: { color: CREAM, fontSize: 10.5, lineHeight: 14, fontWeight: '700', marginTop: 1 },
+  roundNo: { position: 'absolute', bottom: 2, color: 'rgba(222, 246, 232, 0.62)', fontSize: 9, fontWeight: '600' },
   chipPicker: {
     position: 'absolute',
     alignSelf: 'center',
     flexDirection: 'row',
-    gap: 8,
-    padding: 10,
+    gap: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
     borderRadius: 40,
-    backgroundColor: 'rgba(12, 30, 18, 0.96)',
+    backgroundColor: 'rgba(3, 30, 18, 0.96)',
     borderWidth: 1.5,
-    borderColor: '#B7791F',
+    borderColor: '#C98F3E',
   },
-  pickerChip: { borderRadius: 26, padding: 2 },
+  pickerChip: { borderRadius: 34, padding: 2 },
   pickerChipActive: { backgroundColor: '#FFD84D', transform: [{ translateY: -6 }] },
   toast: {
     position: 'absolute',
@@ -1582,7 +770,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.82)',
+    backgroundColor: 'rgba(0,0,0,0.86)',
     borderWidth: 1,
     borderColor: '#B7791F',
   },
