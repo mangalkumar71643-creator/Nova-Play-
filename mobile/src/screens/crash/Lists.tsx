@@ -1,10 +1,10 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { memo, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from '../../components/AppText';
 import { AVATARS } from '../../data/avatars';
-import { dayOf, sum, timeOf, times } from '../../premium/fmt';
+import { dayOf, fitSize, sum, timeOf, times } from '../../premium/fmt';
 import { Tabs, type Theme } from '../../premium/ui';
 import type { CrashApi } from './api';
 import { colorOf } from './parts';
@@ -35,10 +35,18 @@ const Columns = ({ theme, first }: { theme: Theme; first: string }) => (
   </View>
 );
 
+/** A sum as large as its column allows: on a small phone a long one is written smaller, never cut. */
+function useCell() {
+  const { width } = useWindowDimensions();
+  const room = Math.min(width, 560) - 58;
+  return (text: string, share: number) => ({ fontSize: fitSize(text, room * share - 3, 12.5) });
+}
+
 /** One player's line; the cashed-out ones are green. */
 const BetRow = memo(
   function BetRow({ bet, mine, avatarId, theme }: { bet: PublicBet; mine: boolean; avatarId: number; theme: Theme }) {
     const won = bet.status === 'WON';
+    const size = useCell();
     return (
       <View style={[styles.row, { backgroundColor: theme.well }, won && styles.won, mine && { borderColor: theme.accent }]}>
         <View style={styles.player}>
@@ -47,13 +55,13 @@ const BetRow = memo(
             {mine ? 'You' : bet.player}
           </Text>
         </View>
-        <Text style={[styles.cell, styles.cBet]} numberOfLines={1}>
+        <Text style={[styles.cell, styles.cBet, size(sum(bet.amount), 0.22)]} numberOfLines={1}>
           {sum(bet.amount)}
         </Text>
-        <Text style={[styles.cell, styles.cX, { color: colorOf(Number(bet.cashoutMultiplier)) }]} numberOfLines={1}>
+        <Text style={[styles.cell, styles.cX, { color: colorOf(Number(bet.cashoutMultiplier)) }, size(times(bet.cashoutMultiplier ?? 1), 0.2)]} numberOfLines={1}>
           {bet.cashoutMultiplier ? times(bet.cashoutMultiplier) : ''}
         </Text>
-        <Text style={[styles.cell, styles.cWin]} numberOfLines={1}>
+        <Text style={[styles.cell, styles.cWin, size(sum(bet.payout), 0.23)]} numberOfLines={1}>
           {Number(bet.payout) > 0 ? sum(bet.payout) : ''}
         </Text>
       </View>
@@ -127,6 +135,7 @@ const AllBets = memo(function AllBets({ api, periodNumber, phase, me, theme, fly
 /** What a bet of one's own brought, in words of its game. */
 export const MyBetRow = memo(function MyBetRow({ bet, theme }: { bet: MyBet; theme: Theme }) {
   const won = bet.status === 'WON';
+  const size = useCell();
   const jackpot = Number(bet.jackpotPayout ?? 0);
   const paid = Number(bet.payout) + jackpot;
   const half = bet.halfCashoutMultiplier ? `½ at ${times(bet.halfCashoutMultiplier)}` : null;
@@ -135,7 +144,7 @@ export const MyBetRow = memo(function MyBetRow({ bet, theme }: { bet: MyBet; the
   return (
     <View style={[styles.row, styles.mine, { backgroundColor: theme.well }, won && styles.won]}>
       <View style={styles.when}>
-        <Text style={[styles.time, { color: theme.text }]} numberOfLines={1}>
+        <Text style={[styles.time, { color: theme.text }, size('00:00 00.00.00', 0.33)]} numberOfLines={1}>
           {timeOf(bet.createdAt)} <Text style={{ color: theme.dim }}>{dayOf(bet.createdAt)}</Text>
         </Text>
         {more !== '' && (
@@ -144,13 +153,13 @@ export const MyBetRow = memo(function MyBetRow({ bet, theme }: { bet: MyBet; the
           </Text>
         )}
       </View>
-      <Text style={[styles.cell, styles.cBet]} numberOfLines={1}>
+      <Text style={[styles.cell, styles.cBet, size(sum(bet.amount), 0.22)]} numberOfLines={1}>
         {sum(bet.amount)}
       </Text>
-      <Text style={[styles.cell, styles.cX, { color: bet.cashoutMultiplier ? colorOf(Number(bet.cashoutMultiplier)) : theme.dim }]} numberOfLines={1}>
+      <Text style={[styles.cell, styles.cX, { color: bet.cashoutMultiplier ? colorOf(Number(bet.cashoutMultiplier)) : theme.dim }, size(times(bet.cashoutMultiplier ?? 1), 0.2)]} numberOfLines={1}>
         {bet.cashoutMultiplier ? times(bet.cashoutMultiplier) : bet.status === 'PENDING' ? '…' : '—'}
       </Text>
-      <Text style={[styles.cell, styles.cWin, paid > 0 && styles.paid]} numberOfLines={1}>
+      <Text style={[styles.cell, styles.cWin, paid > 0 && styles.paid, size(sum(paid), 0.23)]} numberOfLines={1}>
         {bet.status === 'PENDING' && paid === 0 ? '…' : sum(paid)}
       </Text>
     </View>
@@ -235,10 +244,10 @@ const styles = StyleSheet.create({
   mine: { paddingLeft: 12, minHeight: 38, borderRadius: 14 },
   player: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 7 },
   name: { color: '#B9BCC8', fontSize: 13, fontWeight: '600', flexShrink: 1 },
-  cell: { color: '#DADCE3', fontSize: 12.5, fontWeight: '600' },
+  cell: { color: '#DADCE3', fontWeight: '600' },
   paid: { color: '#7BE07A', fontWeight: '800' },
   when: { flex: 1, minWidth: 0 },
-  time: { fontSize: 12, fontWeight: '700' },
+  time: { fontWeight: '700' },
   more: { fontSize: 10, fontWeight: '600' },
   empty: { height: 92, alignItems: 'center', justifyContent: 'center' },
   emptyText: { fontSize: 12.5, fontWeight: '600' },

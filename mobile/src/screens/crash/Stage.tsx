@@ -147,9 +147,13 @@ export const Stage = memo(function Stage({
   const clocks = useClocks(game.rounds);
   useRoundClocks(game, clocks, round, clock);
   const { Scene, theme } = game;
-  const small = h < 250;
+  const small = h < 300;
   const high = Math.min(92, h * 0.235, w * 0.2);
-  const mid = game.numberAt * h;
+  // the jackpot hangs at the top; the number, and the card that counts down, keep clear of it on a low stage
+  const under = game.jackpot ? JACKPOT + 33 : 0;
+  const mid = Math.max(game.numberAt * h, under + 4 + high * 0.42);
+  const half = small ? 36 : 46;
+  const card = game.waitAt ? game.waitAt * h : Math.max(mid, (under || 34) + 6 + half);
   const tierNow = useRef(-1);
   const onTier = useCallback(
     (tier: number) => {
@@ -186,7 +190,7 @@ export const Stage = memo(function Stage({
         </Mover>
       </Mover>
 
-      <Mover clocks={clocks} tracks={WAITS} box={{ left: 0, top: (game.waitAt ? game.waitAt * h : mid) - 52, width: w, height: 104 }}>
+      <Mover clocks={clocks} tracks={WAITS} box={{ left: 0, top: card - 52, width: w, height: 104 }}>
         <View style={styles.middle}>
           {round?.phase === 'BETTING' && <Countdown round={round} clock={clock} theme={theme} word={game.words.wait} width={game.waitAt ? 190 : 150} small={small} flat={!!game.waitAt} />}
         </View>
@@ -206,11 +210,13 @@ export const Stage = memo(function Stage({
   );
 });
 
+/** So far down the jackpot's bar hangs. */
+const JACKPOT = 37;
 const styles = StyleSheet.create({
   flash: { flex: 1, backgroundColor: '#FFFFFF' },
   shade: { position: 'absolute', left: 0, right: 0, top: 0 },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   down: { color: '#FFFFFF', fontSize: 21, lineHeight: 27, fontWeight: '900', letterSpacing: 1.5, textAlign: 'center', textShadowColor: '#C0001E', textShadowRadius: 9 },
   downSmall: { fontSize: 16, lineHeight: 20 },
-  jackpot: { position: 'absolute', left: 0, right: 0, top: 37, alignItems: 'center' },
+  jackpot: { position: 'absolute', left: 0, right: 0, top: JACKPOT, alignItems: 'center' },
 });

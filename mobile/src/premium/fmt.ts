@@ -11,12 +11,14 @@ export const times = (x: number | string) => `${sum(x)}x`;
 /** 2x, 1.5x, 1,000x */
 export const plainTimes = (x: number) => `${x.toLocaleString('en-IN', { maximumFractionDigits: 2 })}x`;
 
-/** The size at which a short line of figures fits into its room; the website has no "shrink to fit" of its own. */
-export function fitSize(text: string, room: number, size: number): number {
+/** About how wide a short line of figures is, in heights of its letters. */
+export function widthOf(text: string): number {
   let em = 0;
   for (const c of text) em += c === '.' || c === ',' ? 0.31 : 0.72;
-  return Math.min(size, Math.floor((room / em) * 2) / 2);
+  return em;
 }
+/** The size at which a short line of figures fits into its room; the website has no "shrink to fit" of its own. */
+export const fitSize = (text: string, room: number, size: number) => Math.min(size, Math.floor((room / widthOf(text)) * 2) / 2);
 
 const two = (n: number) => String(n).padStart(2, '0');
 /** 02.01.27 */

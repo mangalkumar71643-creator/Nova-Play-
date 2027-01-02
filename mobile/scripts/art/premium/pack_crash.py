@@ -652,5 +652,151 @@ def bigcatch_things():
 
 
 
+# ---------------------------------------------------------------- Goal Rush
+@job
+def premium_comet():
+    """The fire round a flying ball (comet.py): its window is 260 x 560, the ball in it has its middle at 130, 104 and a radius of 66."""
+    save('premium/comet', sheet([small(arr(f'comet-{i:02d}', 'pr-arena'), 208) for i in range(12)], 6), 72, 70)
+
+
+@job
+def goalrush_logo():
+    logo('goalrush', 'GOAL RUSH', fill='green')
+
+
+@job
+def goalrush_pitch():
+    """The stadium as it stands, and a round of it rushing by in 12 pictures (arena.py)."""
+    from arena import Tunnel
+    save('goalrush/still', Tunnel(880, 932, .40, 4.5, .72, up=2).see(0), 72)
+    t = Tunnel(440, 466, .40, 4.5, .72)
+    save('goalrush/run', sheet([t.see(i, .62) for i in range(12)], 4)[..., :3], 50)
+
+
+@job
+def goalrush_ball():
+    save('goalrush/ball', sheet([small(graded(arr(f'ball/{i:02d}', 'ph-gr'), 1.22), 196) for i in range(0, 16)], 4), 80, 88)
+
+@job
+def goalrush_goal():
+    """The goal that the ball flies into: renders of Penalty Hero's stadium with our boards (scripts/art/penalty: scene.py, PH_BOARD='GOAL RUSH').
+    Its horizon lies at .2677 of its width; it fades out at its rim, so that it can grow over the other stadium."""
+    far, pitch, goal, net = (arr(f'scene/{n}', 'ph-gr') for n in ('far', 'pitch', 'goal', 'net-rest'))
+    H, W = far.shape[:2]
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32) / W
+    far = cv2.GaussianBlur(far, (0, 0), 1.5)
+    far = graded(far, 1.35, 1.2, 1.05)[..., :3]
+    far = far + cv2.GaussianBlur(np.clip(far - .55, 0, 1), (0, 0), 14) * .5
+    pitch[..., :3] = np.clip(pitch[..., :3] * 2., 0, 1) ** .92
+    pitch = graded(pitch, .96, 1.12, 1.06)
+    pool = np.exp(-((xx - .5) / .55) ** 2 - ((yy - .78) / .34) ** 2)[..., None]
+    pitch[..., :3] = np.clip(pitch[..., :3] * (.72 + .48 * pool), 0, 1)
+    goal[..., :3] = np.clip(goal[..., :3] * 1.42, 0, 1)
+    lay = lambda a, b: a * (1 - b[..., 3:]) + b[..., :3] * b[..., 3:]
+    at = lambda x, y, z: (.5 + x * 2.7541 / (24 + y), .2677 + (3 - z) * 2.7541 / (24 + y))
+    (x0, y0), (x1, y1) = at(-3.66, 1, 2.44), at(3.66, 1, 0)
+    inside = cv2.GaussianBlur(((xx > x0) & (xx < x1) & (yy > y0) & (yy < y1)).astype(np.float32), (0, 0), 7)[..., None]
+    a = lay(lay(lay(far, pitch) * (1 - .30 * inside), net), goal)
+    rim = step(yy, .02, .16) * step(xx, 0, .045) * step(1 - xx, 0, .045)
+    a = np.dstack([np.clip(a, 0, 1), rim]).astype(np.float32)
+    save('goalrush/goal', small(a[:round(.92 * W)], 860), 66, 80)
+
+
+# ---------------------------------------------------------------- Cricket X
+@job
+def cricketx_logo():
+    logo('cricketx', 'CRICKET X', fill='cyan', rim='gold', dark='#06163c', shear=.10)
+
+
+@job
+def cricketx_ground():
+    """The ground from the bowler's end (arena.py: Bowl). Above the stand it is clear: the sky lies behind it. Its horizon lies .548 down, and
+    at 9 m, where the batsman stands, it is 6.7 m wide (a phone shows the 4.1 in its middle, a wide screen all of it)."""
+    from arena import Bowl
+    b = Bowl(1640, 900, .548, 1.35, 2.2 * 1000 / 1640)
+    a = b.a.copy()
+    lum = np.clip(b.glow, 0, 1)
+    k = lum.max(-1)
+    c = a[..., :3] * a[..., 3:] + lum * 1.
+    al = np.clip(a[..., 3] + k * (1 - a[..., 3]), 0, 1)
+    out = np.dstack([np.clip(c / np.maximum(al, 1e-3)[..., None], 0, 1), al]).astype(np.float32)
+    y = (np.arange(900) + .5) / 900
+    out[..., 3] *= step(y, .02, .12)[:, None]
+    save('cricketx/ground', out, 72, 80)
+
+
+@job
+def cricketx_man():
+    idle = [small(graded(arr(f'idle-{i}', 'ph-bat'), 1.16, 1.16, 1.08), 262) for i in range(6)]
+    save('cricketx/idle', sheet(idle, 6), 82)
+    swing = [small(graded(arr(f'swing-{i:02d}', 'ph-bat'), 1.16, 1.16, 1.08), 286) for i in range(14)]
+    save('cricketx/swing', sheet(swing, 7), 80)
+    save('cricketx/stumps', graded(arr('stumps', 'ph-bat'), 1.15, 1.2, 1.05), 84)
+
+
+@job
+def cricketx_ball():
+    save('cricketx/ball', sheet([small(arr(f'cball-{i:02d}', 'pr-cricket'), 184) for i in range(12)], 4), 82, 88)
+
+
+@job
+def cricketx_sky():
+    """From the light over the ground (below) up into a clear night with stars. 3.6 times as high as the stage."""
+    w, h = 480, 1700
+    u, v, _, _ = grid(h, w)
+    a = ramp(v, [(0, '#02030d'), (.22, '#04071c'), (.45, '#071138'), (.65, '#0b1f62'), (.80, '#12389a'), (.90, '#1f59c4'), (1, '#4c8ce6')])
+    for seed, c, k, at, wide in ((1, '#3a54ff', .42, .22, .12), (2, '#00a0e0', .34, .36, .10), (3, '#8a3ad8', .40, .08, .09)):
+        m = np.clip(fbm(h, w, 3, 12, 6, seed + 50, .58) * 1.1 + .05, 0, 1) ** 1.4 * np.exp(-((v - at) / wide) ** 2)
+        a += m[..., None] * hexa(c) * k
+    veil = np.clip(fbm(h, w, 2, 46, 5, 27, .55) * 1.5 - .15, 0, 1) * np.exp(-((v - .88) / .07) ** 2)
+    a = a * (1 - .3 * veil[..., None]) + hexa('#8fb4ff') * (veil * .3)[..., None]
+    put_stars(a, 430, 33, .5, .84)
+    save('cricketx/sky', dither(a), 80)
+
+
+@job
+def cricketx_mast():
+    """A floodlight mast: its lamps burn, its pole goes down into the stand."""
+    from arena import lamps
+    w, h = 340, 760
+    a = np.zeros((h, w, 4), np.float32)
+    u, v, x, y = grid(h, w)
+    for s in (-1, 1):                                                          # the pole: two tubes and the struts between them
+        d = np.abs(x - w / 2 - s * (7 + 9 * v))
+        k = step(3.2 - d, 0, 1.2) * (y > 165)
+        a = over(a, np.dstack([np.broadcast_to(hexa('#26386e'), (h, w, 3)) * (1 + .6 * step(-(x - w / 2 - s * (7 + 9 * v)), 0, 2))[..., None], k]).astype(np.float32))
+    im = np.zeros((h * 2, w * 2), np.float32)
+    for i in range(22):
+        y0, y1 = 180 + i * 26, 180 + (i + 1) * 26
+        b0, b1 = 7 + 9 * y0 / h, 7 + 9 * y1 / h
+        for s in (-1, 1):
+            cv2.line(im, (int((w / 2 + s * b0) * 2), int(y0 * 2)), (int((w / 2 - s * b1) * 2), int(y1 * 2)), 1., 3, cv2.LINE_AA)
+    im = cv2.resize(im, (w, h), interpolation=cv2.INTER_AREA)
+    a = over(np.zeros_like(a), np.dstack([np.broadcast_to(hexa('#1a2a58'), (h, w, 3)), im]).astype(np.float32)) * 0 + over(np.dstack([np.broadcast_to(hexa('#1a2a58'), (h, w, 3)), im]).astype(np.float32), a)
+    l = lamps(340, 340, 4, 6, 1.)
+    over(a, l, 0, 0)
+    a[..., 3] *= step(1 - v, 0, .25)
+    save('cricketx/mast', a, 78, 84)
+
+
+for _i, (_s, _w, _h) in enumerate(((61, 480, 210), (83, 430, 200), (97, 500, 190))):
+    JOBS[f'cricketx_cloud{_i}'] = lambda i=_i, s=_s, w=_w, h=_h: one_cloud('cricketx', i, s, w, h, '#b9cdff', '#22387e', '#8fb0ff')
+
+
+@job
+def cricketx_plane():
+    a = graded(arr('liner', 'pr-cricket'), .96, 1.05, 1.1)
+    a[..., :3] = a[..., :3] * np.array([.66, .74, .98], np.float32) + np.clip(a[..., :3] - .9, 0, 1) * .8
+    b = np.where(a[..., 3] > .02)
+    save('cricketx/plane', a[b[0].min():b[0].max() + 1, b[1].min():b[1].max() + 1], 82)
+
+
+def graded(a, light=1.05, sat=1.1, contrast=1.06):
+    a = a.copy()
+    g = (a[..., :3] @ np.array([.3, .59, .11], np.float32))[..., None]
+    a[..., :3] = np.clip((((g + (a[..., :3] - g) * sat) - .42) * contrast + .42) * light, 0, 1)
+    return a
+
+
 if __name__ == '__main__':
     paint_all()

@@ -9,6 +9,8 @@ import { type Config, type CrashGame, type HistoryEntry, type Jackpot, type MyBe
 
 const MIN_STAKE = 10;
 const MAX_STAKE = 100_000;
+/** So long after the button has turned into another one a tap does nothing: it was meant for the button that was there. */
+const QUIET_MS = 800;
 const START: PanelSettings = { stake: 10, autoBetOn: false, autoCashOutOn: false, cashOutAt: 2, halfOn: false, halfAt: 1.5 };
 const isRiding = (b: PanelBet): b is Riding & { status: 'pending' | 'cashingOut' } => b.status === 'pending' || b.status === 'cashingOut';
 export const isBusy = (b: PanelBet) => b.status === 'placing' || isRiding(b);
@@ -62,8 +64,11 @@ export function useCrash(game: CrashGame) {
   // Every change goes through here, so the ref is current at once: the poll loop decides from it whether to place a queued bet, and one
   // that was only renewed after the next render could let it place the same bet twice.
   const betsRef = useRef(bets);
+  const quietUntil = useRef<Record<PanelNo, number>>({ 1: 0, 2: 0 });
   const betOf = useCallback((panel: PanelNo) => betsRef.current[panel], []);
   const setBet = useCallback((panel: PanelNo, next: PanelBet) => {
+    // CASH OUT has become "Tap to bet again", or BET has become CANCEL
+    if (next.status !== betsRef.current[panel].status && (next.status === 'won' || next.status === 'lost' || next.status === 'queued')) quietUntil.current[panel] = Date.now() + QUIET_MS;
     betsRef.current = { ...betsRef.current, [panel]: next };
     setBets(betsRef.current);
   }, []);
@@ -211,7 +216,7 @@ export function useCrash(game: CrashGame) {
   const bet = useCallback(
     (panel: PanelNo) => {
       const now = betOf(panel);
-      if (isBusy(now) || now.status === 'queued') return; // a second tap before the button has changed
+      if (isBusy(now) || now.status === 'queued' || Date.now() < quietUntil.current[panel]) return; // a second tap
       Keyboard.dismiss();
       const r = roundRef.current;
       if (r && r.phase === 'BETTING' && !('periodNumber' in now && now.periodNumber === r.periodNumber)) placeRef.current(panel, r);
@@ -221,7 +226,7 @@ export function useCrash(game: CrashGame) {
   );
   const cancel = useCallback(
     (panel: PanelNo) => {
-      if (betOf(panel).status === 'queued') setBet(panel, { status: 'idle' });
+      if (betOf(panel).status === 'queued' && Date.now() >= quietUntil.current[panel]) setBet(panel, { status: 'idle' });
     },
     [betOf, setBet],
   );

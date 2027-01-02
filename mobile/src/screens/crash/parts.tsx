@@ -143,12 +143,11 @@ const NoteCard = memo(function NoteCard({ note, width, onDone }: { note: Note; w
         {good ? (
           <>
             <View style={styles.noteLeft}>
-              <Text style={styles.noteSmall}>{note.kind === 'half' ? 'Half cashed out!' : 'You cashed out!'}</Text>
+              <Text style={styles.noteSmall}>{note.kind === 'half' ? 'Half out at' : 'Cashed out at'}</Text>
               <Text style={styles.noteX}>{times(note.x)}</Text>
             </View>
             <View style={styles.noteWin}>
-              <Text style={styles.noteSmall}>{note.kind === 'half' ? 'The rest rides on' : 'You win'}</Text>
-              <Text style={[styles.noteSum, { fontSize: fitSize(win, width * 0.5 - 22, 17) }]} numberOfLines={1}>
+              <Text style={[styles.noteSum, { fontSize: fitSize(win, width * 0.44 - 18, 18) }]} numberOfLines={1}>
                 {win}
               </Text>
             </View>
@@ -223,11 +222,11 @@ const styles = StyleSheet.create({
   gaugeText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
 
   notes: { position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 5 },
-  note: { height: 54, borderRadius: 16, shadowColor: '#000000', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
-  noteBack: { flex: 1, borderRadius: 16, borderWidth: 1.2, borderColor: 'rgba(255, 255, 255, 0.55)', overflow: 'hidden', flexDirection: 'row', alignItems: 'center', padding: 5 },
+  note: { height: 40, borderRadius: 14, shadowColor: '#000000', shadowOpacity: 0.4, shadowRadius: 8, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
+  noteBack: { flex: 1, borderRadius: 14, borderWidth: 1.2, borderColor: 'rgba(255, 255, 255, 0.55)', overflow: 'hidden', flexDirection: 'row', alignItems: 'center', padding: 4 },
   noteShine: { position: 'absolute', left: 0, top: -20, bottom: -20, width: 30, backgroundColor: 'rgba(255, 255, 255, 0.3)' },
-  noteLeft: { flex: 1, alignItems: 'center' },
-  noteWin: { flex: 1.1, height: '100%', borderRadius: 11, backgroundColor: 'rgba(0, 0, 0, 0.32)', alignItems: 'center', justifyContent: 'center' },
+  noteLeft: { flex: 1.2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  noteWin: { flex: 1, height: '100%', borderRadius: 10, backgroundColor: 'rgba(0, 0, 0, 0.32)', alignItems: 'center', justifyContent: 'center' },
   noteSmall: { color: 'rgba(255, 255, 255, 0.9)', fontSize: 11, fontWeight: '700' },
   noteX: { color: '#FFFFFF', fontSize: 18, lineHeight: 23, fontWeight: '900' },
   noteSum: { color: '#FFE28A', fontWeight: '900', lineHeight: 22 },

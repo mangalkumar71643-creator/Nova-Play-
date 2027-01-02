@@ -75,8 +75,24 @@ function TimesBox({
 }
 
 /** What the bet is worth at this moment. */
-const LiveWin = memo(function LiveWin({ round, clock, amount, nitroAt, room, size }: { round: RoundView | null; clock: FlightClock; amount: number; nitroAt?: number; room: number; size: number }) {
-  const text = useLive(() => rupees(Math.round(amount * ownTimes(clock.multiplier(round), nitroAt) * 100) / 100));
+const LiveWin = memo(function LiveWin({
+  round,
+  clock,
+  amount,
+  nitroAt,
+  cap,
+  room,
+  size,
+}: {
+  round: RoundView | null;
+  clock: FlightClock;
+  amount: number;
+  nitroAt?: number;
+  cap?: number;
+  room: number;
+  size: number;
+}) {
+  const text = useLive(() => rupees(Math.round(amount * Math.min(ownTimes(clock.multiplier(round), nitroAt), cap ?? Infinity) * 100) / 100));
   return (
     <Word size={fitSize(text, room, size)} line={Math.round(size * 1.22)}>
       {text}
@@ -153,7 +169,9 @@ function BigButton({
   return (
     <Button3D tone={tone} label={title} height={height} live={live} onPress={onPress} testID={testID}>
       <Word size={three ? Math.min(head, low ? 12.5 : 14) : head}>{title}</Word>
-      {live && state.status === 'pending' && <LiveWin round={round} clock={clock} amount={state.half ? state.amount / 2 : state.amount} nitroAt={state.nitroAt} room={room} size={big} />}
+      {live && state.status === 'pending' && (
+        <LiveWin round={round} clock={clock} amount={state.half ? state.amount / 2 : state.amount} nitroAt={state.nitroAt} cap={state.autoCashoutAt} room={room} size={big} />
+      )}
       {sum !== null && (
         <Word size={fitSize(sum, room, three ? big - 2.5 : big)} line={Math.round((three ? big - 2.5 : big) * 1.2)}>
           {sum}
@@ -296,7 +314,7 @@ export const Panel = memo(function Panel({
   const flying = round?.phase === 'FLYING';
   const extra = s.feature > 0;
   const tight = width < 340;
-  const box = tight ? 54 : 64;
+  const box = tight ? 54 : game.half?.auto && width < 375 ? 58 : 64;
   const label = (text: string) => (
     <Text style={[styles.label, { color: theme.dim }]} numberOfLines={1}>
       {text}

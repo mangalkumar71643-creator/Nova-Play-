@@ -4,7 +4,7 @@ import React, { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, type ImageSourcePropType, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Text, TextInput } from '../components/AppText';
 import { withTapSound } from '../sound/ui';
-import { fitSize, sum } from './fmt';
+import { fitSize, sum, widthOf } from './fmt';
 
 /* The buttons, switches and bars that the premium games share; every game gives them its own colours. */
 
@@ -289,7 +289,7 @@ export const Chips = memo(function Chips({
             accessibilityState={{ selected: on }}
             style={({ pressed }) => [
               styles.chip,
-              { height, borderRadius: height / 2, backgroundColor: theme.well, borderColor: on ? theme.accent : theme.panelEdge },
+              { height, minWidth: widthOf(label(v)) * 12 + 5, borderRadius: height / 2, backgroundColor: theme.well, borderColor: on ? theme.accent : theme.panelEdge },
               (pressed || disabled) && styles.pressed,
             ]}
           >
@@ -405,9 +405,11 @@ export const GameHeader = memo(function GameHeader({
   onMenu: () => void;
   testID?: string;
 }) {
-  const text = sum(balance);
-  const room = Math.min(132, width * 0.3);
-  const logoW = Math.min(190, width - 34 - 34 - room - 46 - 44);
+  const text = `₹${sum(balance)}`;
+  const slim = width < 400;
+  const size = fitSize(text, Math.min(132, width * 0.3), slim ? 13 : 15);
+  // all that the money leaves, so that a long name can be read on a small phone too
+  const logoW = Math.min(190, width - 2 * 34 - 4 * 8 - 16 - (slim ? 37 : 49) - widthOf(text) * size);
   const logoH = Math.min(34, logoW / logo.aspect);
   return (
     <LinearGradient colors={theme.head} style={[styles.header, { height: top + HEAD, paddingTop: top, borderBottomColor: theme.edge }]}>
@@ -419,13 +421,13 @@ export const GameHeader = memo(function GameHeader({
         hitSlop={5}
         accessibilityRole="button"
         accessibilityLabel="Deposit"
-        style={({ pressed }) => [styles.purse, { borderColor: theme.accent, backgroundColor: theme.well }, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.purse, slim && styles.purseSlim, { borderColor: theme.accent, backgroundColor: theme.well }, pressed && styles.pressed]}
       >
-        <Text style={[styles.balance, { color: theme.text, maxWidth: room, fontSize: fitSize(`₹${text}`, room, 15) }]} numberOfLines={1} testID={testID}>
-          ₹{text}
+        <Text style={[styles.balance, { color: theme.text, fontSize: size }]} numberOfLines={1} testID={testID}>
+          {text}
         </Text>
-        <LinearGradient colors={TONES.green.face} style={styles.add}>
-          <MaterialCommunityIcons name="plus" size={17} color="#FFFFFF" />
+        <LinearGradient colors={TONES.green.face} style={[styles.add, slim && styles.addSlim]}>
+          <MaterialCommunityIcons name="plus" size={slim ? 15 : 17} color="#FFFFFF" />
         </LinearGradient>
       </Pressable>
       <RoundButton icon="menu" label="Menu" onPress={onMenu} theme={theme} />
@@ -456,6 +458,8 @@ const styles = StyleSheet.create({
 
   header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, borderBottomWidth: 1.5 },
   purse: { flexDirection: 'row', alignItems: 'center', height: 33, borderRadius: 17, borderWidth: 1.2, paddingLeft: 11, paddingRight: 3, gap: 7 },
+  purseSlim: { height: 29, paddingLeft: 8, gap: 4 },
   balance: { fontWeight: '900' },
   add: { width: 25, height: 25, borderRadius: 13, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D2FFC0' },
+  addSlim: { width: 22, height: 22, borderRadius: 11 },
 });

@@ -1,7 +1,7 @@
 """The stadium: python3 -I scene.py far | pitch | goal | net   -> PH_TMP/scene/*.png   (pack.py puts them together)
 
 far    the stand with its people, the boards, the night                    pitch  the grass with its lines
-goal   posts and bar                                                       net    the net at rest, and pushed out where the ball hits it
+goal   posts and bar                                                       net    the net at rest, and pushed out where the ball hits it (net rest: only the first)
 """
 import os
 import sys
@@ -16,7 +16,8 @@ import body as B
 OUT = f'{S.TMP}/scene'
 os.makedirs(OUT, exist_ok=True)
 PX = 1080
-rng = np.random.default_rng(7)
+rng = np.random.default_rng(int(os.environ.get('PH_SEED', 7)))
+NAME = os.environ.get('PH_BOARD', 'PENALTY HERO')                    # what the boards say (Goal Rush uses the same stadium)
 what = sys.argv[1]
 s = S.clear()
 S.camera(s, PX)
@@ -199,10 +200,10 @@ if what == 'far':
         t = i / w
         d.line([(i, 0), (i, h)], fill=(int(6 + 22 * (1 + np.sin(t * 9)) / 2), 12, int(56 + 46 * (1 + np.cos(t * 7)) / 2)))
     x = w / 2
-    d.text((x, h / 2 - 4), 'PENALTY HERO', font=f, fill=(255, 255, 255), anchor='mm')
+    d.text((x, h / 2 - 4), NAME, font=f, fill=(255, 255, 255), anchor='mm')
     for side in (-1, 1):
         d.text((x + side * 820, h / 2 - 4), 'NOVAPLAY', font=f, fill=(255, 200, 40), anchor='mm')
-        d.text((x + side * 1640, h / 2 - 4), 'PENALTY HERO', font=f, fill=(255, 255, 255), anchor='mm')
+        d.text((x + side * 1640, h / 2 - 4), NAME, font=f, fill=(255, 255, 255), anchor='mm')
     sheet('board', [(-10.5, 6, .02), (10.5, 6, .02), (10.5, 6, 1.02), (-10.5, 6, 1.02)], glow('led', S.picture(im, 'board'), power=.85))
     sheet('track', [(-12, 6, 0), (12, 6, 0), (12, 9, 0), (-12, 9, 0)], S.material('track', (.03, .035, .05), .7))
     sheet('grass', [(-12, -20, 0), (12, -20, 0), (12, 6, 0), (-12, 6, 0)], S.material('g', (.02, .09, .02), .9))
@@ -322,7 +323,7 @@ if what == 'net':
     suns(.9)
     m = S.material('thread', (.9, .92, .95), .6)
     o = None
-    for name, hit, push in [('rest', None, 0)] + [(f'{z}-{k}', HITS[z], p) for z in range(6) for k, p in enumerate((.45, 1., .6))]:
+    for name, hit, push in [('rest', None, 0)] + [(f'{z}-{k}', HITS[z], p) for z in range(6) for k, p in enumerate((.45, 1., .6))] * (len(sys.argv) < 3):
         if o:
             bpy.data.objects.remove(o)
         o = curves('net', net_lines(hit, push), .0062, m)

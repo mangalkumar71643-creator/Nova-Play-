@@ -138,5 +138,12 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   is the owner's re-make of Mines 1 (`mines-slide-1-hd-source.jpg`) cut out this way, with its top ruby then moved 52 px down by hand
   (smaller than the panel's speck limit, the panel's crop would have cut it in half). Checked through the real panel and on Home at
   390 x 844: whole diamonds, solid chips, no white fringe (the JPG as sent leaves broken diamonds and a light rim round the board).
+* `premium/` makes the 3D art of the crash games Rocket, Cricket X, Goal Rush, Big Catch, Cosmonaut, Sky Jet, Night Racer and Airship
+  (Blender's `bpy` and OpenCV, all our own). `kit.py` holds the camera, lights and materials, `paint.py` skies, clouds, stars and the lettering
+  of the logos; `rocket.py`, `jet.py`, `car.py`, `airship.py`, `astronaut.py`, `fish.py`, `batsman.py`, `cricket.py` the heroes, `places.py`,
+  `hills.py`, `things.py`, `arena.py` the surroundings, `comet.py` the burning trail of a ball. They write their renders to the folder
+  `GG_TMP`; `python3 pack_crash.py [names]` turns those into `assets/<game>/*.webp` (and what several games share into `assets/premium/`).
+  The people come from `penalty/` (`batsman.py`: `PH_MH=<MakeHuman data> PH_TMP=<folder> python3 -I batsman.py film`). The scenes that use
+  them are `src/screens/crash/<game>.tsx`.
 * Size: the pictures are WEBP at quality 80 at most (`to_webp.py` caps what `build.js` writes; `shrink_webp.py` does the same for pictures that
   are already in `assets/`, and leaves a picture alone if it would look noticeably worse). The fonts are small subsets too, see `scripts/fonts/`.

@@ -150,7 +150,7 @@ const Scene = memo(function Scene({ w, h, clocks }: SceneProps) {
       near2: [
         { i: 1, k: 1.0, y: 0.55, t: [[2.4, 4.3]], front: true },
         { i: 0, k: 0.9, y: 0.16, t: [[3.4, 5.6]], front: false },
-        { i: 0, k: 1.3, y: 0.34, t: [[4.9, 6.6]], front: true },
+        { i: 0, k: 1.2, y: 0.6, t: [[4.9, 6.6]], front: true },
         { i: 1, k: 1.1, y: 0.02, t: [[6, 8.2]], front: false },
       ].map((c) => ({
         src: A.cloud[c.i],
