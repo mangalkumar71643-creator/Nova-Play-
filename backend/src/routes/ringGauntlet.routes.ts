@@ -1,19 +1,74 @@
 import { Router } from "express";
 import { z } from "zod";
-import { asyncHandler } from "../middleware/errorHandler";
+import { ApiError, asyncHandler } from "../middleware/errorHandler";
 import { requireAuth } from "../middleware/auth";
+import { cashOutRingBoard, getMyCurrentRingBoard, getMyRingBoardHistory, getRingBoardConfig, partCashOutRingBoard, spinRingBoard } from "../services/ringBoardService";
 import {
+  OLD_RULES_MESSAGE,
   advanceRingGauntletRound,
-  autoRingGauntletRound,
   cashOutRingGauntletRound,
   getMyCurrentRingGauntletRound,
   getMyRingGauntletHistory,
   getRingGauntletConfig,
   partCashOutRingGauntletRound,
-  startRingGauntletRound,
 } from "../services/ringGauntletService";
 
 const router = Router();
+const roundIdSchema = z.object({ roundId: z.string().min(1) });
+const limitOf = (value: unknown) => Math.min(Number(value) || 30, 100);
+
+// ---------- the rules of Vortex (app 1.0.161 on) ----------
+
+router.get("/v2/config", (_req, res) => {
+  res.json(getRingBoardConfig());
+});
+
+router.get(
+  "/v2/current",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    res.json(await getMyCurrentRingBoard(req.user!.userId));
+  })
+);
+
+router.get(
+  "/v2/history",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    res.json(await getMyRingBoardHistory(req.user!.userId, limitOf(req.query.limit)));
+  })
+);
+
+const spinSchema = z.object({ stake: z.number().positive() });
+
+router.post(
+  "/v2/spin",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { stake } = spinSchema.parse(req.body);
+    res.json(await spinRingBoard(req.user!.userId, stake));
+  })
+);
+
+router.post(
+  "/v2/cashout",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { roundId } = roundIdSchema.parse(req.body);
+    res.json(await cashOutRingBoard(req.user!.userId, roundId));
+  })
+);
+
+router.post(
+  "/v2/part-cashout",
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { roundId } = roundIdSchema.parse(req.body);
+    res.json(await partCashOutRingBoard(req.user!.userId, roundId));
+  })
+);
+
+// ---------- the old rules (apps up to 1.0.160; see ringGauntletService.ts) ----------
 
 router.get("/config", (_req, res) => {
   res.json(getRingGauntletConfig());
@@ -31,25 +86,9 @@ router.get(
   "/my-history",
   requireAuth,
   asyncHandler(async (req, res) => {
-    const limit = Math.min(Number(req.query.limit) || 30, 100);
-    res.json(await getMyRingGauntletHistory(req.user!.userId, limit));
+    res.json(await getMyRingGauntletHistory(req.user!.userId, limitOf(req.query.limit)));
   })
 );
-
-const ringSchema = z.enum(["OUTER", "MIDDLE", "INNER"]);
-
-const startSchema = z.object({ stake: z.number().positive(), ring: ringSchema });
-
-router.post(
-  "/start",
-  requireAuth,
-  asyncHandler(async (req, res) => {
-    const { stake, ring } = startSchema.parse(req.body);
-    res.status(201).json(await startRingGauntletRound(req.user!.userId, stake, ring));
-  })
-);
-
-const roundIdSchema = z.object({ roundId: z.string().min(1) });
 
 router.post(
   "/advance",
@@ -78,15 +117,10 @@ router.post(
   })
 );
 
-const autoSchema = z.object({ stake: z.number().positive(), ring: ringSchema, target: z.number().int().min(1).max(8) });
-
-router.post(
-  "/auto",
-  requireAuth,
-  asyncHandler(async (req, res) => {
-    const { stake, ring, target } = autoSchema.parse(req.body);
-    res.status(201).json(await autoRingGauntletRound(req.user!.userId, stake, ring, target));
-  })
-);
+const noNewRounds = asyncHandler(async () => {
+  throw new ApiError(426, OLD_RULES_MESSAGE);
+});
+router.post("/start", requireAuth, noNewRounds);
+router.post("/auto", requireAuth, noNewRounds);
 
 export default router;
