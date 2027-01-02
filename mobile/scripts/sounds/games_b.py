@@ -357,12 +357,27 @@ def dice(r):
 
 
 def limbo(r):
+    """The rocket: the engine lights (start) and roars off (launch), bursts (lose), or passes the target with a bright call (special)."""
+    def roar(d, air=1.0):
+        t = np.linspace(0, 1, L.N(d))
+        flutter = 1 + .8 * np.clip(L.lp(L.noise(d, r), 26, 2) * 9, -1, 1)               # the flame is never still
+        low = L.lp(L.noise(d, r), 190, 3) * 3.4 * flutter
+        mid = L.bp(L.noise(d, r), 320, 1500) * .62 * flutter
+        high = L.bp(L.noise(d, r), 1900, 6800) * .20 * air * (.5 + .5 * t)
+        return (low + mid + high + L.sweep(44, 78, d, "saw") * .10).astype(np.float32)
+    d1, d2 = 1.7, 4.0
+    t1, t2 = np.linspace(0, 1, L.N(d1)), np.linspace(0, 1, L.N(d2))
+    lit = np.clip(t1 / .22, 0, 1) ** 1.6 * np.clip((1 - t1) / .30, 0, 1) ** 1.2
+    off = np.clip(t2 / .03, 0, 1) * (.42 + .58 * np.exp(-t2 * 3.2)) * np.clip((1 - t2) / .35, 0, 1)
     d = {
-        "start": L.mix([(L.sweep(200, 1800, 0.5, "saw") * L.env_swell(L.N(0.5), 0.85) * 0.25, 0, 1.0), (L.whoosh(0.5, 300, 4500, r) * 0.5, 0, 1.0)]),
+        "start": L.mix([(L.click(r, 0.03, 1700, 5) * .9, 0, 1.0), (L.click(r, 0.03, 2300, 5) * .7, 0.07, 1.0), (L.thud(95, 0.35, r, 0.12), 0.10, 0.9), (roar(d1) * lit.astype(np.float32), 0.05, 0.62)]),
+        "launch": L.mix([(roar(d2, 1.5) * off.astype(np.float32), 0, 0.72), (L.whoosh(1.1, 240, 5200, r) * .55, 0, 1.0)]),
         "tick": C.blip(1900, 0.04, "sine", 0.025) * 0.9,
-        "land": L.mix([(L.explosion(0.7, r, 0.7), 0, 1.0)]),
+        "special": L.mix([(L.bell(float(hz(88)), 0.5, 0.20), 0, 0.8), (L.bell(float(hz(95)), 0.6, 0.26), 0.07, 0.9)]),
     }
     d.update(triple(r, 81, L.MAJOR, "glass", 6, coins=0.4, shim=0.6, lose_kind="slide", lose_f=500, step=0.06, d=0.5, ratio=3.01, index=3.2))
+    bits = [(L.tick(r, float(r.uniform(1800, 4200)), 0.05, 0.014) * float(r.uniform(.2, .5)), float(r.uniform(.18, 1.1)), 1.0) for _ in range(16)]     # pieces that rattle away
+    d["lose"] = L.mix([(L.explosion(1.5, r, 1.15), 0, 1.0), (L.rumble(1.7, 130, r, .6) * L.env_exp(L.N(1.7), .55), 0.04, 0.8)] + bits)
     return d
 
 
