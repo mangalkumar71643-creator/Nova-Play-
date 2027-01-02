@@ -1,4 +1,5 @@
 import { kickAt } from '../screens/penalty/timing';
+import { foundAt } from '../screens/treasuredig/timing';
 import type { SoundEvent } from './types';
 
 /** The generic cues the screens that already trigger their own sounds use. */
@@ -83,7 +84,7 @@ export const GAMES: GameDef[] = [
 
   steps('chickenroad', 'ChickenRoad', '/chicken-road', '/advance'),
   steps('mines', 'Mines', '/mines', '/reveal'),
-  steps('treasuredig', 'TreasureDig', '/treasure-dig', '/dig'),
+  steps('treasuredig', 'TreasureDig', '/treasure-dig', '/dig', foundAt),
   steps('bombsquad', 'BombSquad', '/bomb-squad', '/cut'),
   steps('vaultheist', 'VaultHeist', '/vault-heist', '/crack'),
   steps('penaltyhero', 'PenaltyHero', '/penalty', '/kick', kickAt),

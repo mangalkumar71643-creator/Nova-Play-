@@ -5,6 +5,7 @@ import { env } from "../config/env";
 import { fairGameFloat } from "../utils/rng";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
+import { gameRtp } from "./rtpControl";
 
 /**
  * Treasure Dig: dig an island's sand mounds for treasure without finding a crab.
@@ -14,12 +15,17 @@ import { nextRoundSeedMaterial } from "./fairnessService";
  * when the round starts, so every mound is equally likely to hide one. Each
  * treasure raises the multiplier; dig up a crab and the stake is lost. Cash out
  * after any treasure; digging the last treasure clears the island and settles.
+ *
+ * Every cash-out point returns the same share of the stake: the admin's number
+ * (Admin -> Result Rules & RTP -> Treasure Dig, 90% with nothing set). It moves
+ * what the finds pay, never where the crabs are. A dig keeps the number it was
+ * started at, so what the player was shown stays true until it is over.
  */
 
 export const MOUNDS = 16;
 export const CRAB_OPTIONS = [3, 5, 8] as const;
-/** 10% house edge: the expected return of every cash-out point is 90%. */
-export const RTP = 0.9;
+/** What a dig plays at that has no number of its own (started before the admin could set one). */
+const FIRST_RTP = 0.9;
 
 function floor2(n: number): number {
   return Math.floor(Number((n * 100).toPrecision(12))) / 100;
@@ -32,10 +38,15 @@ export function surviveChance(crabs: number, digs: number): number {
   return p;
 }
 
-/** Multiplier after `treasures` treasures: RTP / P(no crab), rounded down to the cent. */
-export function multiplierAt(crabs: number, treasures: number): number {
+/** Multiplier after `treasures` treasures: RTP / P(no crab), rounded down to the cent; a find never pays under env.games.minWinMultiplier. */
+export function multiplierAt(crabs: number, treasures: number, rtp = gameRtp("TreasureDig")): number {
   if (treasures <= 0) return 1;
-  return floor2(RTP / surviveChance(crabs, treasures));
+  return Math.max(floor2(rtp / surviveChance(crabs, treasures)), env.games.minWinMultiplier);
+}
+
+/** What 0, 1, 2 ... treasures pay, up to a cleared island. */
+export function ladderOf(crabs: number, rtp = gameRtp("TreasureDig")): number[] {
+  return Array.from({ length: MOUNDS - crabs + 1 }, (_, k) => multiplierAt(crabs, k, rtp));
 }
 
 /** The crab mounds of a round: a seeded Fisher-Yates shuffle of the 16 mounds, keeping the first `crabs`. */
@@ -54,18 +65,22 @@ export function getTreasureConfig() {
     minStake: env.games.minStake,
     maxStake: env.games.maxStake,
     maxPayout: env.games.maxPayout,
-    rtpPercent: RTP * 100,
+    rtpPercent: Math.round(gameRtp("TreasureDig") * 10000) / 100,
     mounds: MOUNDS,
-    modes: CRAB_OPTIONS.map((crabs) => ({ crabs, multipliers: Array.from({ length: MOUNDS - crabs + 1 }, (_, k) => multiplierAt(crabs, k)) })),
+    modes: CRAB_OPTIONS.map((crabs) => ({ crabs, multipliers: ladderOf(crabs) })),
   };
 }
 
 type TreasureRoundRow = Awaited<ReturnType<typeof prisma.treasureRound.findUniqueOrThrow>>;
 
+const rtpOf = (round: TreasureRoundRow) => (round.rtp === null ? FIRST_RTP : Number(round.rtp));
+
 /** The serverSeed is the player's live fairness seed, so it never leaves the
- * server here. The crab mounds are shown only once the round is over. */
+ * server here. The crab mounds are shown only once the round is over.
+ * `multipliers` is this dig's own ladder (the admin may have set another RTP since). */
 function toPublicRound(round: TreasureRoundRow) {
-  const { serverSeed, ...rest } = round;
+  const { serverSeed, ...row } = round;
+  const rest = { ...row, multipliers: ladderOf(round.crabs, rtpOf(round)) };
   return round.status === "PENDING" ? rest : { ...rest, crabMounds: crabMoundsFor(serverSeed, round.clientSeed, round.nonce, round.crabs) };
 }
 
@@ -81,6 +96,8 @@ export async function startTreasureRound(userId: string, stake: number, crabs: n
 
   await assertCanTransact(userId);
   const { serverSeed, serverSeedHash, clientSeed, nonce } = await nextRoundSeedMaterial(userId);
+  // The admin's RTP at this moment: the dig keeps it to its end.
+  const rtp = gameRtp("TreasureDig");
 
   const round = await prisma.$transaction(async (tx) => {
     // Serialise starts per player so two parallel taps can't both pass the
@@ -109,7 +126,7 @@ export async function startTreasureRound(userId: string, stake: number, crabs: n
     }
 
     await tx.transaction.create({ data: { userId, type: "GAME_STAKE", amount: stake, status: "COMPLETED" } });
-    return tx.treasureRound.create({ data: { userId, crabs, stake, serverSeed, serverSeedHash, clientSeed, nonce } });
+    return tx.treasureRound.create({ data: { userId, crabs, stake, rtp, serverSeed, serverSeedHash, clientSeed, nonce } });
   });
   return toPublicRound(round);
 }
@@ -151,7 +168,7 @@ export async function digMound(userId: string, roundId: string, mound: number) {
     }
 
     const treasures = round.treasures + 1;
-    const multiplier = multiplierAt(round.crabs, treasures);
+    const multiplier = multiplierAt(round.crabs, treasures, rtpOf(round));
     // Every treasure dug (island cleared), or the payout cap reached: nothing more to gain, so it settles as a win.
     const cleared = treasures >= MOUNDS - round.crabs;
     const reachedCap = Number(round.stake) * multiplier >= env.games.maxPayout;
@@ -189,5 +206,8 @@ export async function getMyTreasureHistory(userId: string, limit = 30) {
     orderBy: { createdAt: "desc" },
     take: limit,
   });
-  return rounds.map(toPublicRound);
+  return rounds.map((round) => {
+    const { multipliers: _ladder, ...rest } = toPublicRound(round);
+    return rest;
+  });
 }

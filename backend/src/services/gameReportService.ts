@@ -179,7 +179,7 @@ export async function getGameReport() {
     if (category === "Crash") return gameEdge(key);
     if (["AndarBahar", "TeenPatti", "DragonTiger", "Baccarat", "Roulette", "SevenUpDown"].includes(key)) return gameEdge(key);
     if (key === "TeenPattiClub") return Math.max(0.05, env.games.teenPattiClubRake);
-    if (["Dice", "Limbo", "RedButton", "Plinko", "Keno", "Hilo", "Mines", "ChickenRoad", "RingGauntlet", "DragonTower", "Pump", "CoinFlip", "MoneyComing"].includes(key)) return gameEdge(key);
+    if (["Dice", "Limbo", "RedButton", "Plinko", "Keno", "Hilo", "Mines", "ChickenRoad", "RingGauntlet", "DragonTower", "Pump", "CoinFlip", "MoneyComing", "TreasureDig"].includes(key)) return gameEdge(key);
     return null;
   };
   const targetEdge = (key: string, category: string) => {

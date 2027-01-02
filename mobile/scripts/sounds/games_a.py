@@ -201,6 +201,12 @@ def treasuredig(r):
         "win": C.win_stinger(r, 67, L.MAJOR, C.voice("mallet", d=0.5, tau=0.28), 5, coins=0.9, step=0.08),
         "bigwin": C.bigwin_stinger(r, 67, L.MAJOR, C.voice("mallet", d=0.6), 1.2, 0.3, extra=creak),
         "lose": C.lose_motif(r, 67, L.MAJOR, C.voice("mallet", d=0.5, tau=0.28), "wah", 260, 0.5),
+        # one stroke of the shovel: the blade goes into the sand, the sand slides off it (last in the list, so the sounds above stay as they are)
+        "tick": L.mix([
+            (L.bp(L.noise(0.09, r), 900, 5200) * L.env_exp(L.N(0.09), 0.022) * 1.1, 0, 1),
+            (L.thud(125, 0.11, r, 0.035, 0.5), 0.004, 0.8),
+            (L.bp(L.noise(0.24, r), 1400, 6500) * L.env_swell(L.N(0.24), 0.3) * 0.34, 0.11, 1),
+        ]),
     }
 
 

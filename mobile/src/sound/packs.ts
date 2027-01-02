@@ -540,6 +540,7 @@ export const PACKS: Record<string, Partial<Record<SoundEvent, number>>> = {
   treasuredig: {
     start: require('../../assets/sounds/games/treasuredig/start.mp3'),
     step: require('../../assets/sounds/games/treasuredig/step.mp3'),
+    tick: require('../../assets/sounds/games/treasuredig/tick.mp3'),
     cashout: require('../../assets/sounds/games/treasuredig/cashout.mp3'),
     special: require('../../assets/sounds/games/treasuredig/special.mp3'),
     win: require('../../assets/sounds/games/treasuredig/win.mp3'),
