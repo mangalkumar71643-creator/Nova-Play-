@@ -1,165 +1,45 @@
-import { useNavigation } from '@react-navigation/native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { GameCue, GamePlayers, createGamePlayers, loadSoundEnabled, setSoundEnabled } from '../sound/engine';
+import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Text, TextInput } from '../components/AppText';
-import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient as SvgLinearGradient, Path, Polygon, RadialGradient, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import { Animated, Easing, Image, Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiClientError } from '../api/client';
 import { LimboBet, LimboConfig, fetchLimboConfig, fetchLimboHistory, playLimbo } from '../api/backend';
+import { Text, TextInput } from '../components/AppText';
+import { PlayOptions, SoundSet, setSoundEnabled, useSoundEnabled } from '../sound/engine';
+import type { SoundEvent } from '../sound/types';
+import { withTapSound } from '../sound/ui';
 import { useGameState } from '../state/GameStateContext';
+import { useKeyboardOverlap } from '../utils/keyboard';
 import { NO_LIMIT, winLimit } from '../utils/limits';
-import GameBackdrop from '../components/GameBackdrop';
-import { withPopupSound, withTapSound } from '../sound/ui';
+import LimboNumber, { NumberHandle } from './limbo/LimboNumber';
+import { BetButton, Glass, InfoSheet, MenuSheet, PickSheet, RoundButton } from './limbo/LimboParts';
+import LimboScene, { SceneHandle } from './limbo/LimboScene';
+import { EDGE, GOLD, INK, LOSE, MUTED, SKY, WIN, floor2, fmtX, money, round2 } from './limbo/look';
 
-const PINK = '#FF5FD2';
-const VIOLET = '#A78BFA';
-const GOLD = '#FFD66B';
-const WIN = '#35F5A0';
-const LOSE = '#FF4D6A';
-const INK = '#F5EEFF';
+/*
+ * Limbo: pick a target, bet, and a rocket lifts off while the number climbs from 1.00x to the result the server has drawn
+ * (backend/src/services/limboService.ts). At the target or past it the bet pays bet × target and the rocket shoots away; below it the
+ * rocket bursts. The pictures come from scripts/art/limbo/b3d.
+ */
+const LOGO = require('../../assets/limbo/logo.webp');
 const BET_LEVELS = [1, 2, 5, 10, 20, 50, 100, 200, 500];
 const DEFAULT_BET = 10;
 const AUTO_OPTIONS = [10, 25, 50, 100];
 const TARGET_STEPS = [1.01, 1.1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10, 15, 20, 25, 50, 75, 100, 250, 500, 1000, 2500, 5000, 10000];
 const QUICK_TARGETS = [1.5, 2, 3, 5, 10, 100];
-const TOAST_MS = 1800;
+const BIG_WIN_X = 10;
+const TOAST_MS = 2000;
 const RECENT_MAX = 12;
 
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
+const errorMessage = (err: unknown) => (err instanceof ApiClientError ? err.message : 'Network error — please try again.');
 
-function floor2(n: number): number {
-  return Math.floor(n * 100 + 1e-9) / 100;
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof ApiClientError ? err.message : 'Network error — please try again.';
-}
-
-function fmtX(v: number): string {
-  return v >= 10000 ? Math.floor(v).toLocaleString('en-IN') : v.toFixed(2);
-}
-
-// ---------- art ----------
-
-/** Fixed pseudo-random star field so it never jumps between renders. */
-const STARS = Array.from({ length: 70 }, (_, i) => {
-  const a = Math.sin(i * 12.9898) * 43758.5453;
-  const b = Math.sin(i * 78.233) * 12543.123;
-  return { x: a - Math.floor(a), y: b - Math.floor(b), r: 0.5 + ((i * 7) % 5) * 0.28, o: 0.25 + ((i * 13) % 7) * 0.1 };
-});
-
-function Background({ w, h }: { w: number; h: number }) {
-  return (
-    <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Defs>
-        <SvgLinearGradient id="lBg" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#12052B" />
-          <Stop offset="0.5" stopColor="#0A0320" />
-          <Stop offset="1" stopColor="#040111" />
-        </SvgLinearGradient>
-        <RadialGradient id="lNeb1" cx="20%" cy="22%" r="55%">
-          <Stop offset="0" stopColor="#C026D3" stopOpacity={0.3} />
-          <Stop offset="1" stopColor="#C026D3" stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient id="lNeb2" cx="85%" cy="40%" r="50%">
-          <Stop offset="0" stopColor="#4F46E5" stopOpacity={0.28} />
-          <Stop offset="1" stopColor="#4F46E5" stopOpacity={0} />
-        </RadialGradient>
-        <RadialGradient id="lPlanet" cx="50%" cy="0%" r="100%">
-          <Stop offset="0" stopColor="#7C3AED" stopOpacity={0.55} />
-          <Stop offset="0.6" stopColor="#2E1065" stopOpacity={0.5} />
-          <Stop offset="1" stopColor="#0A0320" stopOpacity={0} />
-        </RadialGradient>
-      </Defs>
-      <Rect x={0} y={0} width={w} height={h} fill="url(#lNeb1)" />
-      <Rect x={0} y={0} width={w} height={h} fill="url(#lNeb2)" />
-      {STARS.map((s, i) => (
-        <Circle key={i} cx={s.x * w} cy={s.y * h} r={s.r} fill="#FFFFFF" opacity={s.o} />
-      ))}
-      {/* Planet horizon low on the screen */}
-      <Ellipse cx={w / 2} cy={h * 1.18} rx={w * 1.1} ry={h * 0.5} fill="url(#lPlanet)" />
-      <Ellipse cx={w / 2} cy={h * 1.18} rx={w * 1.1} ry={h * 0.5} fill="none" stroke={PINK} strokeOpacity={0.35} strokeWidth={1.5} />
-    </Svg>
-  );
-}
-
-function Logo({ width }: { width: number }) {
-  return (
-    <Svg width={width} height={width * 0.2} viewBox="0 0 300 60">
-      <Defs>
-        <SvgLinearGradient id="lLogo" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" />
-          <Stop offset="0.45" stopColor={PINK} />
-          <Stop offset="1" stopColor="#7C3AED" />
-        </SvgLinearGradient>
-      </Defs>
-      <Line x1={4} y1={30} x2={30} y2={30} stroke={PINK} strokeOpacity={0.5} strokeWidth={1.5} />
-      <Line x1={270} y1={30} x2={296} y2={30} stroke={PINK} strokeOpacity={0.5} strokeWidth={1.5} />
-      <Polygon points="34,30 40,24 46,30 40,36" fill={GOLD} />
-      <Polygon points="254,30 260,24 266,30 260,36" fill={GOLD} />
-      <SvgText x={150} y={45} fontSize={42} fontWeight="bold" fontFamily="serif" fill="url(#lLogo)" stroke="#2E0A3A" strokeWidth={1.2} textAnchor="middle" letterSpacing={8}>
-        LIMBO
-      </SvgText>
-    </Svg>
-  );
-}
-
-function Rocket({ size }: { size: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 40 40">
-      <Defs>
-        <SvgLinearGradient id="lRk" x1="0" y1="0" x2="1" y2="0">
-          <Stop offset="0" stopColor="#FFFFFF" />
-          <Stop offset="1" stopColor="#C4B5FD" />
-        </SvgLinearGradient>
-      </Defs>
-      <Path d="M20 3 C 27 9 28 19 25 27 L 15 27 C 12 19 13 9 20 3 Z" fill="url(#lRk)" stroke="#4C1D95" strokeWidth={1.2} />
-      <Circle cx={20} cy={14} r={3.4} fill="#38BDF8" stroke="#4C1D95" strokeWidth={1} />
-      <Path d="M15 21 L 9 29 L 15 27 Z" fill={PINK} />
-      <Path d="M25 21 L 31 29 L 25 27 Z" fill={PINK} />
-      <Path d="M16 28 Q 20 38 24 28 Z" fill={GOLD} />
-    </Svg>
-  );
-}
-
-/** Home tile art: a rocket climbing past a glowing multiplier. */
-export function LimboTileArt({ size }: { size: number }) {
-  return (
-    <View style={{ position: 'absolute', top: 0, left: 0, width: size, height: size }} pointerEvents="none">
-      <Svg width={size} height={size} viewBox="0 0 100 100" style={StyleSheet.absoluteFill}>
-        <Defs>
-          <RadialGradient id="ltBg" cx="50%" cy="35%" r="75%">
-            <Stop offset="0" stopColor="#4C1D95" />
-            <Stop offset="1" stopColor="#0A0320" />
-          </RadialGradient>
-          <SvgLinearGradient id="ltRing" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={PINK} />
-            <Stop offset="1" stopColor="#7C3AED" />
-          </SvgLinearGradient>
-        </Defs>
-        <Rect x={0} y={0} width={100} height={100} fill="url(#ltBg)" />
-        {STARS.slice(0, 22).map((s, i) => (
-          <Circle key={i} cx={s.x * 100} cy={s.y * 60} r={s.r * 0.7} fill="#FFFFFF" opacity={s.o} />
-        ))}
-        <Circle cx={50} cy={34} r={22} fill="none" stroke="url(#ltRing)" strokeWidth={3} />
-        <Circle cx={50} cy={34} r={27} fill="none" stroke={PINK} strokeOpacity={0.25} strokeWidth={1} />
-        <SvgText x={50} y={40} fontSize={15} fontWeight="bold" fill="#FFFFFF" textAnchor="middle">
-          2.00x
-        </SvgText>
-      </Svg>
-      <View style={{ position: 'absolute', left: size * 0.66, top: size * 0.04, transform: [{ rotate: '35deg' }] }}>
-        <Rocket size={size * 0.26} />
-      </View>
-    </View>
-  );
-}
-
-// ---------- screen ----------
+/** How long the number climbs: longer for a bigger result, but never slow. */
+const climbMs = (result: number, fast: boolean) => (fast ? Math.min(520, 190 + Math.log10(result) * 110) : Math.min(2300, 540 + Math.log10(result) * 460));
+/** From the result to the new rocket on the pad, and (auto) to the next lift-off. */
+const HOLD = { won: 1500, lost: 1050, move: 620 };
+const NEXT_ROUND = { normal: 1150, fast: 330 };
 
 type Recent = { id: string; v: number; won: boolean };
 type Last = { result: number; won: boolean; target: number; payout: number };
@@ -169,6 +49,7 @@ export default function LimboScreen() {
   const insets = useSafeAreaInsets();
   const { width: W, height: H } = useWindowDimensions();
   const { coins, refreshWallet } = useGameState();
+  const soundOn = useSoundEnabled();
 
   const [config, setConfig] = useState<LimboConfig | null>(null);
   const [bet, setBet] = useState(DEFAULT_BET);
@@ -176,15 +57,12 @@ export default function LimboScreen() {
   const [busy, setBusy] = useState(false);
   const [turbo, setTurbo] = useState(false);
   const [autoLeft, setAutoLeft] = useState(0);
-  const [autoOpen, setAutoOpen] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
   const [shownBalance, setShownBalance] = useState(coins);
   const [last, setLast] = useState<Last | null>(null);
-  const [shownX, setShownX] = useState(1);
-  const [climbing, setClimbing] = useState(false);
   const [recent, setRecent] = useState<Recent[]>([]);
   const [targetText, setTargetText] = useState<string | null>(null);
   const [chanceText, setChanceText] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<'menu' | 'bet' | 'auto' | null>(null);
   const [panel, setPanel] = useState<'bets' | 'rules' | null>(null);
   const [history, setHistory] = useState<LimboBet[] | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -195,23 +73,20 @@ export default function LimboScreen() {
   autoRef.current = autoLeft;
   const turboRef = useRef(turbo);
   turboRef.current = turbo;
-  const soundRef = useRef(soundOn);
-  soundRef.current = soundOn;
   const balanceRef = useRef(shownBalance);
   balanceRef.current = shownBalance;
   const stateRef = useRef({ bet, target });
   stateRef.current = { bet, target };
-  const playersRef = useRef<GamePlayers | null>(null);
+  const box = useRef<View>(null);
+  const covered = useKeyboardOverlap(box); // by the phone's keyboard while a target is typed
+  const scene = useRef<SceneHandle>(null);
+  const number = useRef<NumberHandle>(null);
+  const sounds = useRef<SoundSet | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const homeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const doPlayRef = useRef<() => void>(() => {});
-  const climbTo = useRef(1);
-
-  const climb = useRef(new Animated.Value(0)).current;
-  const burst = useRef(new Animated.Value(0)).current;
   const gain = useRef(new Animated.Value(0)).current;
-  const shake = useRef(new Animated.Value(0)).current;
-  const rocketSpin = useRef(new Animated.Value(0)).current;
 
   const rtp = config?.rtpPercent ?? 90;
   const minStake = config?.minStake ?? 1;
@@ -224,54 +99,32 @@ export default function LimboScreen() {
   const chance = rtp / target;
   const winAmount = floor2(bet * target);
   const overCap = winAmount > maxPayout;
+  const locked = busy || autoLeft > 0;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
   }, []);
-
-  const play = useCallback((name: GameCue) => {
-    if (!soundRef.current) return;
-    const p = playersRef.current?.[name];
-    if (!p) return;
-    try {
-      p.seekTo(0);
-      p.play();
-    } catch {
-      // A missed sound effect is harmless.
-    }
-  }, []);
+  const play = useCallback((ev: SoundEvent, opts?: PlayOptions) => sounds.current?.play(ev, opts), []);
 
   useEffect(() => {
     mountedRef.current = true;
+    const set = new SoundSet('limbo');
+    sounds.current = set;
     fetchLimboConfig()
       .then((c) => mountedRef.current && setConfig(c))
       .catch(() => {});
     fetchLimboHistory(RECENT_MAX)
       .then((h) => mountedRef.current && setRecent(h.reverse().map((b) => ({ id: b.id, v: Number(b.result), won: b.won }))))
       .catch(() => {});
-    loadSoundEnabled().then((on) => on || setSoundOn(false));
-    try {
-      playersRef.current = createGamePlayers('limbo');
-    } catch {
-      playersRef.current = null;
-    }
-    // The climb runs 0 → 1; the number grows exponentially from 1.00x to the result.
-    const id = climb.addListener(({ value }) => setShownX(Math.max(1, Math.floor(Math.exp(Math.log(climbTo.current) * value) * 100) / 100)));
-    const spin = Animated.loop(Animated.timing(rocketSpin, { toValue: 1, duration: 9000, easing: Easing.linear, useNativeDriver: true }));
-    spin.start();
     return () => {
       mountedRef.current = false;
-      climb.removeListener(id);
-      spin.stop();
-      const players = playersRef.current;
-      playersRef.current = null;
-      if (players) Object.values(players).forEach((p) => p.remove());
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-      if (autoTimer.current) clearTimeout(autoTimer.current);
+      sounds.current = null;
+      set.release();
+      [toastTimer, autoTimer, homeTimer].forEach((t) => t.current && clearTimeout(t.current));
     };
-  }, [climb, rocketSpin]);
+  }, []);
 
   useEffect(() => {
     if (!busyRef.current) setShownBalance(coins);
@@ -284,35 +137,39 @@ export default function LimboScreen() {
     const t = Number(text.replace(',', '.').replace(/x$/i, ''));
     if (Number.isFinite(t) && t > 0) setTarget(clampTarget(t));
   };
-
   const commitChance = (text: string) => {
     setChanceText(null);
     const c = Number(text.replace(',', '.'));
+    if (text === chance.toFixed(4)) return; // only looked at
     if (Number.isFinite(c) && c > 0) setTarget(clampTarget(rtp / c));
   };
-
+  /** BET or AUTO tapped while a typed target is still open: that target counts. */
+  const settleTyped = () => {
+    if (targetText === null && chanceText === null) return;
+    const typed = Number((targetText ?? chanceText ?? '').replace(',', '.').replace(/x$/i, ''));
+    const looked = targetText === null && chanceText === chance.toFixed(4);
+    setTargetText(null);
+    setChanceText(null);
+    Keyboard.dismiss();
+    if (looked || !Number.isFinite(typed) || typed <= 0) return;
+    const t = clampTarget(targetText !== null ? typed : rtp / typed);
+    setTarget(t);
+    stateRef.current = { ...stateRef.current, target: t };
+  };
   const stepTarget = (dir: -1 | 1) => {
-    if (busy || autoLeft > 0) return;
+    if (locked) return;
     const next = dir > 0 ? TARGET_STEPS.find((s) => s > target + 1e-9) : [...TARGET_STEPS].reverse().find((s) => s < target - 1e-9);
     if (next !== undefined) setTarget(clampTarget(next));
   };
-
   const changeBet = (dir: -1 | 1) => {
-    if (busy || autoLeft > 0) return;
+    if (locked) return;
     const i = betLevels.indexOf(bet);
-    const next = i < 0 ? betLevels.find((b) => (dir > 0 ? b > bet : b >= bet)) ?? bet : betLevels[Math.min(betLevels.length - 1, Math.max(0, i + dir))];
+    const next = i < 0 ? (betLevels.find((b) => (dir > 0 ? b > bet : b >= bet)) ?? bet) : betLevels[Math.min(betLevels.length - 1, Math.max(0, i + dir))];
     setBet(next);
   };
-
   const scaleBet = (k: 0.5 | 2) => {
-    if (busy || autoLeft > 0) return;
+    if (locked) return;
     setBet((b) => Math.min(maxStake, Math.max(minStake, Math.round(b * k))));
-  };
-
-  const toggleSound = () => {
-    const next = !soundOn;
-    setSoundOn(next);
-    setSoundEnabled(next);
   };
 
   const doPlay = useCallback(async () => {
@@ -328,53 +185,63 @@ export default function LimboScreen() {
       setAutoLeft(0);
       return;
     }
+    const fast = turboRef.current;
     busyRef.current = true;
     setBusy(true);
     setShownBalance((b) => round2(b - stake));
     setLast(null);
-    climb.setValue(0);
-    climbTo.current = 1;
-    setShownX(1);
-    play('tick');
+    if (homeTimer.current) clearTimeout(homeTimer.current);
+    number.current?.show(1, 'ice');
+    const ready = scene.current?.launch(fast);
+    play('start', fast ? { volume: 0.55, rate: 1.25 } : undefined);
 
     let b: LimboBet;
     try {
       b = await playLimbo(stake, t);
     } catch (err) {
+      if (!mountedRef.current) return;
       setShownBalance((v) => round2(v + stake));
       setAutoLeft(0);
       showToast(errorMessage(err));
+      await ready;
+      scene.current?.calm();
+      sounds.current?.fadeOut('start');
       busyRef.current = false;
       setBusy(false);
+      refreshWallet().catch(() => {}); // (the answer may have got lost after the bet was taken)
       return;
     }
+    await ready;
     if (!mountedRef.current) return;
 
     const result = Number(b.result);
     const payout = Number(b.payout);
-    const fast = turboRef.current;
-    // Longer climbs for bigger results, but never slow.
-    const dur = result <= 1 ? 120 : Math.min(fast ? 520 : 1300, (fast ? 180 : 380) + Math.log10(result) * (fast ? 110 : 300));
-    climbTo.current = result;
-    setClimbing(true);
-    await new Promise<void>((resolve) => Animated.timing(climb, { toValue: 1, duration: dur, easing: Easing.out(Easing.quad), useNativeDriver: false }).start(() => resolve()));
-    if (!mountedRef.current) return;
-    setClimbing(false);
-    setShownX(result);
+    if (result > 1) {
+      scene.current?.fly(fast);
+      if (!fast) play('launch');
+      await number.current?.climb(result, climbMs(result, fast), t, () => {
+        number.current?.pop();
+        play('special', fast ? { volume: 0.6 } : undefined);
+      });
+      if (!mountedRef.current) return;
+    }
+    number.current?.show(result, b.won ? 'win' : 'lose');
+    number.current?.pop();
+    sounds.current?.fadeOut('start', 120);
+    sounds.current?.fadeOut('launch', b.won ? 700 : 160);
     setLast({ result, won: b.won, target: t, payout });
     setRecent((r) => [...r, { id: b.id, v: result, won: b.won }].slice(-RECENT_MAX));
+    gain.setValue(0);
+    Animated.timing(gain, { toValue: 1, duration: 300, easing: Easing.out(Easing.back(1.6)), useNativeDriver: true }).start();
     if (b.won) {
-      play('big');
+      scene.current?.away(fast);
+      play(t >= BIG_WIN_X ? 'bigwin' : 'win');
       setShownBalance((v) => round2(v + payout));
-      burst.setValue(0);
-      Animated.timing(burst, { toValue: 1, duration: 800, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-      gain.setValue(0);
-      Animated.timing(gain, { toValue: 1, duration: 1100, useNativeDriver: true }).start();
     } else {
-      play('land');
-      shake.setValue(0);
-      Animated.timing(shake, { toValue: 1, duration: 360, easing: Easing.linear, useNativeDriver: true }).start();
+      scene.current?.burst(fast);
+      play('lose', fast ? { volume: 0.7 } : undefined);
     }
+    homeTimer.current = setTimeout(() => scene.current?.home(HOLD.move), b.won ? HOLD.won : HOLD.lost);
     refreshWallet().catch(() => {});
     busyRef.current = false;
     setBusy(false);
@@ -382,24 +249,23 @@ export default function LimboScreen() {
     if (autoRef.current > 0) {
       const next = autoRef.current - 1;
       setAutoLeft(next);
-      if (next > 0) autoTimer.current = setTimeout(() => mountedRef.current && doPlayRef.current(), fast ? 200 : 650);
+      if (next > 0) autoTimer.current = setTimeout(() => mountedRef.current && doPlayRef.current(), fast ? NEXT_ROUND.fast : NEXT_ROUND.normal);
     }
-  }, [burst, climb, gain, maxPayout, play, refreshWallet, shake, showToast]);
+  }, [gain, maxPayout, play, refreshWallet, showToast]);
   doPlayRef.current = doPlay;
 
   const startAuto = (n: number) => {
-    setAutoOpen(false);
+    setSheet(null);
     setAutoLeft(n);
     autoRef.current = n;
     doPlay();
   };
-
   const stopAuto = () => {
     setAutoLeft(0);
     if (autoTimer.current) clearTimeout(autoTimer.current);
   };
-
   const openPanel = (p: 'bets' | 'rules') => {
+    setSheet(null);
     setPanel(p);
     if (p === 'bets') {
       setHistory(null);
@@ -409,138 +275,87 @@ export default function LimboScreen() {
     }
   };
 
-  // ---------- layout ----------
-  const contentW = Math.min(W - 24, 460);
-  const headerH = insets.top + 50;
-  const compact = H < 760;
-  const ring = Math.min(contentW * (compact ? 0.62 : 0.72), compact ? 200 : 290);
-  const R = ring / 2 - 12;
-  const circ = 2 * Math.PI * R;
-  // Ring fills as the number climbs towards the target; full (and green) at the target.
-  const progress = last ? (last.won ? 1 : Math.min(0.999, Math.log(Math.max(1, last.result)) / Math.log(last.target))) : climbing || busy ? Math.min(1, Math.log(Math.max(1, shownX)) / Math.log(stateRef.current.target)) : 0;
-  const reached = shownX >= (last?.target ?? target);
-  const numColor = last ? (last.won ? WIN : LOSE) : reached && climbing ? WIN : INK;
-  const ringColor = last ? (last.won ? WIN : LOSE) : reached ? WIN : PINK;
-  const label = fmtX(shownX);
-  const numSize = Math.min(ring * 0.3, (ring * 1.55) / Math.max(4, label.length + 1));
-  const locked = busy || autoLeft > 0;
+  // ---------- sizes ----------
+  const small = H < 640;
+  const narrow = W < 350;
+  const headerH = insets.top + 46;
+  const stripH = 30;
+  const rowW = Math.min(W - 16, 460);
+  const size = small ? { chip: 28, bet: 46, act: 54, foot: 32, gap: 6 } : { chip: 32, bet: 54, act: 64, foot: 36, gap: 9 };
+  const panelH = insets.bottom + 10 + size.chip + size.bet + size.act + size.foot + size.gap * 3 + 6;
+  const sceneH = H - panelH + 14; // (it goes on a little behind the panel's round corners)
+  const top = headerH + stripH;
+  const numH = Math.round(Math.max(58, Math.min(92, H * 0.105)));
+  const room = sceneH - 14 - top - numH - 30 - 66;
+  const k = Math.max(0.42, Math.min(1.24, room / 264, W / 300));
+  const ground = Math.round(sceneH - 14 - 68 - 30 * k);
+  const inset = narrow ? 84 : 104;
+  const betBtn = Math.min(size.bet - 12, narrow ? 33 : 40);
 
   return (
-    <View style={styles.root}>
-      <GameBackdrop theme="violet-space" />
-      <Background w={W} h={H} />
+    <View ref={box} style={styles.root}>
+      <LimboScene ref={scene} width={W} height={sceneH} k={k} ground={ground} heart={top + 8 + numH / 2} top={top} />
 
-      <View style={[styles.header, { paddingTop: insets.top + 6, height: headerH }]}>
+      <View style={[styles.header, { paddingTop: insets.top, height: headerH }]}>
         <Pressable onPress={withTapSound(() => navigation.goBack())} style={styles.headBtn} hitSlop={8} accessibilityLabel="Back">
-          <MaterialCommunityIcons name="chevron-left" size={26} color={PINK} />
+          <MaterialCommunityIcons name="chevron-left" size={27} color={GOLD} />
         </Pressable>
-        <View style={styles.headBalance}>
-          <MaterialCommunityIcons name="wallet" size={16} color={PINK} />
-          <Text style={styles.headBalanceText} numberOfLines={1}>
-            ₹{shownBalance.toFixed(2)}
-          </Text>
-        </View>
+        <Image source={LOGO} style={{ width: narrow ? 104 : 124, height: narrow ? 30 : 36 }} resizeMode="contain" fadeDuration={0} accessibilityLabel="Limbo" />
         <View style={{ flex: 1 }} />
-        <Pressable onPress={withTapSound(toggleSound)} style={styles.headBtn} hitSlop={6} accessibilityLabel="Sound">
-          <MaterialCommunityIcons name={soundOn ? 'volume-high' : 'volume-off'} size={20} color={PINK} />
-        </Pressable>
-        <Pressable onPress={withTapSound(() => openPanel('bets'))} style={styles.headBtn} hitSlop={6} accessibilityLabel="My bets">
-          <MaterialCommunityIcons name="history" size={20} color={PINK} />
-        </Pressable>
-        <Pressable onPress={withTapSound(() => openPanel('rules'))} style={styles.headBtn} hitSlop={6} accessibilityLabel="Rules">
-          <MaterialCommunityIcons name="information-variant" size={22} color={PINK} />
+        <Pressable onPress={withTapSound(() => (navigation as any).navigate('Deposit'))} accessibilityRole="button" accessibilityLabel="Deposit">
+          <Glass style={styles.deposit}>
+            <MaterialCommunityIcons name="wallet-plus" size={17} color={GOLD} />
+            <Text style={styles.depositText}>Deposit</Text>
+          </Glass>
         </Pressable>
       </View>
 
-      <View style={[styles.body, { paddingTop: headerH + 2, paddingBottom: insets.bottom + 12, width: contentW, alignSelf: 'center' }]}>
-        <View style={{ alignItems: 'center' }} pointerEvents="none">
-          <Logo width={Math.min(contentW * 0.72, 280)} />
-        </View>
-
+      <View style={[styles.strip, { top: headerH, width: rowW, left: (W - rowW) / 2, height: stripH - 3 }]}>
         <View style={styles.recentRow}>
           {recent.length === 0 ? (
-            <Text style={styles.recentEmpty}>Your recent results show here</Text>
+            <Text style={styles.recentEmpty} numberOfLines={1}>
+              Your recent results show here
+            </Text>
           ) : (
-            recent.slice(-(compact ? 6 : 7)).map((r, i, arr) => (
-              <View key={r.id} style={[styles.recentPill, { backgroundColor: r.won ? 'rgba(53,245,160,0.15)' : 'rgba(255,255,255,0.06)', borderColor: r.won ? WIN : 'rgba(255,255,255,0.14)' }, i === arr.length - 1 && styles.recentPillNew]}>
-                <Text style={[styles.recentText, { color: r.won ? WIN : 'rgba(245,238,255,0.75)' }]}>{fmtX(r.v)}x</Text>
-              </View>
-            ))
+            recent
+              .slice(-12)
+              .reverse()
+              .map((r, i) => (
+                <View key={r.id} style={[styles.recentPill, r.won && styles.recentWon, i === 0 && styles.recentNew]}>
+                  <Text style={[styles.recentText, { color: r.won ? WIN : 'rgba(226,236,255,0.82)' }]}>{fmtX(r.v)}x</Text>
+                </View>
+              ))
           )}
         </View>
+        <Pressable onPress={withTapSound(() => openPanel('bets'))} style={styles.historyBtn} hitSlop={6} accessibilityRole="button" accessibilityLabel="History">
+          <MaterialCommunityIcons name="history" size={17} color={INK} />
+        </Pressable>
+      </View>
 
-        {/* Stage: orbit ring with the climbing multiplier */}
-        <View style={styles.stage}>
+      <View style={{ position: 'absolute', top: top + 8, left: 0, right: 0, alignItems: 'center' }} pointerEvents="none">
+        <LimboNumber ref={number} height={numH} maxWidth={Math.min(W - 24, 470)} />
+        {last ? (
           <Animated.View
-            style={{
-              width: ring,
-              height: ring,
-              alignItems: 'center',
-              justifyContent: 'center',
-              transform: [{ translateX: shake.interpolate({ inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1], outputRange: [0, -8, 7, -5, 3, 0] }) }],
-            }}
+            style={[
+              styles.plate,
+              last.won ? styles.plateWon : styles.plateLost,
+              { opacity: gain.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1], extrapolate: 'clamp' }), transform: [{ scale: gain }] },
+            ]}
           >
-            {last?.won && (
-              <Animated.View pointerEvents="none" style={{ position: 'absolute', opacity: burst.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.9, 0] }), transform: [{ scale: burst.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1.5] }) }] }}>
-                <Svg width={ring} height={ring} viewBox="0 0 100 100">
-                  {Array.from({ length: 16 }, (_, i) => {
-                    const a = (i / 16) * Math.PI * 2;
-                    return <Line key={i} x1={50 + Math.cos(a) * 36} y1={50 + Math.sin(a) * 36} x2={50 + Math.cos(a) * 49} y2={50 + Math.sin(a) * 49} stroke={WIN} strokeWidth={2} strokeLinecap="round" />;
-                  })}
-                </Svg>
-              </Animated.View>
-            )}
-            <Svg width={ring} height={ring} style={StyleSheet.absoluteFill}>
-              <Defs>
-                <RadialGradient id="lCore" cx="50%" cy="45%" r="55%">
-                  <Stop offset="0" stopColor="#3B0F6B" stopOpacity={0.95} />
-                  <Stop offset="1" stopColor="#0E0424" stopOpacity={0.95} />
-                </RadialGradient>
-              </Defs>
-              <Circle cx={ring / 2} cy={ring / 2} r={R + 9} fill="none" stroke={VIOLET} strokeOpacity={0.18} strokeWidth={1} strokeDasharray="2 6" />
-              <Circle cx={ring / 2} cy={ring / 2} r={R - 8} fill="url(#lCore)" />
-              <Circle cx={ring / 2} cy={ring / 2} r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={9} />
-              {progress > 0.005 && (
-                <G rotation={-90} origin={`${ring / 2}, ${ring / 2}`}>
-                  <Circle cx={ring / 2} cy={ring / 2} r={R} fill="none" stroke={ringColor} strokeWidth={9} strokeLinecap="round" strokeDasharray={`${circ * progress} ${circ}`} />
-                </G>
-              )}
-            </Svg>
-            <Animated.View style={{ position: 'absolute', width: ring, height: ring, transform: [{ rotate: rocketSpin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }} pointerEvents="none">
-              <View style={{ position: 'absolute', left: ring / 2 - 13, top: -6, transform: [{ rotate: '90deg' }] }}>
-                <Rocket size={26} />
-              </View>
-            </Animated.View>
-            <Text style={[styles.bigX, { color: numColor, fontSize: numSize }]} numberOfLines={1}>
-              {label}
-              <Text style={{ fontSize: numSize * 0.6 }}>x</Text>
+            <Text style={[styles.plateText, { color: last.won ? '#07351C' : '#FFE3E3' }]} numberOfLines={1} testID="limbo-result">
+              {last.won ? `+${money(last.payout)}` : `TARGET ${fmtX(last.target)}x`}
             </Text>
-            <Text style={styles.stageSub}>{last ? (last.won ? `WON ₹${last.payout.toFixed(2)}` : `TARGET ${fmtX(last.target)}x`) : busy ? 'LAUNCHING' : `TARGET ${fmtX(target)}x`}</Text>
-            {last?.won && (
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  styles.gainPill,
-                  {
-                    opacity: gain.interpolate({ inputRange: [0, 0.1, 0.8, 1], outputRange: [0, 1, 1, 0] }),
-                    transform: [{ translateY: gain.interpolate({ inputRange: [0, 1], outputRange: [8, -4] }) }],
-                  },
-                ]}
-              >
-                <Text style={styles.gainText}>+₹{last.payout.toFixed(2)}</Text>
-              </Animated.View>
-            )}
           </Animated.View>
-        </View>
+        ) : null}
+      </View>
 
-        {/* Target & chance */}
-        <View style={styles.stats}>
-          <View style={[styles.statCard, { flex: 1.35 }]}>
-            <Text style={styles.statLabel}>TARGET MULTIPLIER</Text>
-            <View style={styles.statInputRow}>
-              <Pressable onPress={() => stepTarget(-1)} style={[styles.stepBtn, locked && styles.dim]} hitSlop={4} accessibilityLabel="Lower target">
-                <MaterialCommunityIcons name="minus" size={16} color="#2A0636" />
-              </Pressable>
+      {/* the target stands at the foot of the scene */}
+      <View style={[styles.targetWrap, { bottom: Math.max(panelH + 6, covered + 8) }]} pointerEvents="box-none">
+        <Glass style={styles.targetBar} colors={['rgba(16,36,96,0.82)', 'rgba(8,18,56,0.9)']}>
+          <RoundButton size={38} icon="minus" label="Lower target" dim={locked} onPress={withTapSound(() => stepTarget(-1))} slop={5} />
+          <View style={[styles.inset, { width: inset }]}>
+            <Text style={styles.insetLabel}>TARGET</Text>
+            <View style={styles.inputRow}>
               <TextInput
                 value={targetText ?? target.toFixed(2)}
                 onChangeText={setTargetText}
@@ -550,21 +365,18 @@ export default function LimboScreen() {
                 onBlur={() => targetText !== null && commitTarget(targetText)}
                 keyboardType="decimal-pad"
                 editable={!locked}
-                style={styles.statInput}
+                style={[styles.input, { width: inset - 24 }]}
                 selectTextOnFocus
                 accessibilityLabel="Target multiplier"
               />
-              <Text style={styles.statUnit}>x</Text>
-              <Pressable onPress={() => stepTarget(1)} style={[styles.stepBtn, locked && styles.dim]} hitSlop={4} accessibilityLabel="Raise target">
-                <MaterialCommunityIcons name="plus" size={16} color="#2A0636" />
-              </Pressable>
+              <Text style={styles.unit}>x</Text>
             </View>
           </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statLabel}>WIN CHANCE</Text>
-            <View style={styles.statInputRow}>
+          <View style={[styles.inset, { width: inset }]}>
+            <Text style={styles.insetLabel}>WIN CHANCE</Text>
+            <View style={styles.inputRow}>
               <TextInput
-                value={chanceText ?? chance.toFixed(4)}
+                value={chanceText ?? chance.toFixed(chance < 1 ? 4 : 2)}
                 onChangeText={setChanceText}
                 onFocus={() => setChanceText(chance.toFixed(4))}
                 onEndEditing={(e) => commitChance(e.nativeEvent.text)}
@@ -572,252 +384,208 @@ export default function LimboScreen() {
                 onBlur={() => chanceText !== null && commitChance(chanceText)}
                 keyboardType="decimal-pad"
                 editable={!locked}
-                style={styles.statInput}
+                style={[styles.input, { width: inset - 26, color: SKY }]}
                 selectTextOnFocus
                 accessibilityLabel="Win chance"
               />
-              <Text style={styles.statUnit}>%</Text>
+              <Text style={styles.unit}>%</Text>
             </View>
           </View>
-        </View>
+          <RoundButton size={38} icon="plus" label="Raise target" dim={locked} onPress={withTapSound(() => stepTarget(1))} slop={5} />
+        </Glass>
+      </View>
 
-        <View style={styles.quickRow}>
+      <LinearGradient colors={['#1A3276', '#0D1A48', '#070E2B']} locations={[0, 0.5, 1]} style={[styles.panel, { height: panelH, paddingBottom: insets.bottom }]}>
+        <View style={[styles.row, { width: rowW, height: size.chip, gap: narrow ? 5 : 7 }]}>
           {QUICK_TARGETS.map((q) => (
-            <Pressable key={q} onPress={() => !locked && setTarget(clampTarget(q))} style={[styles.quick, target === q && styles.quickOn, locked && styles.dim]}>
-              <Text style={[styles.quickText, target === q && styles.quickTextOn]}>{q}x</Text>
+            <Pressable
+              key={q}
+              onPress={withTapSound(() => !locked && setTarget(clampTarget(q)))}
+              style={[styles.quick, target === q && styles.quickOn, locked && styles.dim]}
+              accessibilityRole="button"
+              accessibilityLabel={`Target ${q}x`}
+              accessibilityState={{ selected: target === q }}
+            >
+              <Text style={[styles.quickText, target === q && { color: '#2A1600' }]}>{q}x</Text>
             </Pressable>
           ))}
         </View>
 
-        <View style={styles.betRow}>
-          <View style={styles.betBox}>
-            <Pressable onPress={() => changeBet(-1)} style={[styles.betBtn, locked && styles.dim]} hitSlop={6} accessibilityLabel="Lower bet">
-              <MaterialCommunityIcons name="minus" size={20} color="#2A0636" />
-            </Pressable>
-            <View style={styles.betValueBox}>
-              <Text style={styles.betLabel}>BET</Text>
-              <Text style={styles.betValue}>₹{bet}</Text>
-            </View>
-            <Pressable onPress={() => changeBet(1)} style={[styles.betBtn, locked && styles.dim]} hitSlop={6} accessibilityLabel="Raise bet">
-              <MaterialCommunityIcons name="plus" size={20} color="#2A0636" />
-            </Pressable>
-          </View>
-          <Pressable onPress={() => scaleBet(0.5)} style={[styles.chip, locked && styles.dim]} accessibilityLabel="Half bet">
-            <Text style={styles.chipText}>½</Text>
+        <Glass style={[styles.betPill, { width: rowW, height: size.bet, borderRadius: size.bet / 2, marginTop: size.gap }]}>
+          <Pressable onPress={withTapSound(() => !locked && setSheet('bet'))} style={[styles.betBox, { height: size.bet - 12 }]} accessibilityRole="button" accessibilityLabel="Choose the bet">
+            <Text style={styles.insetLabel}>BET</Text>
+            <Text style={styles.betValue} numberOfLines={1} adjustsFontSizeToFit testID="limbo-bet">
+              ₹{bet.toLocaleString('en-IN')}
+            </Text>
           </Pressable>
-          <Pressable onPress={() => scaleBet(2)} style={[styles.chip, locked && styles.dim]} accessibilityLabel="Double bet">
-            <Text style={styles.chipText}>2×</Text>
-          </Pressable>
-        </View>
-        <View style={styles.profitRow}>
-          <Text style={styles.profitLabel}>WIN AMOUNT</Text>
-          <Text style={[styles.profitValue, overCap && { color: LOSE }]}>{overCap ? `Max win ${winLimit(maxPayout)}` : `₹${winAmount.toFixed(2)}`}</Text>
-        </View>
+          <RoundButton size={betBtn} text="½" label="Half bet" dim={locked} onPress={withTapSound(() => scaleBet(0.5))} />
+          <RoundButton size={betBtn} icon="minus" label="Lower bet" dim={locked} onPress={withTapSound(() => changeBet(-1))} />
+          <RoundButton size={betBtn} coins label="Bet amounts" dim={locked} onPress={withTapSound(() => !locked && setSheet('bet'))} />
+          <RoundButton size={betBtn} icon="plus" label="Raise bet" dim={locked} onPress={withTapSound(() => changeBet(1))} />
+          <RoundButton size={betBtn} text="2×" label="Double bet" dim={locked} onPress={withTapSound(() => scaleBet(2))} />
+        </Glass>
 
-        <View style={styles.actions}>
-          <Pressable
-            onPress={() => {
+        <View style={[styles.row, { width: rowW, height: size.act, marginTop: size.gap, gap: narrow ? 7 : 10 }]}>
+          <RoundButton
+            size={size.act - 4}
+            icon={autoLeft > 0 ? 'stop' : 'autorenew'}
+            word="AUTO"
+            label="Auto bet"
+            toggle
+            on={autoLeft > 0}
+            dim={busy && autoLeft === 0}
+            onPress={withTapSound(() => {
               if (autoLeft > 0) stopAuto();
-              else doPlay();
-            }}
+              else if (!busy) {
+                settleTyped();
+                setSheet('auto');
+              }
+            })}
+          />
+          <BetButton
+            height={size.act}
+            stop={autoLeft > 0}
+            dim={busy && autoLeft === 0}
             disabled={busy && autoLeft === 0}
-            style={({ pressed }) => [styles.playBtn, pressed && { transform: [{ scale: 0.97 }] }]}
-            accessibilityLabel={autoLeft > 0 ? 'Stop auto bet' : 'Bet'}
-          >
-            <LinearGradient colors={autoLeft > 0 ? ['#FF7A8A', '#B3102F'] : busy ? ['#D8A6F5', '#7C3AED'] : ['#FFB3EE', '#FF5FD2', '#7C3AED']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.playInner}>
-              {autoLeft > 0 ? (
-                <Text style={styles.playText}>STOP · {autoLeft}</Text>
-              ) : (
-                <>
-                  <MaterialCommunityIcons name="rocket-launch" size={22} color="#FFFFFF" />
-                  <Text style={styles.playText}>{busy ? 'LAUNCHING' : 'BET'}</Text>
-                </>
-              )}
-            </LinearGradient>
-          </Pressable>
-          <View style={styles.sideBtns}>
-            <Pressable onPress={() => (autoLeft > 0 ? stopAuto() : setAutoOpen((o) => !o))} style={[styles.sideBtn, autoLeft > 0 && styles.sideBtnOn]} accessibilityLabel="Auto bet">
-              <MaterialCommunityIcons name="autorenew" size={16} color={autoLeft > 0 ? '#2A0636' : PINK} />
-              <Text style={[styles.sideBtnText, autoLeft > 0 && { color: '#2A0636' }]}>AUTO</Text>
-            </Pressable>
-            <Pressable onPress={() => setTurbo((t) => !t)} style={[styles.sideBtn, turbo && styles.sideBtnOn]} accessibilityLabel="Turbo">
-              <MaterialCommunityIcons name="lightning-bolt" size={16} color={turbo ? '#2A0636' : PINK} />
-              <Text style={[styles.sideBtnText, turbo && { color: '#2A0636' }]}>TURBO</Text>
-            </Pressable>
-          </View>
+            title={autoLeft > 0 ? `STOP · ${autoLeft}` : busy ? 'LAUNCHING' : 'BET'}
+            icon={locked ? undefined : 'play'}
+            sub={autoLeft > 0 ? 'auto bets left' : overCap ? `Max win ${winLimit(maxPayout)}` : `WIN ${money(winAmount)}`}
+            warn={overCap}
+            label={autoLeft > 0 ? 'Stop auto bet' : 'Bet'}
+            onPress={() => {
+              if (autoLeft > 0) return withTapSound(stopAuto)();
+              settleTyped();
+              doPlay();
+            }}
+          />
+          <RoundButton size={size.act - 4} icon="lightning-bolt" word="TURBO" label="Turbo" toggle on={turbo} onPress={withTapSound(() => setTurbo((t) => !t))} />
         </View>
-      </View>
 
-      {autoOpen && (
-        <View style={[styles.autoPop, { bottom: insets.bottom + 92, right: (W - contentW) / 2 }]}>
-          <Text style={styles.autoPopTitle}>AUTO BET</Text>
-          <View style={styles.autoGrid}>
-            {AUTO_OPTIONS.map((n) => (
-              <Pressable key={n} onPress={() => startAuto(n)} style={styles.autoOpt}>
-                <Text style={styles.autoOptText}>{n}</Text>
-              </Pressable>
-            ))}
+        <View style={[styles.row, { width: rowW, height: size.foot, marginTop: size.gap }]}>
+          <RoundButton size={size.foot - 2} text="?" label="Help" on onPress={withTapSound(() => openPanel('rules'))} slop={6} />
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            <MaterialCommunityIcons name="wallet" size={16} color={GOLD} />
+            <Text style={styles.balance} numberOfLines={1} testID="limbo-balance">
+              {money(shownBalance)}
+            </Text>
           </View>
+          <RoundButton size={size.foot - 2} icon="menu" label="Menu" onPress={withTapSound(() => setSheet('menu'))} slop={6} />
         </View>
-      )}
+      </LinearGradient>
 
-      {panel && (
-        <Pressable style={styles.scrim} onPress={() => setPanel(null)}>
-          <Pressable style={[styles.sheet, { maxHeight: H * 0.84, width: Math.min(W - 24, 470) }]} onPress={() => {}}>
-            <View style={styles.tabs}>
-              {(
-                [
-                  ['bets', 'MY BETS'],
-                  ['rules', 'RULES'],
-                ] as const
-              ).map(([id, label]) => (
-                <Pressable key={id} onPress={withTapSound(() => openPanel(id))} style={[styles.tab, panel === id && styles.tabOn]}>
-                  <Text style={[styles.tabText, panel === id && styles.tabTextOn]}>{label}</Text>
-                </Pressable>
-              ))}
-              <View style={{ flex: 1 }} />
-              <Pressable onPress={withPopupSound(() => setPanel(null))} hitSlop={10} style={{ padding: 6 }} accessibilityLabel="Close">
-                <MaterialCommunityIcons name="close" size={20} color={PINK} />
-              </Pressable>
-            </View>
-            <ScrollView nestedScrollEnabled contentContainerStyle={{ padding: 14 }}>{panel === 'bets' ? <History bets={history} /> : <Rules config={config} />}</ScrollView>
-          </Pressable>
-        </Pressable>
-      )}
+      <PickSheet visible={sheet === 'auto'} title="AUTO BET" options={AUTO_OPTIONS} show={(n) => `${n}`} onPick={startAuto} onClose={() => setSheet(null)} />
+      <PickSheet
+        visible={sheet === 'bet'}
+        title="BET"
+        options={betLevels}
+        chosen={bet}
+        show={(n) => `₹${n}`}
+        onPick={(n) => {
+          setBet(n);
+          setSheet(null);
+        }}
+        onClose={() => setSheet(null)}
+      />
+      <MenuSheet visible={sheet === 'menu'} soundOn={soundOn} onSound={setSoundEnabled} onBets={() => openPanel('bets')} onRules={() => openPanel('rules')} onClose={() => setSheet(null)} />
+      <InfoSheet panel={panel} onPanel={openPanel} config={config} history={history} onClose={() => setPanel(null)} />
 
-      {toast && (
+      {toast ? (
         <View style={styles.toast} pointerEvents="none">
           <Text style={styles.toastText}>{toast}</Text>
         </View>
-      )}
-    </View>
-  );
-}
-
-function Rules({ config }: { config: LimboConfig | null }) {
-  const rtp = config?.rtpPercent ?? 90;
-  return (
-    <View>
-      <Text style={styles.ruleHead}>How to play</Text>
-      <Text style={styles.ruleLine}>Set a target multiplier and your bet, then tap BET. A result multiplier climbs from 1.00x and stops at a random point. If it reaches your target or goes past it, you win bet × target.</Text>
-      <Text style={styles.ruleHead}>Target & win chance</Text>
-      <Text style={styles.ruleLine}>The higher the target, the lower the chance: win chance = {rtp} ÷ target. You can type a target or a win chance, or use the quick buttons.</Text>
-      <View style={styles.exampleBox}>
-        {[1.5, 2, 10, 100].map((t) => (
-          <View key={t} style={styles.exampleRow}>
-            <Text style={styles.exampleText}>{t}x target</Text>
-            <Text style={[styles.exampleText, { color: PINK }]}>{(rtp / t).toFixed(2)}% chance</Text>
-          </View>
-        ))}
-      </View>
-      <Text style={styles.ruleHead}>Game info</Text>
-      <Text style={styles.ruleLine}>
-        Return to player {rtp}%. Target {config?.minTarget ?? 1.01}x – {config?.maxTarget ?? 10000}x. Bet ₹{config?.minStake ?? 1} – ₹{config?.maxStake ?? 100000}. Max win per bet {winLimit(config?.maxPayout)}.
-      </Text>
-      <Text style={styles.ruleLine}>Every result is drawn from your provably-fair seeds (Settings → Provably Fair).</Text>
-    </View>
-  );
-}
-
-function History({ bets }: { bets: LimboBet[] | null }) {
-  if (bets === null) return <Text style={styles.ruleLine}>Loading…</Text>;
-  if (bets.length === 0) return <Text style={styles.ruleLine}>No bets yet.</Text>;
-  return (
-    <View style={{ gap: 8 }}>
-      {bets.map((b) => {
-        const payout = Number(b.payout);
-        const stake = Number(b.stake);
-        return (
-          <View key={b.id} style={styles.histRow}>
-            <View style={[styles.histChip, { borderColor: b.won ? WIN : LOSE }]}>
-              <Text style={[styles.histChipText, { color: b.won ? WIN : LOSE }]}>{fmtX(Number(b.result))}x</Text>
-            </View>
-            <View style={{ flex: 1, marginLeft: 10 }}>
-              <Text style={styles.histMain}>Target {fmtX(Number(b.target))}x</Text>
-              <Text style={styles.histSub}>
-                ₹{stake.toFixed(2)} · {new Date(b.createdAt).toLocaleString()}
-              </Text>
-            </View>
-            <Text style={[styles.histPay, { color: b.won ? WIN : 'rgba(245,238,255,0.5)' }]}>{b.won ? `+₹${payout.toFixed(2)}` : `-₹${stake.toFixed(2)}`}</Text>
-          </View>
-        );
-      })}
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#040111' },
-  dim: { opacity: 0.4 },
-  header: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6, zIndex: 2 },
-  headBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(30,8,52,0.9)', borderWidth: 1, borderColor: 'rgba(255,95,210,0.45)' },
-  headBalance: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 17, backgroundColor: 'rgba(30,8,52,0.92)', borderWidth: 1.2, borderColor: PINK },
-  headBalanceText: { color: INK, fontWeight: '900', fontSize: 14 },
-  body: { flex: 1 },
-  recentRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, height: 30, marginTop: 4, marginBottom: 6 },
-  recentEmpty: { color: 'rgba(245,238,255,0.4)', fontSize: 12, fontWeight: '700' },
-  recentPill: { paddingHorizontal: 8, height: 26, borderRadius: 13, justifyContent: 'center', borderWidth: 1 },
-  recentPillNew: { transform: [{ scale: 1.08 }] },
-  recentText: { fontWeight: '900', fontSize: 12 },
-  stage: { flex: 1, minHeight: 170, alignItems: 'center', justifyContent: 'center' },
-  bigX: { fontWeight: '900', fontVariant: ['tabular-nums'], textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 10, textShadowOffset: { width: 0, height: 2 } },
-  stageSub: { color: 'rgba(245,238,255,0.75)', fontWeight: '900', fontSize: 12, letterSpacing: 2, marginTop: 2 },
-  gainPill: { position: 'absolute', top: -40, alignSelf: 'center', paddingHorizontal: 14, paddingVertical: 4, borderRadius: 14, backgroundColor: 'rgba(3,40,26,0.9)', borderWidth: 1.5, borderColor: WIN },
-  gainText: { color: WIN, fontWeight: '900', fontSize: 16 },
-  stats: { flexDirection: 'row', gap: 8, marginTop: 6 },
-  statCard: { flex: 1, height: 60, borderRadius: 14, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: 'rgba(20,6,40,0.9)', borderWidth: 1, borderColor: 'rgba(255,95,210,0.3)' },
-  statLabel: { color: 'rgba(245,238,255,0.55)', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-  statInputRow: { flexDirection: 'row', alignItems: 'center', marginTop: 3, gap: 4 },
-  statInput: { flex: 1, color: INK, fontSize: 17, fontWeight: '900', padding: 0, minWidth: 0, textAlign: 'left' },
-  statUnit: { color: PINK, fontWeight: '900', fontSize: 14 },
-  stepBtn: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: PINK },
-  quickRow: { flexDirection: 'row', gap: 6, marginTop: 8 },
-  quick: { flex: 1, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(20,6,40,0.9)', borderWidth: 1, borderColor: 'rgba(255,95,210,0.3)' },
-  quickOn: { backgroundColor: PINK, borderColor: '#FFD1F3' },
-  quickText: { color: INK, fontWeight: '900', fontSize: 12 },
-  quickTextOn: { color: '#2A0636' },
-  betRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  betBox: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6, borderRadius: 16, backgroundColor: 'rgba(20,6,40,0.92)', borderWidth: 1.2, borderColor: 'rgba(255,95,210,0.45)' },
-  betBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: PINK },
-  betValueBox: { flex: 1, alignItems: 'center' },
-  betLabel: { color: 'rgba(245,238,255,0.55)', fontSize: 9.5, fontWeight: '900', letterSpacing: 1.5 },
-  betValue: { color: INK, fontSize: 18, fontWeight: '900' },
-  chip: { width: 50, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(20,6,40,0.92)', borderWidth: 1.2, borderColor: 'rgba(255,95,210,0.45)' },
-  chipText: { color: PINK, fontWeight: '900', fontSize: 16 },
-  profitRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 6, marginTop: 8 },
-  profitLabel: { color: 'rgba(245,238,255,0.5)', fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
-  profitValue: { color: WIN, fontSize: 15, fontWeight: '900' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
-  playBtn: { flex: 1, height: 64, borderRadius: 20, overflow: 'hidden', shadowColor: PINK, shadowOpacity: 0.6, shadowRadius: 14, elevation: 8 },
-  playInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 20, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
-  playText: { color: '#FFFFFF', fontSize: 22, fontWeight: '900', letterSpacing: 3, textShadowColor: 'rgba(60,0,80,0.6)', textShadowRadius: 6 },
-  sideBtns: { gap: 8 },
-  sideBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, width: 84, height: 28, borderRadius: 10, justifyContent: 'center', backgroundColor: 'rgba(20,6,40,0.92)', borderWidth: 1.2, borderColor: 'rgba(255,95,210,0.45)' },
-  sideBtnOn: { backgroundColor: PINK, borderColor: '#FFD1F3' },
-  sideBtnText: { color: PINK, fontWeight: '900', fontSize: 11, letterSpacing: 1 },
-  autoPop: { position: 'absolute', padding: 12, borderRadius: 14, backgroundColor: '#1E0838', borderWidth: 1.5, borderColor: PINK },
-  autoPopTitle: { color: PINK, fontWeight: '900', fontSize: 11, letterSpacing: 2, textAlign: 'center', marginBottom: 8 },
-  autoGrid: { flexDirection: 'row', gap: 8 },
-  autoOpt: { width: 46, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,95,210,0.12)', borderWidth: 1, borderColor: 'rgba(255,95,210,0.5)' },
-  autoOptText: { color: '#FFFFFF', fontWeight: '900', fontSize: 14 },
-  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
-  sheet: { borderRadius: 18, backgroundColor: '#150530', borderWidth: 1.5, borderColor: PINK, overflow: 'hidden' },
-  tabs: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingTop: 10, gap: 6, borderBottomWidth: 1, borderBottomColor: 'rgba(255,95,210,0.25)' },
-  tab: { paddingHorizontal: 12, paddingVertical: 7, borderTopLeftRadius: 10, borderTopRightRadius: 10 },
-  tabOn: { backgroundColor: 'rgba(255,95,210,0.12)', borderBottomWidth: 2, borderBottomColor: PINK },
-  tabText: { color: 'rgba(245,238,255,0.55)', fontWeight: '900', fontSize: 12, letterSpacing: 1.2 },
-  tabTextOn: { color: PINK },
-  ruleHead: { color: PINK, fontWeight: '900', fontSize: 13, letterSpacing: 1, marginTop: 12, marginBottom: 6 },
-  ruleLine: { color: 'rgba(245,238,255,0.85)', fontSize: 12.5, lineHeight: 19, fontWeight: '600', marginTop: 4 },
-  exampleBox: { marginTop: 8, borderRadius: 12, padding: 10, backgroundColor: 'rgba(255,95,210,0.06)', borderWidth: 1, borderColor: 'rgba(255,95,210,0.2)', gap: 6 },
-  exampleRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  exampleText: { color: INK, fontWeight: '800', fontSize: 13 },
-  histRow: { flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: 1, borderColor: 'rgba(255,95,210,0.15)' },
-  histChip: { minWidth: 70, paddingHorizontal: 6, height: 30, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  histChipText: { fontWeight: '900', fontSize: 14 },
-  histMain: { color: INK, fontWeight: '800', fontSize: 13 },
-  histSub: { color: 'rgba(245,238,255,0.5)', fontSize: 11, marginTop: 2 },
-  histPay: { fontWeight: '900', fontSize: 14 },
-  toast: { position: 'absolute', alignSelf: 'center', top: '45%', paddingHorizontal: 18, paddingVertical: 10, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.85)', borderWidth: 1, borderColor: VIOLET, maxWidth: '86%' },
+  root: { flex: 1, backgroundColor: '#070E2B' },
+  dim: { opacity: 0.45 },
+  header: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 4, backgroundColor: 'rgba(5,10,32,0.55)' },
+  headBtn: { width: 34, height: 36, alignItems: 'center', justifyContent: 'center' },
+  deposit: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, paddingHorizontal: 12, borderRadius: 16 },
+  depositText: { color: GOLD, fontWeight: '800', fontSize: 13 },
+  strip: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+    paddingLeft: 5,
+    paddingRight: 2,
+    borderRadius: 14,
+    backgroundColor: 'rgba(6,14,44,0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(132,176,255,0.22)',
+  },
+  recentRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden' },
+  recentEmpty: { color: MUTED, fontSize: 11, fontWeight: '700', marginLeft: 6 },
+  recentPill: { paddingHorizontal: 8, height: 20, borderRadius: 10, justifyContent: 'center', backgroundColor: 'rgba(110,146,226,0.2)' },
+  recentWon: { backgroundColor: 'rgba(60,240,145,0.17)' },
+  recentNew: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)' },
+  recentText: { fontWeight: '900', fontSize: 11 },
+  historyBtn: { width: 34, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2A4BA8', borderWidth: 1, borderColor: EDGE },
+  plate: { marginTop: 2, height: 27, paddingHorizontal: 15, borderRadius: 14, justifyContent: 'center', borderWidth: 1.2 },
+  plateWon: { backgroundColor: '#4DF29B', borderColor: '#E4FFE9' },
+  plateLost: { backgroundColor: 'rgba(120,10,32,0.86)', borderColor: LOSE },
+  plateText: { fontWeight: '900', fontSize: 15, letterSpacing: 0.3 },
+  targetWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  targetBar: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 50, paddingHorizontal: 6, borderRadius: 25 },
+  inset: {
+    height: 40,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(3,8,30,0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.5)',
+    borderBottomColor: 'rgba(132,176,255,0.3)',
+  },
+  insetLabel: { color: MUTED, fontSize: 8.5, fontWeight: '900', letterSpacing: 1.1 },
+  inputRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  input: { color: INK, fontSize: 16, fontWeight: '900', padding: 0, minWidth: 0, height: 21, textAlign: 'center' },
+  unit: { color: GOLD, fontWeight: '900', fontSize: 13 },
+  panel: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    paddingTop: 10,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderTopWidth: 1.5,
+    borderTopColor: 'rgba(255,214,107,0.6)',
+  },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  quick: { flex: 1, height: '100%', borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(60,104,214,0.3)', borderWidth: 1, borderColor: EDGE },
+  quickOn: { backgroundColor: GOLD, borderColor: '#FFF3C4' },
+  quickText: { color: INK, fontWeight: '900', fontSize: 12.5 },
+  betPill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6 },
+  betBox: {
+    flex: 1,
+    marginRight: 6,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(3,8,30,0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(0,0,0,0.5)',
+    borderBottomColor: 'rgba(132,176,255,0.3)',
+  },
+  betValue: { color: '#FFFFFF', fontSize: 18, fontWeight: '900', marginTop: -1 },
+  balance: { color: INK, fontWeight: '900', fontSize: 16 },
+  toast: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: '42%',
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    borderRadius: 20,
+    backgroundColor: 'rgba(3,8,26,0.94)',
+    borderWidth: 1.2,
+    borderColor: GOLD,
+    maxWidth: '86%',
+  },
   toastText: { color: INK, fontSize: 14, fontWeight: '700', textAlign: 'center' },
 });

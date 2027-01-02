@@ -122,7 +122,7 @@ export const GAMES: GameDef[] = [
   screen('gatesofzeus', 'GatesOfZeus', '/gates-of-zeus'),
   screen('hilo', 'Hilo', '/hilo', { tick: 'step', land: 'lose' }),
   screen('keno', 'Keno', '/keno'),
-  screen('limbo', 'Limbo', '/limbo', { tick: 'start', land: 'land' }),
+  screen('limbo', 'Limbo', '/limbo'),
   screen('redbutton', 'RedButton', '/red-button'),
   screen('teenpatticlub', 'TeenPattiClub', '/teen-patti-club'),
   screen('jaguartemple', 'JaguarTemple', '/jaguar-temple'),

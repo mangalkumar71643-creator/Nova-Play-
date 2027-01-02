@@ -8,7 +8,6 @@ import { BaccaratTileArt } from '../screens/BaccaratScreen';
 import { SlotTileArt } from '../screens/SlotScreen';
 import { AcesTileArt } from '../screens/AcesScreen';
 import { DiceTileArt } from '../screens/DiceScreen';
-import { LimboTileArt } from '../screens/LimboScreen';
 import { BlackjackTileArt } from '../screens/BlackjackScreen';
 import { KenoTileArt } from '../screens/KenoScreen';
 import { HiloTileArt } from '../screens/HiloScreen';
@@ -631,27 +630,6 @@ function builtInTile(id: GameId, navigation: ReturnType<typeof useNavigation>) {
         >
           <DiceTileArt size={GAME_ICON_SIZE} />
           <Text style={{ color: '#E9FBFF', fontSize: 22, fontWeight: '900', letterSpacing: 6, fontFamily: 'serif', textShadowColor: '#0E7490', textShadowRadius: 8 }}>DICE</Text>
-        </TapPressable>
-      );
-    case 'Limbo':
-      return (
-        <TapPressable
-          onPress={() => (navigation as any).navigate('Limbo')}
-          style={{
-            width: GAME_ICON_SIZE,
-            height: GAME_ICON_SIZE,
-            borderRadius: 20,
-            overflow: 'hidden',
-            borderWidth: 2,
-            borderColor: '#FF5FD2',
-            backgroundColor: '#0A0320',
-            alignItems: 'center',
-            justifyContent: 'flex-end',
-            paddingBottom: 18,
-          }}
-        >
-          <LimboTileArt size={GAME_ICON_SIZE} />
-          <Text style={{ color: '#F5EEFF', fontSize: 22, fontWeight: '900', letterSpacing: 6, fontFamily: 'serif', textShadowColor: '#C026D3', textShadowRadius: 8 }}>LIMBO</Text>
         </TapPressable>
       );
     case 'Blackjack':
