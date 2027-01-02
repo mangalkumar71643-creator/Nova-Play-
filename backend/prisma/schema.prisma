@@ -2094,6 +2094,8 @@ model MoneyComingSpin {
   totalWin       Decimal  @db.Decimal(12, 4)
   payout         Decimal  @db.Decimal(12, 2)
   respins        Int
+  /// The RTP it was played at (0.9 = 90%, the admin's number); empty = before it could be set, every stop equally likely.
+  rtp            Decimal? @db.Decimal(5, 4)
   serverSeed     String
   serverSeedHash String
   clientSeed     String

@@ -384,8 +384,10 @@ export const PACKS: Record<string, Partial<Record<SoundEvent, number>>> = {
   },
   moneycoming: {
     start: require('../../assets/sounds/games/moneycoming/start.mp3'),
+    step: require('../../assets/sounds/games/moneycoming/step.mp3'),
     tick: require('../../assets/sounds/games/moneycoming/tick.mp3'),
     land: require('../../assets/sounds/games/moneycoming/land.mp3'),
+    special: require('../../assets/sounds/games/moneycoming/special.mp3'),
     win: require('../../assets/sounds/games/moneycoming/win.mp3'),
     bigwin: require('../../assets/sounds/games/moneycoming/bigwin.mp3'),
     lose: require('../../assets/sounds/games/moneycoming/lose.mp3'),

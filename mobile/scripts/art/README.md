@@ -40,6 +40,9 @@ node mobile/scripts/art/build.js redbutton/lcd   # one piece
   (renders go to the folder `GG_TMP`, then `pack.py` writes `assets/garuda/`). `garuda_layers.py` cuts the owner's Garuda
   (`owner-garuda-source.jpg`) into the moving parts in `assets/garuda/parts/`. `owner_hero.py` makes `assets/garuda/hero.webp`, which only the
   Home tile (`icon.js`), a slide and a sticker use. `hero.js` and `coins.js` are older drawings that the popup and the slide still use.
+* `moneycoming/b3d/` models and renders Money Coming with Blender: `top.py` (the arch and the ring of bulbs), `wheel.py` (the wheel, its coin, the hand),
+  `reels.py` (drums, frame, figures, badges), `signs.py` (name, panel, buttons, coin, the big numbers of the wheel). Renders go to `GG_TMP`, then
+  `pack.py` writes `assets/moneycoming/` and paints the wall and the lights. Places and sizes in the app: `src/screens/moneycoming/art.ts`.
 * `penalty/` makes Penalty Hero with Blender (Python package `bpy`). `body.py` is MakeHuman's free human body (CC0; taken from the folder
   `anny/data/mpfb2` of the PyPI wheel anny 0.6.2, `PH_MH` points at it) with clothes cut out of its own skin, `poses.py` the dives, the kick and the
   cheer, `stage.py` the camera, the kits and the real cloth. Renders go to the folder `PH_TMP`: `all_films.sh` (both men, about ten minutes), `scene.py`

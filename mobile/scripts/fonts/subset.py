@@ -67,7 +67,7 @@ def app_characters():
     return chars
 
 
-def subset_font(src, dst, unicodes):
+def subset_font(src, dst, unicodes, icons=False):
     options = subset.Options()
     options.layout_features = ['*']
     options.name_IDs = ['*']
@@ -79,6 +79,13 @@ def subset_font(src, dst, unicodes):
     subsetter = subset.Subsetter(options)
     subsetter.populate(unicodes=sorted(unicodes))
     subsetter.subset(font)
+    if icons:
+        # The full icon font says that every icon starts at 0, in its box and in its side bearing alike. The cut-down one gets true boxes, so the
+        # bearing has to follow them, or every icon is drawn too far to the left (an arrow by a third of its size).
+        for name, (advance, _) in list(font['hmtx'].metrics.items()):
+            glyph = font['glyf'][name]
+            glyph.recalcBounds(font['glyf'])
+            font['hmtx'].metrics[name] = (advance, glyph.xMin)
     font.save(dst)
     return os.path.getsize(src), os.path.getsize(dst)
 
@@ -94,7 +101,7 @@ def main():
         total_after += b
         print(f'  {f}: {a // 1024} KB -> {b // 1024} KB')
     glyphs, names = used_icons()
-    a, b = subset_font(MCI_FULL, MCI_SUBSET, {glyphs[n] for n in names})
+    a, b = subset_font(MCI_FULL, MCI_SUBSET, {glyphs[n] for n in names}, icons=True)
     total_before += a
     total_after += b
     print(f'  MaterialCommunityIcons: {a // 1024} KB -> {b // 1024} KB ({len(names)} of {len(glyphs)} icons kept)')
