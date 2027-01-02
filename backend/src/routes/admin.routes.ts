@@ -55,7 +55,7 @@ import { getMinesConfig } from "../services/minesService";
 import * as popupService from "../services/popupService";
 import * as customPageService from "../services/customPageService";
 import * as giftCodeService from "../services/giftCodeService";
-import { getAppVersionSettings, getGameSettings, getSupportTelegramUrl, MAX_MAX_PAYOUT, MIN_MAX_PAYOUT, newerVersion, SERVED_APK_VERSION, setAppDownloadUrl, setLatestAppVersion, setMaxPayout, setSupportTelegramUrl } from "../services/settingsService";
+import { getAppVersionSettings, getGameSettings, getSupportTelegramUrl, MAX_MAX_PAYOUT, MIN_MAX_PAYOUT, newerVersion, reloadSettings, SERVED_APK_VERSION, setAppDownloadUrl, setLatestAppVersion, setMaxPayout, setSupportTelegramUrl } from "../services/settingsService";
 import { SOLO_GAME_KEYS, listSoloRules, setSoloRules } from "../services/soloRuleService";
 import { MAX_RTP_PERCENT, MIN_RTP_PERCENT, RTP_GAMES, RTP_GROUPS, listRtpControl, setRtpControl } from "../services/rtpControl";
 
@@ -1520,6 +1520,16 @@ router.patch(
   asyncHandler(async (req, res) => {
     const { maxPayout } = settingsSchema.parse(req.body);
     res.json(await setMaxPayout(maxPayout));
+  })
+);
+
+// Result Rules & RTP: what the page shows, and what a save adds its changes to, is always what is stored at that moment (another
+// server may have saved a second ago).
+router.use(
+  ["/solo-rules", "/rtp-control"],
+  asyncHandler(async (_req, _res, next) => {
+    await reloadSettings();
+    next();
   })
 );
 

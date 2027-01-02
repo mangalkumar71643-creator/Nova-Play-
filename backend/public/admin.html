@@ -585,6 +585,9 @@
   .rtp-game-input { width: 96px !important; }
   .rtp-eff { font-weight: 800; font-size: 15px; white-space: nowrap; }
   .rtp-eff.own { color: var(--amber); }
+  .rtp-new { display: block; font-weight: 700; font-size: 12px; line-height: 1.3; color: var(--red); white-space: nowrap; }
+  .solo-save.done { border-color: var(--green); }
+  .solo-save.done .btn { display: none; }
   .rtp-note { border: 1px dashed var(--border); border-radius: 14px; padding: 13px 15px; font-size: 13px; line-height: 1.6; color: var(--text-muted); margin-top: 14px; }
   /* Two tabs on top of a page (Users, Result Rules); "One player alone" has one number per game */
   .rr-tabs { display: flex; gap: 6px; padding: 5px; margin: 0 0 16px; max-width: 520px; border-radius: 16px; background: var(--well); border: 1px solid var(--border); }
@@ -2116,15 +2119,14 @@
           <div class="rtp-filter" id="rtpFilter"></div>
           <div class="table-scroll" id="rtpGamesTable"></div>
           <div class="form-row" style="margin-top:14px;flex-wrap:wrap;">
-            <button class="btn" id="rtpSave" style="flex:0 0 auto;">Save RTP</button>
             <button class="btn secondary" id="rtpClearOwn" style="flex:0 0 auto;">Clear all game overrides</button>
-            <button class="btn secondary" id="rtpReload" style="flex:0 0 auto;">Discard changes</button>
           </div>
           <div class="item-meta" id="rtpStatus"></div>
           <div class="rtp-note">
             <b>Allowed range 50% – 99.5%</b> (a typo cannot give the games away). Leave a game's own box empty and it follows its kind.<br/>
             <b>Not in this list:</b> slots, poker, blackjack, Win Go / Trx / K3 / 5D / Jhandi Munda / Fortune Six lotteries and similar games have their RTP built into reels, pay tables or fixed odds, so they cannot be slid here. Pages that print a fixed RTP (like 90% or 98%) in a game's rules or FAQ will not follow changes made here.
           </div>
+          <div class="solo-save" id="rtpSaveBar" hidden><span id="rtpChanged" role="status"></span><button type="button" class="btn secondary small" id="rtpReload">Undo</button><button type="button" class="btn" id="rtpSave">Save</button></div>
         </div>
         <div class="card" data-rr-page="solo" hidden>
           <div class="card-head"><h2 class="h-ic"><i data-ic="user"></i>When one player plays alone</h2></div>
@@ -5705,15 +5707,58 @@
       var own = rtpNum(tr.querySelector('[data-rtp-own]').value);
       var eff = own != null ? own : rtpGroupValue(tr.getAttribute('data-rtp-gkind'));
       var el = tr.querySelector('[data-rtp-eff]');
-      el.textContent = rtpFmt(eff);
-      el.className = 'rtp-eff' + (own != null ? ' own' : '');
-      el.title = own != null ? 'Its own RTP' : 'Follows its kind';
+      var saved = rtpState.games.filter(function (x) { return x.key === tr.getAttribute('data-rtp-game'); })[0];
+      el.textContent = rtpFmt(saved.rtpPercent);
+      if (Math.abs(eff - saved.rtpPercent) > 1e-9) el.insertAdjacentHTML('beforeend', '<small class="rtp-new">→&nbsp;' + rtpFmt(eff) + '<br/>not saved</small>');
+      el.className = 'rtp-eff' + (saved.ownPercent != null ? ' own' : '');
+      el.title = saved.ownPercent != null ? 'Its own RTP' : 'Follows its kind';
       tr.querySelector('[data-rtp-own-clear]').style.visibility = own != null ? 'visible' : 'hidden';
     });
     rtpCaptureDraft();
+    refreshRtpBar();
+  }
+  // What is typed and not saved: only this is sent, so a save never writes back an old number of another game.
+  function rtpChanges() {
+    var out = { groups: {}, games: {}, names: [], bad: null };
+    function range(name, n) { if (n == null || n < rtpState.min || n > rtpState.max) out.bad = out.bad || name + ': write a number from ' + rtpState.min + ' to ' + rtpState.max + '.'; }
+    rtpState.groups.forEach(function (g) {
+      var el = document.querySelector('#rtpGroups [data-rtp-group="' + g.key + '"]'), n = rtpNum(el ? el.value : '');
+      if (n === g.rtpPercent) return;
+      range(g.name, n);
+      out.groups[g.key] = n != null && Math.abs(n - g.defaultPercent) < 1e-9 ? null : n;
+      out.names.push(g.name);
+    });
+    rtpState.games.forEach(function (g) {
+      if (rtpOwnDraft[g.key] == null) return;
+      var raw = String(rtpOwnDraft[g.key]).trim(), n = rtpNum(raw);
+      if (raw === '' ? g.ownPercent == null : n === g.ownPercent) return;
+      if (raw !== '') range(g.name, n);
+      out.games[g.key] = raw === '' ? null : n;
+      out.names.push(g.name);
+    });
+    return out;
+  }
+  var rtpDoneTimer = null;
+  function refreshRtpBar() {
+    var bar = document.getElementById('rtpSaveBar'), ch = rtpChanges();
+    if (!ch.names.length) { if (!bar.classList.contains('done')) bar.hidden = true; return; }
+    clearTimeout(rtpDoneTimer);
+    bar.classList.remove('done');
+    bar.hidden = false;
+    document.getElementById('rtpChanged').textContent = ch.bad || (ch.names.length === 1 ? ch.names[0] : ch.names.length + ' changes') + ': not saved yet';
+  }
+  // The bar says what counts now, then goes.
+  function rtpSaved(text) {
+    var bar = document.getElementById('rtpSaveBar');
+    bar.classList.add('done');
+    bar.hidden = false;
+    document.getElementById('rtpChanged').textContent = text;
+    clearTimeout(rtpDoneTimer);
+    rtpDoneTimer = setTimeout(function () { bar.classList.remove('done'); refreshRtpBar(); }, 6000);
   }
   function loadRtp() {
     document.getElementById('rtpStatus').textContent = '';
+    document.getElementById('rtpSaveBar').classList.remove('done');
     return api('/admin/rtp-control')
       .then(function (r) { rtpState = r; rtpOwnDraft = {}; document.getElementById('rtpGamesTable').innerHTML = ''; renderRtpGroups(); renderRtpFilter(); renderRtpGames(); })
       .catch(function (err) { if (err.authError) doLogout(); else document.getElementById('rtpStatus').textContent = err.message; });
@@ -5722,17 +5767,17 @@
     var n = rtpNum(document.getElementById('rtpAllValue').value);
     if (n == null || n < rtpState.min || n > rtpState.max) { document.getElementById('rtpStatus').textContent = 'Enter an RTP from ' + rtpState.min + ' to ' + rtpState.max + '%.'; return; }
     rtpGroupInputs().forEach(function (i) { i.value = n; i.dispatchEvent(new Event('input')); });
-    document.getElementById('rtpStatus').textContent = 'Not saved yet: press Save RTP.';
+    document.getElementById('rtpStatus').textContent = '';
   });
   document.getElementById('rtpAllDefault').addEventListener('click', function () {
     rtpState.groups.forEach(function (g) { var i = document.querySelector('#rtpGroups [data-rtp-group="' + g.key + '"]'); i.value = g.defaultPercent; i.dispatchEvent(new Event('input')); });
-    document.getElementById('rtpStatus').textContent = 'Not saved yet: press Save RTP.';
+    document.getElementById('rtpStatus').textContent = '';
   });
   document.getElementById('rtpClearOwn').addEventListener('click', function () {
     rtpState.games.forEach(function (g) { rtpOwnDraft[g.key] = ''; });
     document.querySelectorAll('#rtpGamesTable [data-rtp-own]').forEach(function (i) { i.value = ''; });
     renderRtpGameEffective();
-    document.getElementById('rtpStatus').textContent = 'Not saved yet: press Save RTP.';
+    document.getElementById('rtpStatus').textContent = '';
   });
   document.getElementById('rtpReload').addEventListener('click', loadRtp);
   document.getElementById('rtpDefaultAll').addEventListener('click', function () {
@@ -5758,31 +5803,20 @@
   });
 
   document.getElementById('rtpSave').addEventListener('click', function () {
-    var btn = this;
-    var status = document.getElementById('rtpStatus');
+    var btn = this, label = document.getElementById('rtpChanged');
     rtpCaptureDraft();
-    var groups = {}, games = {}, bad = null;
-    rtpState.groups.forEach(function (g) {
-      var n = rtpNum(document.querySelector('#rtpGroups [data-rtp-group="' + g.key + '"]').value);
-      if (n == null || n < rtpState.min || n > rtpState.max) { bad = g.name + ': RTP must be from ' + rtpState.min + ' to ' + rtpState.max + '%.'; return; }
-      groups[g.key] = Math.abs(n - g.defaultPercent) < 1e-9 ? null : n;
-    });
-    rtpState.games.forEach(function (g) {
-      var raw = rtpOwnDraft[g.key] != null ? rtpOwnDraft[g.key] : (g.ownPercent == null ? '' : String(g.ownPercent));
-      var n = rtpNum(raw);
-      if (raw !== '' && (n == null || n < rtpState.min || n > rtpState.max)) { bad = g.name + ': RTP must be from ' + rtpState.min + ' to ' + rtpState.max + '%.'; return; }
-      games[g.key] = n;
-    });
-    if (bad) { status.textContent = bad; return; }
+    var ch = rtpChanges();
+    if (ch.bad || !ch.names.length) { refreshRtpBar(); return; }
     btn.disabled = true;
-    status.textContent = 'Saving…';
-    api('/admin/rtp-control', { method: 'PUT', body: JSON.stringify({ groups: groups, games: games }) })
+    label.textContent = 'Saving…';
+    api('/admin/rtp-control', { method: 'PUT', body: JSON.stringify({ groups: ch.groups, games: ch.games }) })
       .then(function (r) {
         rtpState = r; rtpOwnDraft = {}; document.getElementById('rtpGamesTable').innerHTML = ''; renderRtpGroups(); renderRtpFilter(); renderRtpGames();
-        status.textContent = 'Saved. Bets placed from now on use these RTPs.';
+        var one = ch.names.length === 1 && r.games.concat(r.groups).filter(function (x) { return x.name === ch.names[0]; })[0];
+        rtpSaved('✓ Saved. ' + (one ? one.name + ' plays at ' + rtpFmt(one.rtpPercent) : ch.names.length + ' changes count') + ' from the next bet.');
         loadSoloRules();
       })
-      .catch(function (err) { if (err.authError) doLogout(); else status.textContent = err.message; })
+      .catch(function (err) { if (err.authError) doLogout(); else label.textContent = 'Not saved: ' + err.message; })
       .finally(function () { btn.disabled = false; });
   });
 
