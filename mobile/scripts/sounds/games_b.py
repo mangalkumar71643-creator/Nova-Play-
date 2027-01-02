@@ -503,6 +503,10 @@ def moneycoming(r):
         "start": L.mix([(L.coin(r, 2300, 0.25, 0.1), 0, 0.8), (L.rattle(r, 0.7, 44, 2500, 0.3) * 0.7, 0.1, 1.0)]),
         "tick": L.mix([(L.coin(r, 2800, 0.15, 0.06), 0, 0.9)]),
         "land": L.mix([(L.coin_shower(r, 6, 0.35), 0, 0.9), (L.thud(150, 0.1, r, 0.04), 0, 0.5)]),
+        # a pin of the great wheel passes the hand
+        "step": L.mix([(L.click(r, 0.03, 2100, 4.0, 0.005) * 1.5, 0, 1.0), (L.thud(210, 0.05, r, 0.02, 0.6), 0, 0.6)]),
+        # a badge of the gold reel lights up
+        "special": L.mix([(C.jingle(r, 79, L.MAJOR_PENT, C.voice("pluck", d=0.5, damp=0.996), 7, 0.045, "up", tail=0.45, rev=(0.45, 0.25)), 0, 1.0), (L.coin(r, 3100, 0.3, 0.12), 0.05, 0.5)]),
     }
     d.update(triple(r, 67, L.MAJOR_PENT, "pluck", 6, coins=1.0, lose_kind="pluck", lose_f=300, step=0.075, shim=0.3, big_extra=L.gong(130, 1.8) * 0.9, d=0.55, damp=0.996))
     return d

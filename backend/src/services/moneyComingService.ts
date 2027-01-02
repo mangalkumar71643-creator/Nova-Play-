@@ -5,6 +5,7 @@ import { ApiError } from "../middleware/errorHandler";
 import { env } from "../config/env";
 import { assertCanTransact } from "./responsibleGamblingService";
 import { nextRoundSeedMaterial } from "./fairnessService";
+import { gameRtp } from "./rtpControl";
 
 /**
  * Money Coming: a three-reel number slot with a Special Reel on the right, in
@@ -18,8 +19,11 @@ import { nextRoundSeedMaterial } from "./fairnessService";
  * RESPIN — the win is paid and the reels spin again for free, up to
  * MAX_RESPINS in a row.
  *
- * The RTP is exact: the line distribution is counted over every stop
- * combination, and the respin chain is a finite geometric sum.
+ * The RTP is exact: the line distribution is counted over every symbol
+ * combination, and the respin chain is a finite geometric sum. The admin sets
+ * it (Admin -> Result Rules & RTP -> Money Coming): what a number pays never
+ * changes, the blank stops get more or less likely (blankWeight below), so a
+ * higher RTP wins more often. With every stop equally likely it is 89.85%.
  */
 export const REEL_SYMBOLS = [
   ["", "1", "5", "10"],
@@ -91,21 +95,28 @@ export function windowFor(stops: number[]): string[][] {
   });
 }
 
-/** Exact line statistics over every stop combination, and the RTP they give with the Special Reel and respins. */
-export const STATS = (() => {
-  const [a, b, c] = STRIPS;
-  let sum = 0;
-  let wins = 0;
-  for (const x of a)
-    for (const y of b)
-      for (const z of c) {
-        const pays = evaluateLine([x, y, z]).pays;
-        sum += pays;
-        if (pays > 0) wins++;
-      }
-  const n = a.length * b.length * c.length;
-  const meanLine = sum / n;
-  const hitRate = wins / n;
+/** Chance of every symbol on every reel (REEL_SYMBOLS order) when a blank stop is `w` times as likely as a stop with a symbol. */
+export function reelChances(w: number): number[][] {
+  return COUNTS.map(([blanks, ...symbols]) => {
+    const total = blanks * w + symbols.reduce((a, b) => a + b, 0);
+    return [(blanks * w) / total, ...symbols.map((c) => c / total)];
+  });
+}
+
+/** Exact line statistics over every combination of symbols, and the RTP they give with the Special Reel and respins. */
+export function statsFor(w: number) {
+  const [a, b, c] = reelChances(w);
+  let meanLine = 0;
+  let hitRate = 0;
+  a.forEach((pa, i) =>
+    b.forEach((pb, j) =>
+      c.forEach((pc, k) => {
+        const pays = evaluateLine([REEL_SYMBOLS[0][i], REEL_SYMBOLS[1][j], REEL_SYMBOLS[2][k]]).pays;
+        meanLine += pa * pb * pc * pays;
+        if (pays > 0) hitRate += pa * pb * pc;
+      })
+    )
+  );
   const total = SPECIAL.reduce((s, x) => s + x.weight, 0);
   const wheelMean = WHEEL.reduce((s, m) => s + m, 0) / WHEEL.length;
   let perSpin = 0;
@@ -120,7 +131,45 @@ export const STATS = (() => {
   // The first spin plus up to MAX_RESPINS respins, each reached with probability respinChance^k.
   const rtp = (perSpin * (1 - respinChance ** (MAX_RESPINS + 1))) / (1 - respinChance);
   return { meanLine, hitRate, respinChance, rtp };
-})();
+}
+
+/** The reels with every stop equally likely: 89.85%. */
+export const STATS = statsFor(1);
+const floor4 = (n: number) => Math.floor(n * 10000 + 1e-7) / 10000;
+
+const weightOf = new Map<number, number>();
+/** How many times as likely as a stop with a symbol a blank stop has to be for the game to return `rtp` (0.9 = 90%). */
+export function blankWeight(rtp: number): number {
+  const key = Math.round(rtp * 10000) / 10000;
+  // The figure the plain reels show: leave them exactly as they are.
+  if (key === floor4(STATS.rtp)) return 1;
+  const known = weightOf.get(key);
+  if (known !== undefined) return known;
+  // More blanks, smaller return: halve the range until it is exact (60 steps are past what a double can hold).
+  let low = 1e-3;
+  let high = 1e3;
+  for (let i = 0; i < 60; i++) {
+    const mid = Math.sqrt(low * high);
+    if (statsFor(mid).rtp > key) low = mid;
+    else high = mid;
+  }
+  if (weightOf.size > 500) weightOf.clear();
+  weightOf.set(key, high);
+  return high;
+}
+
+/** The stop a random number (0 to 1) falls on, walking down the strip with a blank `w` long and every other stop 1 long. */
+export function pickStop(reel: number, roll: number, w: number): number {
+  const strip = STRIP_INDEXES[reel];
+  if (w === 1) return Math.floor(roll * strip.length);
+  const blanks = COUNTS[reel][0];
+  let left = roll * (blanks * w + strip.length - blanks);
+  for (let i = 0; i < strip.length; i++) {
+    left -= strip[i] === 0 ? w : 1;
+    if (left < 0) return i;
+  }
+  return strip.length - 1;
+}
 
 export type Rng = () => number;
 
@@ -156,11 +205,13 @@ export type MoneyComingRound = {
   win: number;
 };
 
-export function playSpin(rng: Rng): { rounds: MoneyComingRound[]; totalWin: number } {
+/** One paid spin with its respins, at an RTP (the admin's number; left out: every stop equally likely). */
+export function playSpin(rng: Rng, rtp?: number): { rounds: MoneyComingRound[]; totalWin: number } {
+  const w = rtp === undefined ? 1 : blankWeight(rtp);
   const specialTotal = SPECIAL.reduce((s, x) => s + x.weight, 0);
   const rounds: MoneyComingRound[] = [];
   for (;;) {
-    const stops = STRIPS.map((s) => Math.floor(rng() * s.length));
+    const stops = STRIPS.map((_, reel) => pickStop(reel, rng(), w));
     let roll = rng() * specialTotal;
     let special = 0;
     while (special < SPECIAL.length - 1 && roll >= SPECIAL[special].weight) roll -= SPECIAL[special++].weight;
@@ -183,8 +234,9 @@ export function playSpin(rng: Rng): { rounds: MoneyComingRound[]; totalWin: numb
   return { rounds, totalWin };
 }
 
-export function replayMoneyComingSpin(serverSeed: string, clientSeed: string, nonce: number) {
-  return playSpin(moneyComingRng(serverSeed, clientSeed, nonce));
+/** The same spin again from its seeds and the RTP kept with it (spins from before the RTP could be set have none). */
+export function replayMoneyComingSpin(serverSeed: string, clientSeed: string, nonce: number, rtp?: number) {
+  return playSpin(moneyComingRng(serverSeed, clientSeed, nonce), rtp);
 }
 
 type SpinRow = Prisma.MoneyComingSpinGetPayload<Record<string, never>>;
@@ -197,6 +249,8 @@ function toPublicSpin(row: SpinRow) {
 
 export function getMoneyComingConfig() {
   const specialTotal = SPECIAL.reduce((s, x) => s + x.weight, 0);
+  const w = blankWeight(gameRtp("MoneyComing"));
+  const stats = statsFor(w);
   return {
     minStake: env.games.minStake,
     maxStake: env.games.maxStake,
@@ -205,8 +259,10 @@ export function getMoneyComingConfig() {
     special: SPECIAL.map(({ kind, value, weight }) => ({ kind, value, chancePercent: round2((weight / specialTotal) * 100) })),
     wheel: WHEEL,
     maxRespins: MAX_RESPINS,
-    hitRatePercent: round2(STATS.hitRate * 100),
-    rtpPercent: Math.floor(STATS.rtp * 10000) / 100,
+    /** How often each symbol stops on the middle row, reel by reel, at the RTP in force. */
+    reels: reelChances(w).map((chances, reel) => chances.map((c, i) => ({ symbol: REEL_SYMBOLS[reel][i], chancePercent: round2(c * 100) }))),
+    hitRatePercent: round2(stats.hitRate * 100),
+    rtpPercent: round2(floor4(stats.rtp) * 100),
   };
 }
 
@@ -219,7 +275,9 @@ export async function spinMoneyComing(userId: string, stake: number) {
   await assertCanTransact(userId);
 
   const { serverSeed, serverSeedHash, clientSeed, nonce } = await nextRoundSeedMaterial(userId);
-  const outcome = replayMoneyComingSpin(serverSeed, clientSeed, nonce);
+  // The admin's RTP at this moment; kept with the spin, so the spin can always be worked out again.
+  const rtp = gameRtp("MoneyComing");
+  const outcome = replayMoneyComingSpin(serverSeed, clientSeed, nonce, rtp);
   // Rounded down, so rounding never pays more than the table says.
   const payout = Math.min(floor2(stake * outcome.totalWin), env.games.maxPayout);
 
@@ -248,7 +306,7 @@ export async function spinMoneyComing(userId: string, stake: number) {
     if (payout > 0) await tx.transaction.create({ data: { userId, type: "GAME_PAYOUT", amount: payout, status: "COMPLETED" } });
 
     return tx.moneyComingSpin.create({
-      data: { userId, stake, totalWin: outcome.totalWin, payout, respins: outcome.rounds.length - 1, serverSeed, serverSeedHash, clientSeed, nonce },
+      data: { userId, stake, totalWin: outcome.totalWin, payout, respins: outcome.rounds.length - 1, rtp, serverSeed, serverSeedHash, clientSeed, nonce },
     });
   });
 

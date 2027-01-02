@@ -3894,6 +3894,8 @@ export interface MoneyComingConfig {
   special: MoneyComingSpecial[];
   wheel: number[];
   maxRespins: number;
+  /** How often each symbol stops on the line, reel by reel, at the RTP in force (missing from a server older than 1.0.166). */
+  reels?: { symbol: string; chancePercent: number }[][];
   hitRatePercent: number;
   rtpPercent: number;
 }
