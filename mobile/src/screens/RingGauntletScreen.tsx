@@ -3,7 +3,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, type GestureResponderEvent, Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, type GestureResponderEvent, Image, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiClientError } from '../api/client';
 import {
@@ -510,7 +510,7 @@ export default function RingGauntletScreen() {
   // Only the round face counts, not the corners of its square. (A press without a place, e.g. from a screen reader, always does.)
   const onFace = (e: GestureResponderEvent) => {
     const { locationX, locationY } = e.nativeEvent;
-    return !(Math.hypot(locationX - playSize / 2, locationY - playSize / 2) > playSize / 2 + 2);
+    return !(Math.hypot(locationX - playSize / 2, locationY - playSize / 2) > playSize / 2);
   };
   const controlsH = insets.bottom + 157;
   const plateH = 50;
@@ -706,6 +706,8 @@ export default function RingGauntletScreen() {
         </View>
 
         {/* the big button sits across the rows */}
+        {/* A phone's browser moves a tap that lands just beside a button onto it. This pad round the button takes such taps and does nothing. */}
+        {Platform.OS === 'web' && <Pressable onPress={() => {}} accessible={false} focusable={false} style={[styles.playPad, { width: playGap, left: (W - playGap) / 2 }]} />}
         <Pressable
           onPress={(e) => onFace(e) && (auto ? withTapSound(toggleAuto) : spin)()}
           disabled={busy && !auto}
@@ -812,6 +814,7 @@ const styles = StyleSheet.create({
   cashValue: { color: '#2A1600', fontWeight: '900', fontSize: 17, maxWidth: '90%' },
   lastWin: { color: INK, fontWeight: '800', fontSize: 12.5, letterSpacing: 0.4 },
   play: { position: 'absolute', zIndex: 4 },
+  playPad: { position: 'absolute', zIndex: 3, top: 0, height: 115, cursor: 'auto' },
   playGlow: { position: 'absolute', opacity: 0.34 },
   freeWrap: { position: 'absolute', left: -20, right: -20, bottom: -16, alignItems: 'center' },
   free: {
