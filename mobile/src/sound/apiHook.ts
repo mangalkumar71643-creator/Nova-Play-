@@ -326,7 +326,7 @@ function scheduleRound(def: GameDef, s: GameState, view: Json) {
     s.sawReveal = true;
     playFor(g, 'reveal');
   });
-  if (def.kind === 'table') {
+  if (def.kind === 'table' && !def.landOnScreen) {
     schedule(def, s, `${period}:land`, local(view.resultTime), () => {
       if (s.sawReveal || hasBets()) playFor(g, 'land');
     });

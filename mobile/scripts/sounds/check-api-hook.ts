@@ -257,7 +257,7 @@ check('table: a cancelled bet is silent', calls, []);
 fresh('sevenupdown');
 get('/seven-up-down/current', { periodNumber: 's7', phase: 'BETTING', serverTime: iso(0), betEndTime: iso(8000), resultTime: iso(10000), endTime: iso(15000) });
 drain();
-check("table: Seven Up Down's dice roll and landing are heard by everyone watching, with no bet", calls, ['8000 sevenupdown.reveal', '10000 sevenupdown.land']);
+check("table: Seven Up Down's dice roll is heard by everyone watching, with no bet (the landing is played by the screen, when the dice land)", calls, ['8000 sevenupdown.reveal']);
 
 // ------------------------------------------------------------ lotteries
 fresh('wingo');
@@ -450,7 +450,7 @@ check('packs: every pack belongs to a game and every game has a pack', packKeys.
     const hookSource = read(path.join(APP, 'sound/useBetCalls.ts'));
     // game screen, the arguments of its start banner and of its close banner
     const BANNER_GAMES: [string, string, string][] = [
-      ['SevenUpDownScreen', "'Bet Now', true", "'Bet Locked', false"],
+      ['SevenUpDownScreen', "'Bet Now'", "'Bet Locked'"],
       ['DragonTigerScreen', "'Start Betting', true", "'Stop Betting', false"],
       ['AndarBaharScreen', "'Start Betting', true", "'Stop Betting', false"],
       ['TeenPattiScreen', "'Start Betting', true", "'Stop Betting', false"],
